@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.LongPredicate;
 import java.util.stream.Collectors;
 import com.github.pagehelper.PageHelper;
@@ -30,11 +31,14 @@ public class ArchiveArchivingService {
     private final JdbcTemplate jdbc;
     private final IArchiveService archives;
     private final ArchiveCatalogService catalog;
+    private final ArchiveMetadataService metadata;
 
-    public ArchiveArchivingService(JdbcTemplate jdbc, IArchiveService archives, ArchiveCatalogService catalog) {
+    public ArchiveArchivingService(JdbcTemplate jdbc, IArchiveService archives, ArchiveCatalogService catalog,
+                                   ArchiveMetadataService metadata) {
         this.jdbc = jdbc;
         this.archives = archives;
         this.catalog = catalog;
+        this.metadata = metadata;
     }
 
     public record CheckItem(String code, String label, boolean passed, String detail) {}
@@ -71,7 +75,7 @@ public class ArchiveArchivingService {
         return archives.selectArchiveDetail(archiveId, actor, actorId, admin, categoryAllowed, maxSecretLevel);
     }
 
-    /** 逐项校验：状态、档号、题名、分类末级、附件、未结销毁。 */
+    /** 逐项校验：状态、档号、题名、分类末级、模板元数据、附件、未结销毁。 */
     public List<CheckItem> check(ArchiveRecord record, LongPredicate categoryAllowed) {
         List<CheckItem> items = new ArrayList<>();
         boolean statusOk = SUBMITTED.equals(record.getArchiveStatus());
@@ -88,6 +92,12 @@ public class ArchiveArchivingService {
             categoryDetail = categoryOk ? "启用末级分类" : "分类已停用或不是末级";
         }
         items.add(new CheckItem("CATEGORY", "分类为启用末级", categoryOk, categoryDetail));
+        try {
+            metadata.validateStored(record);
+            items.add(new CheckItem("TEMPLATE", "模板元数据完整", true, "符合档案绑定的模板版本"));
+        } catch (ServiceException e) {
+            items.add(new CheckItem("TEMPLATE", "模板元数据完整", false, e.getMessage()));
+        }
         long fileCount = countFiles(record.getArchiveId());
         items.add(new CheckItem("FILE", "至少一个附件", fileCount > 0, "附件 " + fileCount + " 个"));
         long openDestroy = countOpenDestroy(record.getArchiveId());
@@ -175,7 +185,19 @@ public class ArchiveArchivingService {
         for (Long archiveId : archiveIds) {
             if (archiveId == null) continue;
             try {
+                // 锁住待归档记录，防止校验后元数据又被修改。
+                List<Integer> currentVersions = jdbc.queryForList(
+                    "select version from arc_archive where archive_id=? and del_flag='0' for update",
+                    Integer.class, archiveId);
+                if (currentVersions.isEmpty()) throw new ServiceException("档案不存在或无权访问");
                 ArchiveRecord record = requireArchive(archiveId, actor, actorId, admin, categoryAllowed, maxSecretLevel);
+                if (!Objects.equals(currentVersions.get(0), record.getVersion())) {
+                    fail++;
+                    items.add(new SubmitItem(archiveId, record.getArchiveCode(), record.getTitle(), "FAIL",
+                        "CONFLICT", "档案已被修改，刷新后重试"));
+                    insertItem(batchId, record, "FAIL", "CONFLICT", "档案已被修改");
+                    continue;
+                }
                 String reason = check(record, categoryAllowed).stream()
                     .filter(item -> !item.passed())
                     .map(item -> item.label() + "（" + item.detail() + "）")

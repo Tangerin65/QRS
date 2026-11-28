@@ -18,6 +18,7 @@ import com.ruoyi.system.service.ArchiveCatalogService;
 import com.ruoyi.system.service.IArchiveService;
 import com.ruoyi.system.service.ISysDictTypeService;
 import com.ruoyi.system.service.ArchiveSecretLevels;
+import com.ruoyi.system.service.ArchiveMetadataService;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.LocalDate;
@@ -25,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.LongPredicate;
 import org.apache.shiro.SecurityUtils;
+import org.apache.shiro.authz.annotation.Logical;
 import org.apache.shiro.authz.annotation.RequiresPermissions;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -52,18 +54,20 @@ public class ArchiveController extends BaseController {
     private final ArchiveSecretLevels secretLevels;
     private final ArchiveAttachmentIndexer attachmentIndex;
     private final ArchiveSearchPlans searchPlans;
+    private final ArchiveMetadataService metadata;
 
     private record AccessScope(LongPredicate categoryAllowed, List<Long> categoryIds, int maxSecretLevel) {}
 
     public ArchiveController(IArchiveService archives, ArchiveCatalogService catalog, ISysDictTypeService dictTypes,
                              ArchiveSecretLevels secretLevels, ArchiveAttachmentIndexer attachmentIndex,
-                             ArchiveSearchPlans searchPlans) {
+                             ArchiveSearchPlans searchPlans, ArchiveMetadataService metadata) {
         this.archives = archives;
         this.catalog = catalog;
         this.dictTypes = dictTypes;
         this.secretLevels = secretLevels;
         this.attachmentIndex = attachmentIndex;
         this.searchPlans = searchPlans;
+        this.metadata = metadata;
     }
 
     private AccessScope accessScope() {
@@ -244,6 +248,24 @@ public class ArchiveController extends BaseController {
         AccessScope scope = accessScope();
         return AjaxResult.success(archives.createDraft(record, getLoginName(), getUserId(), user.getDeptId(),
             scope.categoryAllowed(), scope.maxSecretLevel()));
+    }
+
+    @GetMapping("/metadata/schema")
+    @ResponseBody
+    @RequiresPermissions(value = {"archiveAdd", "archiveEdit"}, logical = Logical.OR)
+    public AjaxResult metadataSchema(long categoryId, @RequestParam(required = false) Long archiveId) {
+        var subject = SecurityUtils.getSubject();
+        AccessScope scope = accessScope();
+        if (archiveId == null) {
+            subject.checkPermission("archiveAdd");
+            catalog.requireRegistrationCategory(categoryId, scope.categoryAllowed());
+            return AjaxResult.success(metadata.forCreate(categoryId));
+        }
+        subject.checkPermission("archiveEdit");
+        ArchiveRecord existing = archives.selectDraftForEdit(archiveId, getLoginName(), ShiroUtils.isAdmin(getUserId()),
+            scope.categoryAllowed(), scope.maxSecretLevel());
+        catalog.requireRegistrationCategory(categoryId, scope.categoryAllowed());
+        return AjaxResult.success(metadata.forEdit(existing, categoryId));
     }
 
     @GetMapping("/edit/{archiveId}")

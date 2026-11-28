@@ -21,6 +21,8 @@ public class ArchiveRecord extends BaseEntity {
     private String matchedAttachment;
     private String attachmentExcerpt;
     private String metadataJson;
+    private Integer metadataTemplateVersion;
+    private Map<String, Object> metadataSchema;
     private String archiveStatus;
     private Integer version;
     private Long deptId;
@@ -57,6 +59,10 @@ public class ArchiveRecord extends BaseEntity {
     public void setAttachmentExcerpt(String attachmentExcerpt) { this.attachmentExcerpt = attachmentExcerpt; }
     public String getMetadataJson() { return metadataJson; }
     public void setMetadataJson(String metadataJson) { this.metadataJson = metadataJson; }
+    public Integer getMetadataTemplateVersion() { return metadataTemplateVersion; }
+    public void setMetadataTemplateVersion(Integer metadataTemplateVersion) { this.metadataTemplateVersion = metadataTemplateVersion; }
+    public Map<String, Object> getMetadataSchema() { return metadataSchema; }
+    public void setMetadataSchema(Map<String, Object> metadataSchema) { this.metadataSchema = metadataSchema; }
     public String getArchiveStatus() { return archiveStatus; }
     public void setArchiveStatus(String archiveStatus) { this.archiveStatus = archiveStatus; }
     public Integer getVersion() { return version; }

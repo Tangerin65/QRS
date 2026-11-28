@@ -89,6 +89,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         from arc_audit_event where archive_id=#{archiveId} order by event_time desc,event_id desc
     </select>
 
+    <select id="selectArchiveForUpdate" resultMap="ArchiveResult" flushCache="true">
+        select <include refid="archiveColumns"/>
+        from arc_archive a left join arc_category c on c.category_id=a.category_id
+        where a.archive_id=#{archiveId} and a.del_flag='0'
+        <if test="!admin">and a.create_by=#{ownerName}</if>
+        for update
+    </select>
+
     <insert id="insertArchive" parameterType="com.ruoyi.system.domain.ArchiveRecord" useGeneratedKeys="true" keyProperty="archiveId">
         insert into arc_archive(archive_code,title,forming_date,category_id,category_code,secret_level,
             retention_code,retention_name,summary,metadata_json,archive_status,version,dept_id,create_by)

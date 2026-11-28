@@ -2,8 +2,8 @@ const request = require('./request');
 
 const BASE = '/api/mobile/archives/drafts';
 
-function draftBody({ title, formingDate, categoryId, secretLevel, retentionCode, summary, metadataJson }) {
-  return { title, formingDate, categoryId, secretLevel, retentionCode, summary, metadataJson };
+function draftBody({ title, formingDate, categoryId, secretLevel, retentionCode, summary, metadataJson, metadataTemplateVersion }) {
+  return { title, formingDate, categoryId, secretLevel, retentionCode, summary, metadataJson, metadataTemplateVersion };
 }
 
 module.exports = {
@@ -13,6 +13,12 @@ module.exports = {
 
   options() {
     return request.get(BASE + '/options');
+  },
+
+  metadataSchema(categoryId, archiveId) {
+    const query = { categoryId };
+    if (archiveId) query.archiveId = archiveId;
+    return request.get('/api/mobile/archives/metadata-schema', query);
   },
 
   detail(archiveId) {

@@ -47,11 +47,25 @@ public class ArchiveMetaTemplateService {
     }
 
     public Template get(long categoryId, Integer version) {
+        return get(categoryId, version, false);
+    }
+
+    public Template getForRegistration(long categoryId, Integer version) {
+        return get(categoryId, version, true);
+    }
+
+    private Template get(long categoryId, Integer version, boolean locking) {
         if (version != null && version < 1) throw new ServiceException("版本号无效");
-        Version selected = version == null ? latestVersion(categoryId) : jdbc.query("""
+        String selection = version == null ? """
+            select template_id, version_no, template_name from arc_meta_template
+            where category_id=? order by version_no desc limit 1
+            """ : """
             select template_id, version_no, template_name from arc_meta_template
             where category_id=? and version_no=?
-            """, VERSION, categoryId, version).stream().findFirst().orElse(null);
+            """;
+        Object[] parameters = version == null ? new Object[]{categoryId} : new Object[]{categoryId, version};
+        Version selected = jdbc.query(selection + (locking ? " for update" : ""), VERSION, parameters)
+            .stream().findFirst().orElse(null);
         if (selected == null) {
             if (version != null) throw new ServiceException("模板版本不存在");
             // 版本 0 表示尚未配置，首次保存时用它校验客户端读到的版本。
@@ -60,7 +74,7 @@ public class ArchiveMetaTemplateService {
         List<Field> fields = jdbc.query("""
             select field_key, field_name, field_type, required from arc_meta_field
             where template_id=? order by sort_no, field_id
-            """, FIELD, selected.id());
+            """ + (locking ? " for update" : ""), FIELD, selected.id());
         return new Template(categoryId, selected.number(), selected.name(), fields);
     }
 
@@ -84,6 +98,7 @@ public class ArchiveMetaTemplateService {
         if (change.expectedVersion() != currentVersion) {
             throw new ServiceException("模板已被修改，请重新读取后再保存");
         }
+        // 每次保存都创建新的模板记录，旧版字段仍关联原来的 template_id。
         int nextVersion = currentVersion + 1;
         jdbc.update("""
             insert into arc_meta_template(category_id,version_no,template_name,create_by)
@@ -111,6 +126,7 @@ public class ArchiveMetaTemplateService {
         for (Field field : fields) keys.add(field.key());
         if (!keys.containsAll(values.keySet())) throw new ServiceException("存在未配置的字段");
 
+        // 错误按字段键返回，前端用同一个键定位对应的输入框。
         Map<String, String> errors = new LinkedHashMap<>();
         for (Field field : fields) {
             String value = clean(values.get(field.key()));

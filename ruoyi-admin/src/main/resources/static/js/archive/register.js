@@ -4,14 +4,17 @@ var archive = (function () {
     var statusNames = { DRAFT: "草稿", SUBMITTED: "已提交" };
     var statusColors = { DRAFT: "#5bc0de", SUBMITTED: "#5cb85c" };
     var secretNames = { 0: "公开", 1: "内部", 2: "秘密", 3: "机密" };
+    var metadata = { schema: null, categoryId: "", values: {}, request: 0, loading: false, failed: false, saving: false };
 
-    function postJson(url, data, done) {
+    function postJson(url, data, done, failed, complete) {
         $.ajax({
             url: prefix + url,
             type: "POST",
             contentType: "application/json;charset=UTF-8",
             data: JSON.stringify(data),
-            success: done
+            success: done,
+            error: failed,
+            complete: complete
         });
     }
 
@@ -58,7 +61,200 @@ var archive = (function () {
             if (data[key] !== "") data[key] = Number(data[key]);
         });
         if (!data.metadataJson) data.metadataJson = "{}";
+        if (metadata.schema && metadata.schema.version > 0) {
+            data.metadataJson = JSON.stringify(metadataValues());
+        }
+        data.metadataTemplateVersion = metadata.schema ? metadata.schema.version : null;
         return data;
+    }
+
+    function element(tag, text, className) {
+        var item = document.createElement(tag);
+        if (text != null) item.textContent = text;
+        if (className) item.className = className;
+        return item;
+    }
+
+    function metadataValues() {
+        var values = {};
+        document.querySelectorAll("#archive-metadata-fields input").forEach(function (input) {
+            Object.defineProperty(values, input.dataset.key, {
+                value: input.value, enumerable: true, configurable: true
+            });
+        });
+        return values;
+    }
+
+    function parseMetadata(json) {
+        try {
+            var values = JSON.parse(json || "{}");
+            return values && typeof values === "object" && !Array.isArray(values) ? values : {};
+        } catch (error) {
+            return {};
+        }
+    }
+
+    function updateSaveState() {
+        $("#archive-save").prop("disabled", metadata.loading || metadata.failed || metadata.saving || !metadata.categoryId);
+        $("#archive-category").prop("disabled", metadata.saving);
+    }
+
+    function legacyMetadata(values) {
+        var details = element("details");
+        details.append(element("summary", "关联前的扩展信息"),
+            element("pre", JSON.stringify(values, null, 2)));
+        return details;
+    }
+
+    function resetMetadata(record) {
+        metadata.request++;
+        metadata.schema = null;
+        metadata.categoryId = record ? String(record.categoryId) : "";
+        metadata.values = parseMetadata(record && record.metadataJson);
+        metadata.loading = false;
+        metadata.failed = false;
+        metadata.saving = false;
+        $("#archive-metadata-fields").empty();
+        $("#archive-metadata-raw").prop("hidden", true);
+        $("#archive-metadata-retry").prop("hidden", true);
+        $("#archive-metadata").val(record && record.metadataJson || "{}");
+        $("#archive-metadata-notice").text("选择分类后读取字段。").removeClass("text-danger");
+        updateSaveState();
+    }
+
+    function displayMetadata(schema, values) {
+        metadata.schema = schema;
+        var host = document.getElementById("archive-metadata-fields");
+        host.replaceChildren();
+        var templated = schema.version > 0;
+        $("#archive-metadata-raw").prop("hidden", templated);
+        $('#archive-editor [name="metadataTemplateVersion"]').val(schema.version);
+        var notice = templated ? schema.name + " · 第 " + schema.version + " 版" : "该分类尚未配置模板，可填写 JSON 扩展信息。";
+        if (schema.bindingRequired) notice += "。保存时关联此模板，原有扩展信息保留在历史记录中。";
+        $("#archive-metadata-notice").text(notice).removeClass("text-danger");
+        (schema.fields || []).forEach(function (field, index) {
+            var wrapper = element("div", null, "form-group");
+            var input = element("input", null, "form-control");
+            input.type = field.type;
+            input.id = "archive-meta-" + index;
+            input.dataset.key = field.key;
+            input.required = field.required;
+            if (field.type === "text") input.maxLength = 1000;
+            if (field.type === "number") input.step = "any";
+            var value = Object.prototype.hasOwnProperty.call(values, field.key) ? values[field.key] : "";
+            input.value = value == null ? "" : String(value);
+            var label = element("label", field.label);
+            label.htmlFor = input.id;
+            if (field.required) label.append(" ", element("span", "必填", "text-danger"));
+            var error = element("p", "", "help-block text-danger");
+            error.id = input.id + "-error";
+            error.hidden = true;
+            input.setAttribute("aria-describedby", error.id);
+            wrapper.append(label, input, error);
+            host.append(wrapper);
+        });
+        if (schema.legacyValues && Object.keys(schema.legacyValues).length) {
+            host.append(legacyMetadata(schema.legacyValues));
+        }
+    }
+
+    function loadMetadata(values) {
+        var selected = $("#archive-category").val();
+        var sequence = ++metadata.request;
+        metadata.categoryId = selected || "";
+        metadata.schema = null;
+        metadata.failed = false;
+        metadata.loading = !!selected;
+        $("#archive-metadata-retry").prop("hidden", true);
+        $("#archive-metadata-fields").empty();
+        $("#archive-metadata-raw").prop("hidden", true);
+        $("#archive-metadata-notice").text(selected ? "正在读取字段…" : "选择分类后读取字段。").removeClass("text-danger");
+        updateSaveState();
+        if (!selected) return;
+        var parameters = { categoryId: selected };
+        var id = $('#archive-editor [name="archiveId"]').val();
+        if (id) parameters.archiveId = id;
+        function fail(message) {
+            if (sequence !== metadata.request) return;
+            metadata.failed = true;
+            $("#archive-metadata-notice").text(message).addClass("text-danger");
+            $("#archive-metadata-retry").prop("hidden", false);
+        }
+        $.get(prefix + "/metadata/schema", parameters, function (res) {
+            if (sequence !== metadata.request) return;
+            if (res.code !== 0) return fail(res.msg || "无法读取字段");
+            metadata.values = values || {};
+            displayMetadata(res.data, metadata.values);
+        }).fail(function (xhr) {
+            fail(xhr.responseJSON && xhr.responseJSON.msg || "字段读取失败，请重试");
+        }).always(function () {
+            if (sequence !== metadata.request) return;
+            metadata.loading = false;
+            updateSaveState();
+        });
+    }
+
+    function showMetadataErrors(res) {
+        var errors = res && res.data && res.data.errors || {};
+        var first = null;
+        document.querySelectorAll("#archive-metadata-fields input").forEach(function (input) {
+            var message = Object.prototype.hasOwnProperty.call(errors, input.dataset.key) ? errors[input.dataset.key] : "";
+            var error = document.getElementById(input.getAttribute("aria-describedby"));
+            error.textContent = message;
+            error.hidden = !message;
+            input.setAttribute("aria-invalid", String(!!message));
+            if (message && !first) first = input;
+        });
+        if (first) first.focus();
+    }
+
+    function displayMetadataDetail(record) {
+        var host = document.getElementById("detail-metadata");
+        host.replaceChildren(element("h5", "扩展字段"));
+        var values = parseMetadata(record.metadataJson);
+        var schema = record.metadataSchema;
+        if (schema && schema.version > 0) {
+            host.append(element("p", schema.name + " · 第 " + schema.version + " 版", "text-muted"));
+            var list = element("dl");
+            (schema.fields || []).forEach(function (field) {
+                var value = Object.prototype.hasOwnProperty.call(values, field.key) ? values[field.key] : "";
+                list.append(element("dt", field.label), element("dd", value == null ? "" : String(value)));
+            });
+            host.append(list);
+        } else {
+            var label = schema && schema.version === 0 ? "未使用模板" : "历史扩展信息";
+            host.append(element("p", label, "text-muted"), element("pre", JSON.stringify(values, null, 2)));
+        }
+        if (schema && schema.legacyValues && Object.keys(schema.legacyValues).length) {
+            host.append(legacyMetadata(schema.legacyValues));
+        }
+    }
+
+    function initMetadata() {
+        $("#archive-category").on("change", function () {
+            var selected = this.value;
+            var prior = metadata.categoryId;
+            if (selected === prior) return;
+            var current = metadataValues();
+            var populated = metadata.schema && metadata.schema.version > 0 ?
+                Object.keys(current).some(function (key) { return current[key] !== ""; }) :
+                $("#archive-metadata").val().trim() !== "{}" && $("#archive-metadata").val().trim() !== "";
+            if (prior && populated && !window.confirm("更换分类后需要重新填写扩展字段，继续？")) {
+                this.value = prior;
+                return;
+            }
+            $("#archive-metadata").val("{}");
+            loadMetadata({});
+        });
+        $("#archive-metadata-retry").on("click", function () { loadMetadata(metadata.values); });
+        $("#archive-editor").on("submit", function (event) {
+            event.preventDefault();
+            archive.save();
+        });
+        $("#archive-modal").on("hidden.bs.modal", function () {
+            metadata.request++;
+            metadata.loading = false;
+        });
     }
 
     function loadStatistics() {
@@ -140,6 +336,7 @@ var archive = (function () {
         },
         init: function () {
             initDates();
+            initMetadata();
             initTable();
             loadCategories();
         },
@@ -153,6 +350,7 @@ var archive = (function () {
             $("#archive-editor")[0].reset();
             $('#archive-editor [name="archiveId"], #archive-editor [name="version"]').val("");
             $("#archive-code-preview").val("");
+            resetMetadata();
             $("#archive-modal-title").text("新建档案草稿");
             $("#archive-modal").modal("show");
         },
@@ -178,16 +376,29 @@ var archive = (function () {
             });
         },
         save: function () {
+            if (metadata.loading || metadata.failed || metadata.saving || !metadata.schema) return;
             var form = $("#archive-editor")[0];
             if (!form.reportValidity()) return;
             var data = editorValues();
+            var activeRequest = metadata.request;
             $.modal.confirm(data.archiveId ? "确认保存对该草稿的修改？" : "确认保存这份档案草稿？", function () {
+                if (metadata.saving || activeRequest !== metadata.request) return;
+                metadata.saving = true;
+                updateSaveState();
                 postJson(data.archiveId ? "/edit" : "/add", data, function (res) {
+                    showMetadataErrors(res);
                     showResult(res, function () {
                         $("#archive-modal").modal("hide");
                         $.table.refresh();
                         loadStatistics();
                     });
+                }, function (xhr) {
+                    var response = xhr.responseJSON || {};
+                    showMetadataErrors(response);
+                    $.modal.alertWarning(response.msg || "保存请求失败，请重试");
+                }, function () {
+                    metadata.saving = false;
+                    updateSaveState();
                 });
             });
         },
@@ -200,6 +411,8 @@ var archive = (function () {
                     var input = $('#archive-editor [name="' + key + '"]');
                     if (input.length && value != null) input.val(value);
                 });
+                resetMetadata(res.data);
+                loadMetadata(metadata.values);
                 $("#archive-code-preview").val(res.data.archiveCode || "");
                 $("#archive-modal-title").text("修改档案草稿");
                 $("#archive-modal").modal("show");
@@ -209,10 +422,11 @@ var archive = (function () {
             $.get(prefix + "/detail/" + id, function (res) {
                 if (res.code !== 0) return $.modal.alertWarning(res.msg || "无法读取档案");
                 var item = res.data;
-                var fields = ["archiveCode", "title", "formingDate", "categoryName", "secretName", "retentionName", "summary", "archiveStatus", "metadataJson"];
-                var labels = ["档号", "题名", "形成日期", "分类", "密级", "保管期限", "摘要", "状态", "扩展元数据"];
+                var fields = ["archiveCode", "title", "formingDate", "categoryName", "secretName", "retentionName", "summary", "archiveStatus"];
+                var labels = ["档号", "题名", "形成日期", "分类", "密级", "保管期限", "摘要", "状态"];
                 var lines = fields.map(function (field, index) { return labels[index] + "：" + (item[field] == null ? "" : item[field]); });
                 $("#archive-detail").text(lines.join("\n"));
+                displayMetadataDetail(item);
                 var auditHtml = "";
                 $.each(item.auditEvents || [], function (_, event) {
                     auditHtml += "<tr><td>" + escape(event.eventType) + "</td><td>" + escape(event.actorName) + "</td><td>" + escape(String(event.eventTime || "").replace("T", " ")) + "</td><td>" + escape(event.detail) + "</td></tr>";

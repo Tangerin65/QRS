@@ -16,12 +16,16 @@ function emptyForm() {
     secretLevel: '',
     retentionCode: '',
     summary: '',
-    metadataJson: '{}'
+    metadataJson: '{}',
+    metadataTemplateVersion: null
   };
 }
 
 function emptyEditor() {
-  return { form: emptyForm(), files: [], uploaded: [], categories: [], secretLevels: [], retentions: [] };
+  return {
+    form: emptyForm(), files: [], uploaded: [], categories: [], secretLevels: [], retentions: [],
+    metadataSchema: null, metadataFields: [], metadataLoading: false, metadataError: '', legacyMetadata: []
+  };
 }
 
 Page({
@@ -44,8 +48,10 @@ Page({
 
   onLoad() {
     this._closed = false;
+    this._metadataRequest = 0;
     app.refreshSession().catch(() => {});
     this._unsubscribe = app.subscribeSession((state) => {
+      this._metadataRequest++;
       const canView = state.status === 'authenticated' && navigation.can(P.view);
       this.setData({
         ...emptyEditor(),
@@ -77,7 +83,7 @@ Page({
   },
 
   busy() {
-    return this.data.loading || this.data.saving || this.data.uploading;
+    return this.data.loading || this.data.saving || this.data.uploading || this.data.metadataLoading;
   },
 
   async loadList(page) {
@@ -122,7 +128,7 @@ Page({
         archiveId ? api.detail(archiveId) : null
       ]);
       if (!this.isCurrent(revision)) return;
-      const { files, ...fields } = record || {};
+      const { files, metadataSchema, ...fields } = record || {};
       this.setData({
         ...emptyEditor(),
         ...options,
@@ -130,6 +136,10 @@ Page({
         form: { ...emptyForm(), ...fields },
         uploaded: files || []
       });
+      if (record) {
+        this.applyMetadataSchema(metadataSchema, fields.metadataJson);
+        if (this.data.canEdit) await this.loadMetadata(fields.categoryId, fields.archiveId, fields.metadataJson);
+      }
     } catch (error) {
       if (this.isCurrent(revision)) this.setData({ error: error.message });
     } finally {
@@ -139,15 +149,18 @@ Page({
 
   backToList() {
     if (this.busy()) return;
+    this._metadataRequest++;
     this.setData({ ...emptyEditor(), mode: 'list', error: '' });
     this.loadList(1);
   },
 
   setInput(event) {
+    if (this.busy()) return;
     this.setData({ ['form.' + event.currentTarget.dataset.field]: event.detail.value });
   },
 
   setPicker(event) {
+    if (this.busy()) return;
     const field = event.currentTarget.dataset.field;
     const choices = {
       categoryId: [this.data.categories, 'categoryId'],
@@ -156,11 +169,77 @@ Page({
     };
     const [items, key] = choices[field];
     const selected = items[Number(event.detail.value)];
-    if (selected) this.setData({ ['form.' + field]: selected[key] });
+    if (!selected || selected[key] === this.data.form[field]) return;
+    this.setData({ ['form.' + field]: selected[key] });
+    if (field === 'categoryId') {
+      void this.loadMetadata(selected[key], this.data.form.archiveId, '{}');
+    }
   },
 
   setDate(event) {
+    if (this.busy()) return;
     this.setData({ 'form.formingDate': event.detail.value });
+  },
+
+  applyMetadataSchema(schema, json) {
+    let values = {};
+    try {
+      const parsed = JSON.parse(json || '{}');
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) values = parsed;
+    } catch {}
+    const fields = schema && schema.version > 0 ? schema.fields.map(field => ({
+      ...field,
+      value: values[field.key] === undefined || values[field.key] === null ? '' : String(values[field.key]),
+      error: ''
+    })) : [];
+    const legacy = schema && schema.legacyValues;
+    this.setData({
+      metadataSchema: schema || null,
+      metadataFields: fields,
+      'form.metadataJson': json || '{}',
+      'form.metadataTemplateVersion': schema ? schema.version : null,
+      legacyMetadata: legacy ? Object.entries(legacy).map(([key, value]) => ({
+        key, value: typeof value === 'object' ? JSON.stringify(value) : String(value)
+      })) : []
+    });
+  },
+
+  async loadMetadata(categoryId, archiveId, json) {
+    const sequence = ++this._metadataRequest;
+    const revision = session.revision();
+    this.setData({ metadataLoading: true, metadataError: '', metadataFields: [], legacyMetadata: [] });
+    try {
+      const schema = await api.metadataSchema(categoryId, archiveId);
+      if (this.isCurrent(revision) && sequence === this._metadataRequest) {
+        this.applyMetadataSchema(schema, json);
+      }
+    } catch (error) {
+      if (this.isCurrent(revision) && sequence === this._metadataRequest) {
+        this.setData({ metadataError: error.message });
+      }
+    } finally {
+      if (this.isCurrent(revision) && sequence === this._metadataRequest) {
+        this.setData({ metadataLoading: false });
+      }
+    }
+  },
+
+  retryMetadata() {
+    if (this.busy() || !this.data.form.categoryId) return;
+    return this.loadMetadata(this.data.form.categoryId, this.data.form.archiveId, this.data.form.metadataJson);
+  },
+
+  setMetadata(event) {
+    if (this.busy()) return;
+    const index = Number(event.currentTarget.dataset.index);
+    this.setData({
+      ['metadataFields[' + index + '].value']: event.detail.value,
+      ['metadataFields[' + index + '].error']: ''
+    });
+  },
+
+  clearMetadata(event) {
+    return this.setMetadata({ currentTarget: event.currentTarget, detail: { value: '' } });
   },
 
   chooseFiles() {
@@ -215,6 +294,20 @@ Page({
       this.setData({ error: '请填写必填项目' });
       return;
     }
+    if (this.data.metadataError || !this.data.metadataSchema) {
+      this.setData({ error: '请先加载字段配置' });
+      return;
+    }
+    const metadataFields = this.data.metadataFields.map(field => ({
+      ...field, error: field.required && !field.value.trim() ? '请填写' + field.label : ''
+    }));
+    if (metadataFields.some(field => field.error)) {
+      this.setData({ metadataFields, error: '请检查标出的字段' });
+      return;
+    }
+    if (this.data.metadataSchema.version > 0) {
+      form.metadataJson = JSON.stringify(Object.fromEntries(metadataFields.map(field => [field.key, field.value])));
+    }
 
     const revision = session.revision();
     this.setData({ saving: true, error: '' });
@@ -222,8 +315,17 @@ Page({
       const saved = form.archiveId ? await api.update(form) : await api.create(form);
       if (!this.isCurrent(revision)) return;
       this.setData({ form: { ...form, ...saved } });
+      this.applyMetadataSchema(saved.metadataSchema, saved.metadataJson);
     } catch (error) {
-      if (this.isCurrent(revision)) this.setData({ error: error.message });
+      if (this.isCurrent(revision)) {
+        const errors = error.data && error.data.errors || {};
+        this.setData({
+          error: error.message,
+          metadataFields: this.data.metadataFields.map(field => ({
+            ...field, error: Object.prototype.hasOwnProperty.call(errors, field.key) ? errors[field.key] : ''
+          }))
+        });
+      }
       return;
     } finally {
       if (this.isCurrent(revision)) this.setData({ saving: false });

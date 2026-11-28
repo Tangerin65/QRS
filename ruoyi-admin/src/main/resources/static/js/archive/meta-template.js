@@ -158,6 +158,7 @@ function buildField(field) {
 }
 
 function renderPreview() {
+    // 使用编辑区当前的字段配置生成预览，未保存的调整也会立即显示。
     const fields = collectFields();
     previewFields.replaceChildren();
     for (const [index, field] of fields.entries()) {
@@ -199,6 +200,7 @@ function markEdited(event) {
 
 function show(template, newest) {
     categoryId = String(template.categoryId);
+    // 查看旧版时保留最新版本号，用于版本下拉和可编辑状态判断。
     latestVersion = newest;
     shownVersion = template.version;
     version.replaceChildren();
@@ -229,6 +231,7 @@ function loadLatest(selected) {
             version.replaceChildren(new Option("未保存", "0"));
             return;
         }
+        // 下拉项的值是分类 ID，未指定版本时后端返回该分类的最新模板。
         const template = await request("categories/" + selected);
         show(template, template.version);
     });
@@ -267,6 +270,7 @@ if (canManage) {
         event.preventDefault();
         if (shownVersion !== latestVersion) return;
         void perform(async () => {
+            // 保存请求只提交模板配置，右侧试填值交给预览校验。
             const template = await request("categories/" + categoryId, {
                 expectedVersion: latestVersion,
                 name: templateName.value,
