@@ -13,6 +13,7 @@ import com.ruoyi.system.service.ArchiveAttachmentIndexer;
 import com.ruoyi.system.service.ArchiveCatalogService;
 import com.ruoyi.system.service.ArchiveFileService;
 import com.ruoyi.system.service.ArchiveMetadataService;
+import com.ruoyi.system.service.ArchiveTagService;
 import com.ruoyi.system.service.ArchiveSecretLevels;
 import com.ruoyi.system.service.IArchiveService;
 import com.ruoyi.system.service.ISysDictTypeService;
@@ -69,11 +70,12 @@ public class MobileArchiveSearchController extends BaseController {
     private final ISysDictTypeService dictTypes;
     private final ArchiveFileService archiveFiles;
     private final ArchiveMetadataService metadata;
+    private final ArchiveTagService tags;
 
     public MobileArchiveSearchController(JdbcTemplate jdbc, ISysUserService users, ISysMenuService menus,
             IArchiveService archives, ArchiveCatalogService catalog, ArchiveSecretLevels secretLevels,
             ArchiveAttachmentIndexer attachmentIndex, ISysDictTypeService dictTypes, ArchiveFileService archiveFiles,
-            ArchiveMetadataService metadata) {
+            ArchiveMetadataService metadata, ArchiveTagService tags) {
         this.jdbc = jdbc;
         this.users = users;
         this.menus = menus;
@@ -84,11 +86,12 @@ public class MobileArchiveSearchController extends BaseController {
         this.dictTypes = dictTypes;
         this.archiveFiles = archiveFiles;
         this.metadata = metadata;
+        this.tags = tags;
     }
 
     @InitBinder("mobileSearch")
     public void bindSearch(WebDataBinder binder) {
-        binder.setAllowedFields("keyword", "categoryId", "secretLevel", "dateFrom", "dateTo",
+        binder.setAllowedFields("keyword", "categoryId", "tagId", "secretLevel", "dateFrom", "dateTo",
                 "pageNum", "pageSize", "orderByColumn", "isAsc");
     }
 
@@ -135,6 +138,7 @@ public class MobileArchiveSearchController extends BaseController {
                 "total", getDataTable(rows).getTotal(),
                 "rows", rows.stream().map(ArchiveController.SearchRow::from).toList(),
                 "categories", categories.stream().map(item -> Map.of("id", Long.toString(item.id()), "name", item.path())).toList(),
+                "tags", tags.list("", null),
                 "attachmentSearch", attachmentSearch)));
     }
 
@@ -223,7 +227,7 @@ public class MobileArchiveSearchController extends BaseController {
         var retentions = items == null ? List.of() : items.stream()
                 .filter(item -> "0".equals(item.getStatus()))
                 .map(item -> Map.of("code", item.getDictValue(), "label", item.getDictLabel())).toList();
-        return draftOk(Map.of("categories", categories, "secretLevels", levels, "retentions", retentions));
+        return draftOk(Map.of("categories", categories, "secretLevels", levels, "retentions", retentions, "tags", tags.list("", true)));
     }
 
     @GetMapping("/metadata-schema")
@@ -313,7 +317,7 @@ public class MobileArchiveSearchController extends BaseController {
 
     public record DraftInput(String title, LocalDate formingDate, Long categoryId, Integer secretLevel,
                              String retentionCode, String summary, String metadataJson, Integer version,
-                             Integer metadataTemplateVersion) {
+                             Integer metadataTemplateVersion, List<Long> tagIds) {
         ArchiveRecord toRecord() {
             var record = new ArchiveRecord();
             record.setTitle(title == null ? null : title.strip());
@@ -324,6 +328,7 @@ public class MobileArchiveSearchController extends BaseController {
             record.setSummary(summary);
             record.setMetadataJson(metadataJson);
             record.setMetadataTemplateVersion(metadataTemplateVersion);
+            record.setTagIds(tagIds);
             return record;
         }
     }
@@ -341,6 +346,8 @@ public class MobileArchiveSearchController extends BaseController {
         data.put("metadataJson", record.getMetadataJson());
         data.put("metadataTemplateVersion", record.getMetadataTemplateVersion());
         data.put("metadataSchema", record.getMetadataSchema());
+        data.put("tagIds", record.getTagIds());
+        data.put("tags", record.getTags());
         return data;
     }
 

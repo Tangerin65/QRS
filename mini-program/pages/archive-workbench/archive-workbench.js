@@ -17,14 +17,15 @@ function emptyForm() {
     retentionCode: '',
     summary: '',
     metadataJson: '{}',
-    metadataTemplateVersion: null
+    metadataTemplateVersion: null,
+    tagIds: []
   };
 }
 
 function emptyEditor() {
   return {
     form: emptyForm(), files: [], uploaded: [], categories: [], secretLevels: [], retentions: [],
-    metadataSchema: null, metadataFields: [], metadataLoading: false, metadataError: '', legacyMetadata: []
+    metadataSchema: null, metadataFields: [], metadataLoading: false, metadataError: '', legacyMetadata: [], tagOptions: []
   };
 }
 
@@ -140,6 +141,7 @@ Page({
         this.applyMetadataSchema(metadataSchema, fields.metadataJson);
         if (this.data.canEdit) await this.loadMetadata(fields.categoryId, fields.archiveId, fields.metadataJson);
       }
+      if (this.isCurrent(revision)) this.applyTags(options.tags || [], record && record.tags || []);
     } catch (error) {
       if (this.isCurrent(revision)) this.setData({ error: error.message });
     } finally {
@@ -179,6 +181,22 @@ Page({
   setDate(event) {
     if (this.busy()) return;
     this.setData({ 'form.formingDate': event.detail.value });
+  },
+
+  applyTags(available, retained) {
+    const options = available.slice();
+    retained.forEach(tag => { if (!options.some(item => String(item.id) === String(tag.id))) options.push(tag); });
+    const selected = (this.data.form.tagIds || []).map(String);
+    this.setData({ tagOptions: options.map(tag => ({ ...tag, selected: selected.includes(String(tag.id)) })) });
+  },
+
+  toggleTag(event) {
+    if (this.busy() || !(this.data.form.archiveId ? this.data.canEdit : this.data.canAdd)) return;
+    const id = String(event.currentTarget.dataset.id);
+    const selected = (this.data.form.tagIds || []).map(String);
+    const next = selected.includes(id) ? selected.filter(value => value !== id) : selected.concat(id);
+    if (next.length > 20) return this.setData({ error: '每份档案最多选择20个标签' });
+    this.setData({ 'form.tagIds': next, tagOptions: this.data.tagOptions.map(tag => ({ ...tag, selected: next.includes(String(tag.id)) })) });
   },
 
   applyMetadataSchema(schema, json) {
@@ -316,6 +334,7 @@ Page({
       if (!this.isCurrent(revision)) return;
       this.setData({ form: { ...form, ...saved } });
       this.applyMetadataSchema(saved.metadataSchema, saved.metadataJson);
+      this.applyTags(this.data.tagOptions.filter(tag => tag.enabled), saved.tags || []);
     } catch (error) {
       if (this.isCurrent(revision)) {
         const errors = error.data && error.data.errors || {};

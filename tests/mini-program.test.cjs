@@ -177,6 +177,24 @@ test('动态字段保存使用服务端版本，必填漏填和后端字段错�
   page.onUnload();
 });
 
+test('标签保留停用关联、限制20个，并禁止只读页面修改', () => {
+  const h = harness();
+  const page = h.page('pages/archive-workbench/archive-workbench.js');
+  page.setData({ loading: false, canAdd: true, form: { archiveId: '', tagIds: ['9'] } });
+  page.applyTags([{ id: 1, name: '采购', enabled: true }], [{ id: 9, name: '历史标签', enabled: false }]);
+  assert.equal(page.data.tagOptions.length, 2);
+  assert.equal(page.data.tagOptions[1].selected, true);
+  page.toggleTag({ currentTarget: { dataset: { id: 1 } } });
+  assert.deepEqual(Array.from(page.data.form.tagIds), ['9', '1']);
+  page.setData({ 'form.tagIds': Array.from({ length: 20 }, (_, i) => String(i + 1)) });
+  page.toggleTag({ currentTarget: { dataset: { id: 21 } } });
+  assert.equal(page.data.form.tagIds.length, 20);
+  assert.match(page.data.error, /20/);
+  page.setData({ canAdd: false });
+  page.toggleTag({ currentTarget: { dataset: { id: 1 } } });
+  assert.equal(page.data.form.tagIds.length, 20);
+});
+
 test('附件请求的旧 401 不会清空当前账号，非 JSON 响应可正常报错', async () => {
   const h = harness();
   let upload;

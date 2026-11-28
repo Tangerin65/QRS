@@ -19,6 +19,8 @@ import com.ruoyi.system.service.IArchiveService;
 import com.ruoyi.system.service.ISysDictTypeService;
 import com.ruoyi.system.service.ArchiveSecretLevels;
 import com.ruoyi.system.service.ArchiveMetadataService;
+import com.ruoyi.system.service.ArchiveMetaManagementService;
+import com.ruoyi.system.service.ArchiveTagService;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.LocalDate;
@@ -55,12 +57,15 @@ public class ArchiveController extends BaseController {
     private final ArchiveAttachmentIndexer attachmentIndex;
     private final ArchiveSearchPlans searchPlans;
     private final ArchiveMetadataService metadata;
+    private final ArchiveMetaManagementService metaManagement;
+    private final ArchiveTagService tags;
 
     private record AccessScope(LongPredicate categoryAllowed, List<Long> categoryIds, int maxSecretLevel) {}
 
     public ArchiveController(IArchiveService archives, ArchiveCatalogService catalog, ISysDictTypeService dictTypes,
                              ArchiveSecretLevels secretLevels, ArchiveAttachmentIndexer attachmentIndex,
-                             ArchiveSearchPlans searchPlans, ArchiveMetadataService metadata) {
+                             ArchiveSearchPlans searchPlans, ArchiveMetadataService metadata,
+                             ArchiveMetaManagementService metaManagement, ArchiveTagService tags) {
         this.archives = archives;
         this.catalog = catalog;
         this.dictTypes = dictTypes;
@@ -68,6 +73,7 @@ public class ArchiveController extends BaseController {
         this.attachmentIndex = attachmentIndex;
         this.searchPlans = searchPlans;
         this.metadata = metadata;
+        this.metaManagement = metaManagement; this.tags = tags;
     }
 
     private AccessScope accessScope() {
@@ -107,7 +113,7 @@ public class ArchiveController extends BaseController {
 
     @InitBinder("searchQuery")
     public void bindSearchQuery(WebDataBinder binder) {
-        binder.setAllowedFields("archiveCode", "title", "keyword", "categoryId", "secretLevel",
+        binder.setAllowedFields("archiveCode", "title", "keyword", "categoryId", "tagId", "secretLevel",
                 "archiveStatus", "dateFrom", "dateTo", "pageNum", "pageSize", "orderByColumn", "isAsc");
     }
 
@@ -125,6 +131,7 @@ public class ArchiveController extends BaseController {
         model.addAttribute("secretOptions", secretLevels.options());
         model.addAttribute("canView", subject.isPermitted("archiveView"));
         model.addAttribute("canSearchAttachments", canSearchAttachments());
+        model.addAttribute("tags", tags.list("", null));
         return "archive/search";
     }
 
@@ -266,6 +273,44 @@ public class ArchiveController extends BaseController {
             scope.categoryAllowed(), scope.maxSecretLevel());
         catalog.requireRegistrationCategory(categoryId, scope.categoryAllowed());
         return AjaxResult.success(metadata.forEdit(existing, categoryId));
+    }
+
+    @GetMapping("/tags") @ResponseBody @RequiresPermissions(QUERY)
+    public AjaxResult tags(@RequestParam(defaultValue = "false") boolean all) { return AjaxResult.success(tags.list("", all ? null : true)); }
+
+    @PostMapping("/metadata/batch") @ResponseBody @RequiresPermissions({QUERY, "archiveEdit"})
+    @Log(title = "扩展字段批量修改", businessType = BusinessType.UPDATE)
+    public AjaxResult metadataBatch(@RequestBody ArchiveMetaManagementService.Batch batch) {
+        AccessScope scope = accessScope();
+        return AjaxResult.success(metaManagement.batch(batch, getLoginName(), getUserId(), ShiroUtils.isAdmin(getUserId()),
+            scope.categoryAllowed(), scope.maxSecretLevel()));
+    }
+
+    @GetMapping("/metadata/quality") @ResponseBody @RequiresPermissions(QUERY)
+    public AjaxResult metadataQuality(ArchiveQuery query) {
+        return AjaxResult.success(qualityRows(query));
+    }
+
+    @GetMapping("/metadata/quality/export") @RequiresPermissions({QUERY, "archiveExport"})
+    @Log(title = "元数据缺项清单", businessType = BusinessType.EXPORT)
+    public void exportMetadataQuality(ArchiveQuery query, HttpServletResponse response) throws IOException {
+        var rows = qualityRows(query);
+        response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        response.setHeader("Content-Disposition", "attachment; filename=metadata-quality.xlsx");
+        ArchiveMetaWorkbook.write(response.getOutputStream(), "缺项档案", List.of("档号", "题名", "状态", "待补充项目"),
+            rows.stream().map(row -> List.of(row.get("archiveCode").toString(), row.get("title").toString(),
+                row.get("status").toString(), String.join("、", (List<String>) row.get("missing")))).toList(), List.of());
+    }
+
+    private List<java.util.Map<String,Object>> qualityRows(ArchiveQuery query) {
+        query.setMaxRows(10000);
+        List<java.util.Map<String,Object>> rows = new ArrayList<>();
+        for (var record : archives.selectArchiveList(scopedQuery(query))) {
+            var missing = metadata.missing(record);
+            if (!missing.isEmpty()) rows.add(java.util.Map.of("archiveId", record.getArchiveId(), "archiveCode", record.getArchiveCode(),
+                "title", record.getTitle(), "status", record.getArchiveStatus(), "missing", missing));
+        }
+        return rows;
     }
 
     @GetMapping("/edit/{archiveId}")

@@ -31,15 +31,18 @@ public class ArchiveMetadataService {
     }
 
     public Schema forCreate(long categoryId) {
+        templates.requireEnabled(categoryId);
         return schema(templates.get(categoryId, null), false, Map.of());
     }
 
     public Schema forEdit(ArchiveRecord existing, long categoryId) {
         Binding binding = binding(existing.getArchiveId(), false);
         if (!Objects.equals(existing.getCategoryId(), categoryId)) {
+            templates.requireEnabled(categoryId);
             return schema(templates.get(categoryId, null), false, parse(existing.getMetadataJson()));
         }
         if (binding == null) {
+            templates.requireEnabled(categoryId);
             return schema(templates.get(categoryId, null), true, parse(existing.getMetadataJson()));
         }
         return savedSchema(binding, false);
@@ -47,6 +50,14 @@ public class ArchiveMetadataService {
 
     public void decorate(ArchiveRecord record) {
         decorate(record, false);
+    }
+
+    public List<String> missing(ArchiveRecord record) {
+        Binding binding = binding(record.getArchiveId(), false);
+        if (binding == null) return List.of("尚未关联模板");
+        Map<String,Object> values = parse(record.getMetadataJson());
+        return template(binding, false).fields().stream().filter(Field::required)
+            .filter(field -> values.get(field.key()) == null || values.get(field.key()).toString().isBlank()).map(Field::label).toList();
     }
 
     public void decorate(ArchiveRecord record, boolean locking) {
@@ -61,6 +72,7 @@ public class ArchiveMetadataService {
     @Transactional
     public void prepareCreate(ArchiveRecord record) {
         lockCategory(record.getCategoryId());
+        templates.requireEnabled(record.getCategoryId());
         Template current = templates.getForRegistration(record.getCategoryId(), null);
         requireExpected(record.getMetadataTemplateVersion(), current.version(), false);
         apply(record, current);
@@ -73,6 +85,7 @@ public class ArchiveMetadataService {
         boolean changedCategory = !Objects.equals(existing.getCategoryId(), record.getCategoryId());
         Template chosen;
         if (binding == null || changedCategory) {
+            templates.requireEnabled(record.getCategoryId());
             chosen = templates.getForRegistration(record.getCategoryId(), null);
             requireExpected(record.getMetadataTemplateVersion(), chosen.version(), binding == null && chosen.version() > 0);
         } else {
@@ -113,6 +126,7 @@ public class ArchiveMetadataService {
         }
         try {
             normalize(template(binding, true), record.getMetadataJson());
+            checkUnique(record, template(binding, true));
         } catch (MetadataValidationException e) {
             throw new ServiceException(e.getMessage());
         }
@@ -121,6 +135,26 @@ public class ArchiveMetadataService {
     private void apply(ArchiveRecord record, Template template) {
         record.setMetadataJson(normalize(template, record.getMetadataJson()));
         record.setMetadataTemplateVersion(template.version());
+        checkUnique(record, template);
+    }
+
+    private void checkUnique(ArchiveRecord record, Template template) {
+        Map<String, Field> rules = new LinkedHashMap<>();
+        template.fields().stream().filter(Field::unique).forEach(field -> rules.put(field.key() + ":" + field.type(), field));
+        templates.getForRegistration(record.getCategoryId(), null).fields().stream().filter(Field::unique)
+            .forEach(field -> rules.put(field.key() + ":" + field.type(), field));
+        // 仍被未撤销档案引用的唯一规则持续有效，模板升级不能使旧档案产生重复值。
+        jdbc.query("""
+            select distinct f.field_key,f.field_name,f.field_type from arc_meta_field f
+            join arc_archive_meta_binding b on b.template_id=f.template_id
+            join arc_archive a on a.archive_id=b.archive_id
+            where a.category_id=? and a.del_flag='0' and f.unique_value=1
+              and b.binding_id=(select max(x.binding_id) from arc_archive_meta_binding x where x.archive_id=a.archive_id)
+            """, (row, n) -> new Field(row.getString(1), row.getString(2), row.getString(3), false, true), record.getCategoryId())
+            .forEach(field -> rules.put(field.key() + ":" + field.type(), field));
+        Map<String, String> errors = templates.validateUniqueFields(record.getCategoryId(), List.copyOf(rules.values()),
+            record.getArchiveId(), parse(record.getMetadataJson()));
+        if (!errors.isEmpty()) throw new MetadataValidationException(errors);
     }
 
     private String normalize(Template template, String raw) {
@@ -152,7 +186,7 @@ public class ArchiveMetadataService {
                 normalized.put(field.key(), "number".equals(field.type()) ? new java.math.BigDecimal(value) : value);
             }
         }
-        return JSON.toJSONString(normalized);
+        return JSON.toJSONString(normalized, com.alibaba.fastjson2.JSONWriter.Feature.WriteBigDecimalAsPlain);
     }
 
     private Template template(Binding binding, boolean locking) {

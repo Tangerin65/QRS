@@ -103,7 +103,8 @@ function collectFields() {
         key: row.querySelector('[name="key"]').value.trim(),
         label: row.querySelector('[name="label"]').value.trim(),
         type: row.querySelector('[name="type"]').value,
-        required: row.querySelector('[name="required"]').checked
+        required: row.querySelector('[name="required"]').checked,
+        unique: row.querySelector('[name="unique"]').checked
     }));
 }
 
@@ -132,8 +133,10 @@ function buildField(field) {
     required.name = "required";
     required.type = "checkbox";
     required.checked = field.required;
-    controls.append(label("字段键", key), label("显示名称", fieldLabel), label("类型", type),
-        label("必填", required, "template-required"));
+    const unique = node("input"); unique.name = "unique"; unique.type = "checkbox"; unique.checked = !!field.unique;
+    const rules = node("div", "", "template-field-rules");
+    rules.append(label("必填", required, "template-required"), label("唯一", unique, "template-required"));
+    controls.append(label("字段键", key), label("显示名称", fieldLabel), label("类型", type), rules);
     heading.append(node("strong", "", "template-field-number"));
     if (canManage) {
         const actions = node("div", "", "actions template-field-actions");
@@ -178,6 +181,7 @@ function renderPreview() {
         const title = label("", input);
         const caption = node("span", field.label || "字段 " + (index + 1));
         if (field.required) caption.append(" ", node("span", "必填", "preview-required"));
+        if (field.unique) caption.append(" ", node("span", "唯一", "template-note"));
         title.prepend(caption);
         const error = node("p", "", "preview-error");
         error.id = "field-error-" + index;
@@ -214,6 +218,7 @@ function show(template, newest) {
     byId("template-empty").hidden = true;
     dirty = false;
     renderPreview();
+    window.dispatchEvent(new CustomEvent("meta-selected", {detail: template}));
 }
 
 function discardChanges() {
@@ -278,6 +283,7 @@ if (canManage) {
             });
             show(template, template.version);
             feedback("template-feedback", "已保存第 " + template.version + " 版");
+            window.dispatchEvent(new Event("meta-saved"));
         });
     });
 }

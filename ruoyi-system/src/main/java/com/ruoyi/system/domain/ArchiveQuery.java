@@ -10,6 +10,9 @@ public class ArchiveQuery extends BaseEntity {
     private String keyword;
     private boolean searchAttachments;
     private Long categoryId;
+    private Long tagId;
+    public Long getTagId() { return tagId; }
+    public void setTagId(Long tagId) { this.tagId = tagId; }
     private Integer secretLevel;
     private String archiveStatus;
     private LocalDate dateFrom;

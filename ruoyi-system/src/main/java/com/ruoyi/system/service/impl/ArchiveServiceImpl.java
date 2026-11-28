@@ -13,6 +13,7 @@ import com.ruoyi.system.service.ArchiveImportValidator.ImportLine;
 import com.ruoyi.system.service.ArchiveImportValidator;
 import com.ruoyi.system.service.ArchiveSecretLevels;
 import com.ruoyi.system.service.ArchiveMetadataService;
+import com.ruoyi.system.service.ArchiveTagService;
 import com.ruoyi.system.service.IArchiveService;
 import com.ruoyi.system.service.ISysDictTypeService;
 import com.ruoyi.common.core.domain.entity.SysDictData;
@@ -23,6 +24,7 @@ import com.github.pagehelper.PageHelper;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 
 @Service
 public class ArchiveServiceImpl implements IArchiveService {
@@ -32,14 +34,16 @@ public class ArchiveServiceImpl implements IArchiveService {
     private final ISysDictTypeService dictTypes;
     private final ArchiveSecretLevels secretLevels;
     private final ArchiveMetadataService metadata;
+    private final ArchiveTagService tags;
 
     public ArchiveServiceImpl(ArchiveMapper mapper, ArchiveCatalogService catalog, ISysDictTypeService dictTypes,
-                              ArchiveSecretLevels secretLevels, ArchiveMetadataService metadata) {
+                              ArchiveSecretLevels secretLevels, ArchiveMetadataService metadata, ArchiveTagService tags) {
         this.mapper = mapper;
         this.catalog = catalog;
         this.dictTypes = dictTypes;
         this.secretLevels = secretLevels;
         this.metadata = metadata;
+        this.tags = tags;
     }
 
     @Override
@@ -77,7 +81,7 @@ public class ArchiveServiceImpl implements IArchiveService {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ArchiveRecord createDraft(ArchiveRecord record, String actorName, long actorId, long deptId,
                                      java.util.function.LongPredicate allowedCategory, int maxSecretLevel) {
         validateRecord(record);
@@ -97,13 +101,15 @@ public class ArchiveServiceImpl implements IArchiveService {
             throw new ServiceException("档号冲突，请重新提交");
         }
         metadata.persistBinding(record, null, actorName);
+        tags.replace(record, actorName, actorId);
         metadata.decorate(record, true);
+        tags.decorate(record);
         mapper.insertAudit(record.getArchiveId(), record.getArchiveCode(), "CREATE_DRAFT", actorId, actorName, "创建档案草稿");
         return record;
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ArchiveRecord updateDraft(ArchiveRecord record, String actorName, long actorId, boolean admin,
                                      java.util.function.LongPredicate allowedCategory, int maxSecretLevel) {
         ArchiveRecord existing = requireLocked(record.getArchiveId(), actorName, admin);
@@ -127,13 +133,15 @@ public class ArchiveServiceImpl implements IArchiveService {
                     + "，关联前扩展信息已保留");
         }
         mapper.insertAudit(record.getArchiveId(), record.getArchiveCode(), "UPDATE_DRAFT", actorId, actorName, "修改档案草稿");
+        tags.replace(record, actorName, actorId);
         ArchiveRecord saved = requireLocked(record.getArchiveId(), actorName, admin);
         metadata.decorate(saved, true);
+        tags.decorate(saved);
         return saved;
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void submitDraft(long archiveId, int version, String actorName, long actorId, boolean admin,
                             java.util.function.LongPredicate allowedCategory, int maxSecretLevel) {
         ArchiveRecord record = requireLocked(archiveId, actorName, admin);
@@ -146,7 +154,7 @@ public class ArchiveServiceImpl implements IArchiveService {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void deleteArchive(long archiveId, int version, String actorName, long actorId, boolean admin,
                              java.util.function.LongPredicate allowedCategory, int maxSecretLevel) {
         ArchiveRecord existing = requireVisible(archiveId, actorName, admin);
@@ -182,7 +190,7 @@ public class ArchiveServiceImpl implements IArchiveService {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public int importDrafts(List<ArchiveRecord> records, String actorName, long actorId, long deptId,
                             java.util.function.LongPredicate allowedCategory, int maxSecretLevel) {
         if (records.isEmpty() || records.size() > MAX_IMPORT_ROWS) throw new ServiceException("每次导入1至1000条档案");
@@ -208,7 +216,7 @@ public class ArchiveServiceImpl implements IArchiveService {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public int batchEdit(ArchiveBatchEdit edit, String actorName, long actorId, boolean admin,
                          java.util.function.LongPredicate allowedCategory, int maxSecretLevel) {
         if (edit.getUpdates() == null || edit.getUpdates().isEmpty() || edit.getUpdates().size() > MAX_IMPORT_ROWS)
@@ -292,6 +300,7 @@ public class ArchiveServiceImpl implements IArchiveService {
         ArchiveRecord record = mapper.selectArchiveById(id, ownerName, admin);
         if (record == null) throw new ServiceException("档案不存在或无权访问");
         metadata.decorate(record);
+        tags.decorate(record);
         return record;
     }
 

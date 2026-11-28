@@ -82,6 +82,14 @@
       </view>
       <view class="archive-field">
         <text class="section-title">元数据字段</text>
+        <text class="archive-label">标签</text>
+        <view class="archive-actions">
+          <button wx:for="{{tagOptions}}" wx:key="id" size="mini" class="{{item.selected ? 'primary-button' : 'secondary-button'}} archive-small-button"
+                  data-id="{{item.id}}" bindtap="toggleTag" disabled="{{saving || uploading || metadataLoading || !(form.archiveId ? canEdit : canAdd)}}">
+            {{item.selected ? '✓ ' : ''}}{{item.name}}{{item.enabled ? '' : '（已停用）'}}
+          </button>
+        </view>
+        <text wx:if="{{!tagOptions.length}}" class="archive-note">暂无可选标签。</text>
         <text wx:if="{{metadataLoading}}" class="archive-note">正在加载字段配置…</text>
         <view wx:elif="{{metadataError}}">
           <text class="archive-error">{{metadataError}}</text>
@@ -97,7 +105,7 @@
           <block wx:if="{{metadataSchema.version > 0}}">
             <text wx:if="{{!metadataFields.length}}" class="archive-note">此版本没有扩展字段。</text>
             <view wx:for="{{metadataFields}}" wx:key="key" class="archive-field">
-              <text class="archive-label">{{item.label}}{{item.required ? ' *' : ''}}</text>
+              <text class="archive-label">{{item.label}}{{item.required ? ' *' : ''}}{{item.unique ? '（唯一）' : ''}}</text>
               <view wx:if="{{item.type === 'date'}}" class="metadata-date">
                 <picker class="metadata-date-picker" mode="date" value="{{item.value}}"
                         data-index="{{index}}" bindchange="setMetadata"

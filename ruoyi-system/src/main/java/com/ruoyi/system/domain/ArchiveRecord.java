@@ -23,6 +23,8 @@ public class ArchiveRecord extends BaseEntity {
     private String metadataJson;
     private Integer metadataTemplateVersion;
     private Map<String, Object> metadataSchema;
+    private List<Long> tagIds;
+    private List<Map<String, Object>> tags;
     private String archiveStatus;
     private Integer version;
     private Long deptId;
@@ -62,6 +64,10 @@ public class ArchiveRecord extends BaseEntity {
     public Integer getMetadataTemplateVersion() { return metadataTemplateVersion; }
     public void setMetadataTemplateVersion(Integer metadataTemplateVersion) { this.metadataTemplateVersion = metadataTemplateVersion; }
     public Map<String, Object> getMetadataSchema() { return metadataSchema; }
+    public List<Long> getTagIds() { return tagIds; }
+    public void setTagIds(List<Long> tagIds) { this.tagIds = tagIds; }
+    public List<Map<String, Object>> getTags() { return tags; }
+    public void setTags(List<Map<String, Object>> tags) { this.tags = tags; }
     public void setMetadataSchema(Map<String, Object> metadataSchema) { this.metadataSchema = metadataSchema; }
     public String getArchiveStatus() { return archiveStatus; }
     public void setArchiveStatus(String archiveStatus) { this.archiveStatus = archiveStatus; }

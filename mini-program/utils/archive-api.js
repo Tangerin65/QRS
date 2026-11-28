@@ -2,8 +2,8 @@ const request = require('./request');
 
 const BASE = '/api/mobile/archives/drafts';
 
-function draftBody({ title, formingDate, categoryId, secretLevel, retentionCode, summary, metadataJson, metadataTemplateVersion }) {
-  return { title, formingDate, categoryId, secretLevel, retentionCode, summary, metadataJson, metadataTemplateVersion };
+function draftBody({ title, formingDate, categoryId, secretLevel, retentionCode, summary, metadataJson, metadataTemplateVersion, tagIds }) {
+  return { title, formingDate, categoryId, secretLevel, retentionCode, summary, metadataJson, metadataTemplateVersion, tagIds };
 }
 
 module.exports = {

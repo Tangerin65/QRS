@@ -5,6 +5,25 @@ var archive = (function () {
     var statusColors = { DRAFT: "#5bc0de", SUBMITTED: "#5cb85c" };
     var secretNames = { 0: "公开", 1: "内部", 2: "秘密", 3: "机密" };
     var metadata = { schema: null, categoryId: "", values: {}, request: 0, loading: false, failed: false, saving: false };
+    var tagChoices = [], selectedTags = [], retainedTags = [], metadataBatch = null;
+
+    function renderTags() {
+        var host = document.getElementById("archive-tags");
+        var all = tagChoices.filter(function (tag) { return tag.enabled; });
+        retainedTags.forEach(function (tag) { if (!all.some(function (t) { return String(t.id) === String(tag.id); })) all.push(tag); });
+        host.replaceChildren();
+        all.forEach(function (tag) { var option = new Option(tag.name + (tag.enabled ? "" : "（已停用）"), tag.id); option.selected = selectedTags.map(String).includes(String(tag.id)); host.add(option); });
+    }
+
+    function loadTags() {
+        $.get(prefix + "/tags?all=true", function (res) {
+            if (res.code !== 0) return;
+            tagChoices = res.data || [];
+            var filter = document.getElementById("filter-tag");
+            tagChoices.forEach(function (tag) { filter.add(new Option(tag.name, tag.id)); });
+            renderTags();
+        });
+    }
 
     function postJson(url, data, done, failed, complete) {
         $.ajax({
@@ -65,6 +84,7 @@ var archive = (function () {
             data.metadataJson = JSON.stringify(metadataValues());
         }
         data.metadataTemplateVersion = metadata.schema ? metadata.schema.version : null;
+        data.tagIds = ($("#archive-tags").val() || []).map(Number);
         return data;
     }
 
@@ -107,6 +127,7 @@ var archive = (function () {
     }
 
     function resetMetadata(record) {
+        selectedTags = record && record.tagIds || []; retainedTags = record && record.tags || []; renderTags();
         metadata.request++;
         metadata.schema = null;
         metadata.categoryId = record ? String(record.categoryId) : "";
@@ -146,6 +167,7 @@ var archive = (function () {
             var label = element("label", field.label);
             label.htmlFor = input.id;
             if (field.required) label.append(" ", element("span", "必填", "text-danger"));
+            if (field.unique) label.append(" ", element("span", "唯一", "text-muted"));
             var error = element("p", "", "help-block text-danger");
             error.id = input.id + "-error";
             error.hidden = true;
@@ -211,6 +233,7 @@ var archive = (function () {
     function displayMetadataDetail(record) {
         var host = document.getElementById("detail-metadata");
         host.replaceChildren(element("h5", "扩展字段"));
+        if (record.tags && record.tags.length) host.append(element("p", "标签：" + record.tags.map(function (tag) { return tag.name + (tag.enabled ? "" : "（已停用）"); }).join("、")));
         var values = parseMetadata(record.metadataJson);
         var schema = record.metadataSchema;
         if (schema && schema.version > 0) {
@@ -339,9 +362,43 @@ var archive = (function () {
             initMetadata();
             initTable();
             loadCategories();
+            loadTags();
+            $("#archive-tags").on("change", function () { selectedTags = $(this).val() || []; });
+            $("#metadata-batch-form").on("submit", function (event) {
+                event.preventDefault(); if (!metadataBatch) return;
+                var values = {};
+                document.querySelectorAll("#metadata-batch-fields .metadata-batch-field").forEach(function (row) {
+                    if (row.querySelector('[type="checkbox"]').checked) values[row.dataset.key] = row.querySelector('[data-value]').value;
+                });
+                if (!Object.keys(values).length) return $("#metadata-batch-feedback").text("请至少勾选一个字段");
+                $("#metadata-batch-save").prop("disabled", true);
+                postJson("/metadata/batch", Object.assign({}, metadataBatch, { values: values }), function (res) {
+                    if (res.code !== 0) return $("#metadata-batch-feedback").text(res.msg || "整批保存失败");
+                    $("#metadata-batch-modal").modal("hide"); metadataBatch = null; $.table.refresh(); $.modal.msgSuccess("扩展字段已整批保存");
+                }, function (xhr) { $("#metadata-batch-feedback").text(xhr.responseJSON && xhr.responseJSON.msg || "请求失败，整批未保存"); }, function () { $("#metadata-batch-save").prop("disabled", false); });
+            });
         },
         search: function () {
             $.table.search();
+        },
+        openMetadataBatch: function () {
+            var rows = $("#bootstrap-table").bootstrapTable("getSelections");
+            if (!rows.length || rows.length > 100 || rows.some(function (r) { return r.archiveStatus !== "DRAFT"; })) return $.modal.alertWarning("请选择1至100份草稿档案");
+            if (rows.some(function (r) { return r.categoryId !== rows[0].categoryId; })) return $.modal.alertWarning("请选择同一分类的草稿");
+            $.get(prefix + "/metadata/schema", {categoryId:rows[0].categoryId,archiveId:rows[0].archiveId}, function (res) {
+                if (res.code !== 0) return $.modal.alertWarning(res.msg || "无法读取模板");
+                if (!res.data.version || res.data.bindingRequired) return $.modal.alertWarning("请先逐份确认所选档案的模板");
+                metadataBatch = {categoryId:rows[0].categoryId,records:rows.map(function(r){return {archiveId:r.archiveId,version:r.version};})};
+                var host = document.getElementById("metadata-batch-fields");host.replaceChildren();
+                res.data.fields.forEach(function(field){
+                    var row=element("div",null,"form-group metadata-batch-field"),label=element("label"),check=element("input"),input=element("input",null,"form-control");
+                    row.dataset.key=field.key;check.type="checkbox";input.type=field.type;input.dataset.value="true";input.disabled=true;
+                    if(field.type==="number")input.step="any";if(field.type==="text")input.maxLength=1000;
+                    check.onchange=function(){input.disabled=!check.checked;input.required=check.checked&&field.required;};
+                    label.append(check,document.createTextNode(" "+field.label+(field.required?"（必填）":"")+(field.unique?"（唯一）":"")));row.append(label,input);host.append(row);
+                });
+                $("#metadata-batch-summary").text("已选择 "+rows.length+" 份草稿。不同版本须都包含所修改的字段。");$("#metadata-batch-feedback").text("");$("#metadata-batch-modal").modal("show");
+            });
         },
         statistics: function () {
             loadStatistics();
