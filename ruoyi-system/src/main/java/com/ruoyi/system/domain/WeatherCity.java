@@ -12,6 +12,7 @@ public class WeatherCity {
     private Integer enabled;
     private String dataSource;
     private String remark;
+    private String createBy;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
@@ -29,6 +30,8 @@ public class WeatherCity {
     public void setDataSource(String dataSource) { this.dataSource = dataSource; }
     public String getRemark() { return remark; }
     public void setRemark(String remark) { this.remark = remark; }
+    public String getCreateBy() { return createBy; }
+    public void setCreateBy(String createBy) { this.createBy = createBy; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
