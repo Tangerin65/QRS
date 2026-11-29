@@ -160,9 +160,6 @@ public interface ISysUserService
      */
     public int resetUserPwd(SysUser user);
 
-    /** 核验数据库最新旧密码后修改本人密码。 */
-    public int changeSelfPassword(SysUser user, String oldPassword);
-
     /**
      * 校验用户名称是否唯一
      * 

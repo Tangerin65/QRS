@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" th:content="${session.csrf_token}">
     <title>档案账号管理</title>
-    <link rel="stylesheet" th:href="@{/css/archive/account.css(v='20261129-merge1')}">
+    <link rel="stylesheet" th:href="@{/css/archive/account.css}">
     <script src="/ajax/libs/report/echarts/echarts-all.min.js" th:src="@{/ajax/libs/report/echarts/echarts-all.min.js}"></script>
-    <script defer th:src="@{/js/archive/account.js(v='20261129-merge1')}"></script>
+    <script defer th:src="@{/js/archive/account.js}"></script>
 </head>
-<body th:attr="data-base=@{/archive/account/},data-manage=${canManage},data-permissions=${canViewPermissions},data-permission-url=@{/archive/permission}">
+<body th:attr="data-base=@{/archive/account/},data-manage=${canManage}">
 <main class="workspace">
     <header class="page-header">
         <h1>档案账号管理</h1>
@@ -75,10 +75,6 @@
         <p id="dialog-error" class="feedback error" role="alert" hidden></p>
         <footer class="dialog-footer"><button id="cancel-dialog" type="button" class="button">关闭</button><button id="save" type="submit" class="button primary">保存</button></footer>
     </form>
-</dialog>
-<dialog id="permission-dialog" aria-labelledby="permission-title">
-    <header class="dialog-header"><h2 id="permission-title">权限设置</h2><button id="close-permissions" class="button" type="button">关闭</button></header>
-    <iframe id="permission-frame" title="账号权限设置"></iframe>
 </dialog>
 </body>
 </html>
