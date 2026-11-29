@@ -1676,3 +1676,35 @@ CREATE TABLE IF NOT EXISTS arc_archive_tag (
     CONSTRAINT fk_arc_archive_tag_archive FOREIGN KEY(archive_id) REFERENCES arc_archive(archive_id),
     CONSTRAINT fk_arc_archive_tag_tag FOREIGN KEY(tag_id) REFERENCES arc_tag(tag_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- M11 到期档案待鉴定清单与鉴定意见（仅登记处置建议，不改档案状态/期限/授权）
+CREATE TABLE IF NOT EXISTS arc_appraisal_opinion (
+    opinion_id BIGINT NOT NULL AUTO_INCREMENT,
+    archive_id BIGINT NOT NULL,
+    archive_code VARCHAR(96) NOT NULL DEFAULT '',
+    title VARCHAR(200) NOT NULL DEFAULT '',
+    retention_name VARCHAR(100) NOT NULL DEFAULT '',
+    due_date DATE NOT NULL,
+    opinion_type VARCHAR(32) NOT NULL,
+    basis VARCHAR(500) NOT NULL,
+    registrar_id BIGINT NOT NULL,
+    registrar_name VARCHAR(64) NOT NULL DEFAULT '',
+    registered_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (opinion_id),
+    UNIQUE KEY uk_arc_appraisal_due (archive_id, due_date),
+    KEY idx_arc_appraisal_registrar (registrar_id, registered_at),
+    KEY idx_arc_appraisal_type_time (opinion_type, registered_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='M11 到期档案鉴定意见（仅建议，不改档案状态）';
+
+-- M11 档案鉴定菜单与动作权限
+START TRANSACTION;
+
+INSERT INTO sys_menu(menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT '档案鉴定',0,10,'/records/appraisal','menuItem','C','0','1','archiveAppraisalQuery','fa fa-balance-scale','admin',NOW(),'M11 到期待鉴定清单与意见登记'
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE url='/records/appraisal');
+
+INSERT INTO sys_menu(menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT '登记鉴定意见',parent.menu_id,1,'#','','F','0','1','archiveAppraisalRegister','#','admin',NOW(),'M11 鉴定意见登记'
+FROM (SELECT menu_id FROM sys_menu WHERE url='/records/appraisal' ORDER BY menu_id LIMIT 1) parent
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu existing WHERE existing.parent_id=parent.menu_id AND existing.perms='archiveAppraisalRegister');
+
+COMMIT;
