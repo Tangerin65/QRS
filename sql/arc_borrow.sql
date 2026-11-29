@@ -81,8 +81,10 @@ CREATE TABLE IF NOT EXISTS arc_borrow_renew (
 -- 菜单与权限点。权限名与 M01 一致使用 camelCase：borrowQuery/borrowView/borrowApply/borrowApprove/borrowLend/borrowReturn。
 START TRANSACTION;
 INSERT INTO sys_menu (menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
-SELECT '借阅管理',0,7,'/borrow/list','','C','0','1','borrowQuery','fa fa-exchange','admin',NOW(),'m07-borrow-001'
+SELECT '借阅管理',0,7,'/borrow/list','menuItem','C','0','1','borrowQuery','fa fa-exchange','admin',NOW(),'m07-borrow-001'
 WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE url='/borrow/list' OR perms='borrowQuery');
+-- 早期脚本把 target 置空导致菜单在浏览器新页打开，统一修正为页内标签页
+UPDATE sys_menu SET target='menuItem' WHERE url='/borrow/list';
 
 INSERT INTO sys_menu (menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
 SELECT '借阅详情', p.menu_id,1,'','','F','0','1','borrowView','#','admin',NOW(),'m07-borrow-001'
