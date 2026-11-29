@@ -113,7 +113,6 @@ public class WeatherServiceImpl implements IWeatherService {
     }
 
     @Override
-    @Transactional
     public Map<String, Object> report(Map<String, Object> payload) {
         String cityCode = text(payload == null ? null : payload.get("cityCode"));
         String requestId = text(payload == null ? null : payload.get("requestId"));
@@ -131,14 +130,19 @@ public class WeatherServiceImpl implements IWeatherService {
             String dataSource = text(payload.get("dataSource"));
             if (dataSource == null || dataSource.isBlank()) dataSource = "open-meteo";
             LocalDateTime now = LocalDateTime.now();
-            int accepted = 0;
             List<?> rows = (List<?>) forecasts;
+            // 先整批校验，全部合法后才写库：字段缺失/越界时一条都不落库（TC-M08-03）
+            List<WeatherRecord> records = new ArrayList<>();
             for (Object item : rows) {
                 if (!(item instanceof Map<?, ?>)) throw new ArchiveBizException(7002, "forecasts 元素格式错误");
                 @SuppressWarnings("unchecked")
                 Map<String, Object> row = (Map<String, Object>) item;
                 WeatherRecord record = toRecord(cityCode, row, dataSource, now);
                 validate(record);
+                records.add(record);
+            }
+            int accepted = 0;
+            for (WeatherRecord record : records) {
                 mapper.upsertForecast(record);
                 accepted++;
             }
@@ -158,6 +162,9 @@ public class WeatherServiceImpl implements IWeatherService {
             return result;
         } catch (ArchiveBizException e) {
             writeFailedLog(cityCode, requestId, e.getCode(), e.getMessage());
+            throw e;
+        } catch (RuntimeException e) {
+            writeFailedLog(cityCode, requestId, 5000, "采集入库失败，请稍后重试");
             throw e;
         }
     }
