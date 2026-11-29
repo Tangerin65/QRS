@@ -102,4 +102,6 @@ SELECT 1, m.menu_id FROM sys_menu m
 WHERE (m.url='/weather/list' OR m.perms IN ('weatherQuery','weatherManage','weatherExport','weatherCollect'))
   AND NOT EXISTS (SELECT 1 FROM sys_role_menu rm WHERE rm.role_id=1 AND rm.menu_id=m.menu_id);
 
-UPDATE sys_menu SET target='menuItem' WHERE url='/weather/list';\n\nCOMMIT;
+UPDATE sys_menu SET target='menuItem' WHERE url='/weather/list';
+
+COMMIT;
