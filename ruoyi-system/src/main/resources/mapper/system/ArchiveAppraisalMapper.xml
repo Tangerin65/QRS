@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.ArchiveAppraisalMapper">
+
+    <resultMap id="AppraisalDueResult" type="com.ruoyi.system.domain.AppraisalDue">
+        <id property="archiveId" column="archive_id"/>
+        <result property="archiveCode" column="archive_code"/>
+        <result property="title" column="title"/>
+        <result property="categoryId" column="category_id"/>
+        <result property="secretLevel" column="secret_level"/>
+        <result property="archiveStatus" column="archive_status"/>
+        <result property="retentionCode" column="retention_code"/>
+        <result property="retentionName" column="retention_name"/>
+        <result property="retentionEndDate" column="retention_end_date"/>
+        <result property="archiveDate" column="archive_date"/>
+    </resultMap>
+
+    <resultMap id="AppraisalOpinionResult" type="com.ruoyi.system.domain.AppraisalOpinion">
+        <id property="opinionId" column="opinion_id"/>
+        <result property="archiveId" column="archive_id"/>
+        <result property="archiveCode" column="archive_code"/>
+        <result property="title" column="title"/>
+        <result property="retentionName" column="retention_name"/>
+        <result property="dueDate" column="due_date"/>
+        <result property="opinionType" column="opinion_type"/>
+        <result property="basis" column="basis"/>
+        <result property="registrarId" column="registrar_id"/>
+        <result property="registrarName" column="registrar_name"/>
+        <result property="registeredAt" column="registered_at"/>
+    </resultMap>
+
+    <!-- 仅取已归档档案出现过的期限编码，交给服务端按 M10 字典口径判定是否有限且可识别 -->
+    <select id="selectArchivedRetentionPairs" resultType="map">
+        select distinct retention_code as code, retention_name as name
+        from arc_archive
+        where del_flag = '0'
+          and archive_status = 'ARCHIVED'
+          and retention_code is not null
+          and retention_code &lt;&gt; ''
+    </select>
+
+    <!-- 到期且本次到期尚未登记意见的档案；codes 已由服务端按 M10 口径筛为「有限且可识别」 -->
+    <select id="selectDueList" resultMap="AppraisalDueResult">
+        select a.archive_id, a.archive_code, a.title, a.category_id, a.secret_level, a.archive_status,
+               a.retention_code, a.retention_name, a.retention_end_date, a.archive_date
+        from arc_archive a
+        where a.del_flag = '0'
+          and a.archive_status = 'ARCHIVED'
+          and a.retention_end_date is not null
+          and a.retention_end_date &lt;= #{today}
+          and a.retention_code in
+          <foreach collection="codes" item="code" open="(" separator="," close=")">#{code}</foreach>
+          <if test="admin == false">
+              <choose>
+                  <when test="categoryIds != null and categoryIds.size() > 0">
+                      and a.category_id in
+                      <foreach collection="categoryIds" item="categoryId" open="(" separator="," close=")">#{categoryId}</foreach>
+                  </when>
+                  <otherwise>and 1 = 0</otherwise>
+              </choose>
+          </if>
+          <choose>
+              <when test="maxSecretLevel &lt; 0">and 1 = 0</when>
+              <otherwise>and a.secret_level &lt;= #{maxSecretLevel}</otherwise>
+          </choose>
+          <if test="archiveCode != null and archiveCode != ''">
+              and a.archive_code like concat('%', #{archiveCode}, '%')
+          </if>
+          <if test="title != null and title != ''">
+              and a.title like concat('%', #{title}, '%')
+          </if>
+          <!-- 若依 @DataScope 生成的部门范围片段，别名与 deptAlias="a" 对齐 -->
+          <if test="dataScope != null and dataScope != ''">${dataScope}</if>
+          and not exists (
+              select 1 from arc_appraisal_opinion o
+              where o.archive_id = a.archive_id and o.due_date = a.retention_end_date
+          )
+        order by
+        <choose>
+            <when test="sortBy == 'archiveCode'">a.archive_code</when>
+            <when test="sortBy == 'title'">a.title</when>
+            <otherwise>a.retention_end_date</otherwise>
+        </choose>
+        <choose>
+            <when test="sortOrder == 'desc'">desc</when>
+            <otherwise>asc</otherwise>
+        </choose>
+        , a.archive_id asc
+    </select>
+
+    <!-- 意见回看：与清单同口径的数据范围，按当前登录人可见的分类与密级过滤 -->
+    <select id="selectOpinionList" resultMap="AppraisalOpinionResult">
+        select o.opinion_id, o.archive_id, o.archive_code, o.title, o.retention_name, o.due_date,
+               o.opinion_type, o.basis, o.registrar_id, o.registrar_name, o.registered_at
+        from arc_appraisal_opinion o
+        join arc_archive a on a.archive_id = o.archive_id and a.del_flag = '0'
+        where 1 = 1
+          <if test="admin == false">
+              <choose>
+                  <when test="categoryIds != null and categoryIds.size() > 0">
+                      and a.category_id in
+                      <foreach collection="categoryIds" item="categoryId" open="(" separator="," close=")">#{categoryId}</foreach>
+                  </when>
+                  <otherwise>and 1 = 0</otherwise>
+              </choose>
+          </if>
+          <choose>
+              <when test="maxSecretLevel &lt; 0">and 1 = 0</when>
+              <otherwise>and a.secret_level &lt;= #{maxSecretLevel}</otherwise>
+          </choose>
+          <if test="archiveCode != null and archiveCode != ''">
+              and o.archive_code like concat('%', #{archiveCode}, '%')
+          </if>
+          <if test="title != null and title != ''">
+              and o.title like concat('%', #{title}, '%')
+          </if>
+          <if test="opinionType != null and opinionType != ''">
+              and o.opinion_type = #{opinionType}
+          </if>
+          <if test="dateFrom != null and dateFrom != ''">
+              and o.registered_at &gt;= concat(#{dateFrom}, ' 00:00:00')
+          </if>
+          <if test="dateTo != null and dateTo != ''">
+              and o.registered_at &lt;= concat(#{dateTo}, ' 23:59:59')
+          </if>
+          <if test="dataScope != null and dataScope != ''">${dataScope}</if>
+        order by
+        <choose>
+            <when test="sortBy == 'dueDate'">o.due_date</when>
+            <when test="sortBy == 'archiveCode'">o.archive_code</when>
+            <otherwise>o.registered_at</otherwise>
+        </choose>
+        <choose>
+            <when test="sortOrder == 'asc'">asc</when>
+            <otherwise>desc</otherwise>
+        </choose>
+        , o.opinion_id desc
+    </select>
+
+    <!-- 登记前复核：按主键取当前档案事实，状态/范围/期限在服务端事务内重新判定 -->
+    <select id="selectArchiveForAppraisal" resultMap="AppraisalDueResult">
+        select a.archive_id, a.archive_code, a.title, a.category_id, a.secret_level, a.archive_status,
+               a.retention_code, a.retention_name, a.retention_end_date, a.archive_date
+        from arc_archive a
+        where a.archive_id = #{archiveId} and a.del_flag = '0'
+        <if test="dataScope != null and dataScope != ''">${dataScope}</if>
+    </select>
+
+    <insert id="insertOpinion" parameterType="com.ruoyi.system.domain.AppraisalOpinion"
+            useGeneratedKeys="true" keyProperty="opinionId">
+        insert into arc_appraisal_opinion(
+            archive_id, archive_code, title, retention_name, due_date, opinion_type, basis,
+            registrar_id, registrar_name, registered_at)
+        values(
+            #{archiveId}, #{archiveCode}, #{title}, #{retentionName}, #{dueDate}, #{opinionType}, #{basis},
+            #{registrarId}, #{registrarName}, #{registeredAt})
+    </insert>
+</mapper>
