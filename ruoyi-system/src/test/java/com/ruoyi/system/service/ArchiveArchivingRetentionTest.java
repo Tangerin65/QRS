@@ -32,8 +32,23 @@ class ArchiveArchivingRetentionTest {
         "1", "永久", "2", "30年", "3", "20年", "4", "10年", "5", "5年",
         "6", "1年", "7", "3年", "8", "15年", "9", "25年", "10", "50年");
 
+    private static ArchivePermissionService testPermissions() {
+        return new ArchivePermissionService(null) {
+            @Override
+            public void requireFunction(String perm) { }
+
+            @Override
+            public void require(long id, Action action) { }
+
+            @Override
+            public Actor actor() {
+                return new Actor(1L, "tester", null, 3, java.util.Set.of());
+            }
+        };
+    }
+
     private static ArchiveArchivingService service(Map<String, String> dictionary) {
-        return new ArchiveArchivingService(null, null, null) {
+        return new ArchiveArchivingService(null, null, null, null) {
             @Override
             protected String dictLabel(String dictValue) {
                 return dictionary.get(dictValue);
@@ -95,7 +110,7 @@ class ArchiveArchivingRetentionTest {
     @DisplayName("未知保管期限：校验项 RETENTION 不通过，提交归档被拒")
     void rejectsUnknownRetentionOnSubmit() {
         ArchiveRecord record = submittedRecord("X99");
-        ArchiveArchivingService svc = new ArchiveArchivingService(new FakeJdbc(), archiveService(record), null) {
+        ArchiveArchivingService svc = new ArchiveArchivingService(new FakeJdbc(), archiveService(record), null, testPermissions()) {
             @Override
             protected String dictLabel(String dictValue) {
                 return SETUP_STYLE.get(dictValue);
@@ -119,7 +134,7 @@ class ArchiveArchivingRetentionTest {
     @DisplayName("介质为电子但未填电子存储位置：提交前拒绝，错误码 STORAGE_UNBOUND")
     void rejectsElectronicStorageWithoutLocation() {
         ArchiveArchivingService svc = new ArchiveArchivingService(new FakeJdbc(), archiveService(submittedRecord("Y30")),
-            null) {
+            null, testPermissions()) {
             @Override
             protected String dictLabel(String dictValue) {
                 return SETUP_STYLE.get(dictValue);
@@ -137,7 +152,7 @@ class ArchiveArchivingRetentionTest {
     @DisplayName("介质取值越界：PARAM_INVALID，不进入归档流程")
     void rejectsUnknownStorageMedia() {
         ArchiveArchivingService svc = new ArchiveArchivingService(new FakeJdbc(), archiveService(submittedRecord("Y30")),
-            null);
+            null, testPermissions());
         ArchiveArchivingService.ArchivingException error = assertThrows(
             ArchiveArchivingService.ArchivingException.class,
             () -> svc.submit(List.of(7L), null, new ArchiveArchivingService.Storage("TAPE", ""), "MANUAL", "",

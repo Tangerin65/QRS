@@ -223,7 +223,7 @@ public final class M11IsolatedFlowCheck {
                 configuration.getSqlFragments()).parse();
         }
         SqlSessionFactory factory = new SqlSessionFactoryBuilder().build(configuration);
-        ArchiveArchivingService archiving = new ArchiveArchivingService(null, null, null) {
+        ArchiveArchivingService archiving = new ArchiveArchivingService(null, null, null, null) {
             @Override
             public Map<String, String> retentionDict() {
                 return DICT;

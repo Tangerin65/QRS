@@ -54,6 +54,8 @@ dt,small,.hint { color:var(--muted); } dd { margin:0; white-space:pre-wrap; over
 .chart { width:100%; height:220px; }
 .qr-holder { display:flex; align-items:center; justify-content:center; min-height:180px; color:var(--muted); }
 .qr-holder img { width:240px; height:240px; image-rendering:pixelated; border:1px solid var(--line); border-radius:8px; background:#fff; }
+#permission-dialog { width:min(1180px,calc(100vw - 22px)); }
+#permission-frame { display:block; width:100%; height:min(760px,calc(100vh - 100px)); border:0; }
 .print-view { display:none; }
 @media(max-width:1080px) { .metrics { grid-template-columns:repeat(3,minmax(0,1fr)); } .charts { grid-template-columns:1fr; } }
 @media(max-width:610px) { .workspace { padding-top:18px; } .metrics { gap:6px; grid-template-columns:repeat(2,minmax(0,1fr)); } .metrics article { padding:8px 10px; } .filters label { flex:1 1 130px; } }
