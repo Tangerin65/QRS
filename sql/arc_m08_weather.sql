@@ -1,4 +1,4 @@
--- ============================================================
+﻿-- ============================================================
 -- M08 气象数据采集与管理 建表与菜单脚本
 -- 对应详细设计：表 3-10 weather_city、表 3-11 weather_forecast、表 3-12 weather_collect_log
 -- 字段编号：DR-113 cityCode、DR-115 collectStatus、DR-116 weatherText、DR-117/118 温度、
@@ -77,7 +77,7 @@ START TRANSACTION;
 
 -- 菜单：气象管理（C）与权限点
 INSERT INTO sys_menu (menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
-SELECT '气象管理',0,9,'/weather/list','','C','0','1','weatherQuery','fa fa-cloud','admin',NOW(),'m08-weather-001'
+SELECT '气象管理',0,9,'/weather/list','menuItem','C','0','1','weatherQuery','fa fa-cloud','admin',NOW(),'m08-weather-001'
 WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE url='/weather/list');
 
 INSERT INTO sys_menu (menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
@@ -102,4 +102,4 @@ SELECT 1, m.menu_id FROM sys_menu m
 WHERE (m.url='/weather/list' OR m.perms IN ('weatherQuery','weatherManage','weatherExport','weatherCollect'))
   AND NOT EXISTS (SELECT 1 FROM sys_role_menu rm WHERE rm.role_id=1 AND rm.menu_id=m.menu_id);
 
-COMMIT;
+UPDATE sys_menu SET target='menuItem' WHERE url='/weather/list';\n\nCOMMIT;
