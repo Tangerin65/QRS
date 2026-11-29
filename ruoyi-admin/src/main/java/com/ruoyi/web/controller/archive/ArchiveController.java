@@ -299,7 +299,8 @@ public class ArchiveController extends BaseController {
         response.setHeader("Content-Disposition", "attachment; filename=metadata-quality.xlsx");
         ArchiveMetaWorkbook.write(response.getOutputStream(), "缺项档案", List.of("档号", "题名", "状态", "待补充项目"),
             rows.stream().map(row -> List.of(row.get("archiveCode").toString(), row.get("title").toString(),
-                row.get("status").toString(), String.join("、", (List<String>) row.get("missing")))).toList(), List.of());
+                switch (row.get("status").toString()) { case "DRAFT" -> "草稿"; case "SUBMITTED" -> "已提交"; case "ARCHIVED" -> "已归档"; default -> row.get("status").toString(); },
+                String.join("、", (List<String>) row.get("missing")))).toList(), List.of());
     }
 
     private List<java.util.Map<String,Object>> qualityRows(ArchiveQuery query) {
