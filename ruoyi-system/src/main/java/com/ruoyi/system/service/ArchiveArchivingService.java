@@ -17,7 +17,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.LongPredicate;
 import java.util.stream.Collectors;
-import com.github.pagehelper.PageHelper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
@@ -41,11 +40,14 @@ public class ArchiveArchivingService {
     private final JdbcTemplate jdbc;
     private final IArchiveService archives;
     private final ArchiveCatalogService catalog;
+    private final ArchivePermissionService permissions;
 
-    public ArchiveArchivingService(JdbcTemplate jdbc, IArchiveService archives, ArchiveCatalogService catalog) {
+    public ArchiveArchivingService(JdbcTemplate jdbc, IArchiveService archives,
+                                   ArchiveCatalogService catalog, ArchivePermissionService permissions) {
         this.jdbc = jdbc;
         this.archives = archives;
         this.catalog = catalog;
+        this.permissions = permissions;
     }
 
     public record CheckItem(String code, String label, boolean passed, String detail) {}
@@ -129,15 +131,27 @@ public class ArchiveArchivingService {
 
     /** 待归档列表：沿用 M01 的数据范围与密级过滤，只取 SUBMITTED。 */
     public List<ArchiveRecord> pending(ArchiveQuery query) {
+        return pending(query, false);
+    }
+
+    public List<ArchiveRecord> pending(ArchiveQuery query, boolean export) {
+        permissions.requireFunction("archiveArchivingQuery");
+        if (export) permissions.requireFunction("archiveExport");
         query.setArchiveStatus(SUBMITTED);
-        return archives.selectArchiveList(query);
+        return archives.selectArchiveList(query, ArchivePermissionService.Action.REVIEW, export);
     }
 
     /** 状态查询列表：SUBMITTED（默认）或 ARCHIVED，沿用同一套数据范围。 */
     public List<ArchiveRecord> list(ArchiveQuery query) {
+        return list(query, false);
+    }
+
+    public List<ArchiveRecord> list(ArchiveQuery query, boolean export) {
+        permissions.requireFunction("archiveArchivingQuery");
+        if (export) permissions.requireFunction("archiveExport");
         String status = query.getArchiveStatus();
         if (status == null || status.isBlank()) query.setArchiveStatus(SUBMITTED);
-        return archives.selectArchiveList(query);
+        return archives.selectArchiveList(query, ArchivePermissionService.Action.VIEW, export);
     }
 
     /** 不限归档状态的分页查询（小程序状态查询的 ALL），数据范围与 M01 一致。 */
@@ -147,7 +161,9 @@ public class ArchiveArchivingService {
 
     public ArchiveRecord requireArchive(long archiveId, String actor, long actorId, boolean admin,
                                         LongPredicate categoryAllowed, int maxSecretLevel) {
-        return archives.selectArchiveDetail(archiveId, actor, actorId, admin, categoryAllowed, maxSecretLevel);
+        permissions.require(archiveId, ArchivePermissionService.Action.REVIEW);
+        ArchivePermissionService.Actor current = permissions.actor();
+        return archives.selectArchiveDetail(archiveId, current.name(), current.id(), false, categoryAllowed, maxSecretLevel);
     }
 
     /** 逐项校验：状态、档号、题名、分类末级、保管期限、附件、未结销毁（共 7 项）。 */
@@ -162,7 +178,7 @@ public class ArchiveArchivingService {
         boolean categoryOk = false;
         String categoryDetail = "未设置分类";
         if (record.getCategoryId() != null) {
-            categoryOk = catalog.registrationChoices("", categoryAllowed).stream()
+            categoryOk = catalog.registrationChoices("", id -> true).stream()
                 .anyMatch(choice -> choice.id() == record.getCategoryId());
             categoryDetail = categoryOk ? "启用末级分类" : "分类已停用或不是末级";
         }
@@ -396,6 +412,10 @@ public class ArchiveArchivingService {
     public SubmitResult submit(List<Long> archiveIds, Long locationId, Storage storage, String sourceType,
                                String sourceRef, String actor, long actorId, boolean admin,
                                LongPredicate categoryAllowed, int maxSecretLevel) {
+        permissions.requireFunction("archiveArchivingSubmit");
+        ArchivePermissionService.Actor current = permissions.actor();
+        actor = current.name();
+        actorId = current.id();
         if (archiveIds == null || archiveIds.isEmpty()) throw new ServiceException("请选择待归档档案");
         if (archiveIds.size() > MAX_BATCH) throw new ServiceException("单批最多 " + MAX_BATCH + " 条");
         Storage media = requireStorage(storage);
@@ -413,7 +433,8 @@ public class ArchiveArchivingService {
         for (Long archiveId : archiveIds) {
             if (archiveId == null) continue;
             try {
-                ArchiveRecord record = requireArchive(archiveId, actor, actorId, admin, categoryAllowed, maxSecretLevel);
+                permissions.require(archiveId, ArchivePermissionService.Action.ARCHIVE);
+                ArchiveRecord record = archives.selectArchiveDetail(archiveId, actor, actorId, false, categoryAllowed, maxSecretLevel);
                 // 归档前一律在事务内复检，不复用列表页的旧报告：档案换版本后旧结论即刻失效。
                 List<CheckItem> checks = check(record, categoryAllowed);
                 List<CheckItem> failedChecks = checks.stream().filter(item -> !item.passed()).toList();
@@ -480,6 +501,10 @@ public class ArchiveArchivingService {
     @Transactional
     public void returnToDraft(long archiveId, int version, String reason, String actor, long actorId, boolean admin,
                               LongPredicate categoryAllowed, int maxSecretLevel) {
+        permissions.require(archiveId, ArchivePermissionService.Action.RETURN);
+        ArchivePermissionService.Actor current = permissions.actor();
+        actor = current.name();
+        actorId = current.id();
         if (reason == null || reason.isBlank()) throw new ServiceException("退回原因必填");
         if (reason.length() > 200) throw new ServiceException("退回原因最长 200 字");
         ArchiveRecord record = requireArchive(archiveId, actor, actorId, admin, categoryAllowed, maxSecretLevel);
@@ -492,19 +517,37 @@ public class ArchiveArchivingService {
 
     /** 归档统计：待归档、已归档、本月归档、失败批次。 */
     public Map<String, Object> statistics(ArchiveQuery query) {
+        permissions.requireFunction("archiveArchivingQuery");
+        permissions.query(query, ArchivePermissionService.Action.VIEW);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("pending", countArchive(query, SUBMITTED));
         result.put("archived", countArchive(query, ARCHIVED));
-        result.put("monthArchived", jdbc.queryForObject("select count(*) from arc_archive where del_flag='0' and archive_status='ARCHIVED' "
-            + "and archive_date >= date_format(curdate(),'%Y-%m-01')", Long.class));
-        result.put("batchTotal", jdbc.queryForObject("select count(*) from arc_archive_batch", Long.class));
-        result.put("batchPartial", jdbc.queryForObject("select count(*) from arc_archive_batch where batch_status in ('PARTIAL','FAILED')", Long.class));
+        ArchiveQuery month = new ArchiveQuery();
+        month.setCategoryId(query.getCategoryId());
+        month.setSecretLevel(query.getSecretLevel());
+        month.setArchiveDateFrom(LocalDate.now().withDayOfMonth(1));
+        month.setArchiveDateTo(LocalDate.now());
+        result.put("monthArchived", countArchive(month, ARCHIVED));
+        ArchivePermissionService.Actor actor = permissions.actor();
+        String batchScope = actor.isAdmin() ? "" : " where applicant_id=?";
+        Object[] batchArgs = actor.isAdmin() ? new Object[]{} : new Object[]{actor.id()};
+        Long batchTotal = jdbc.queryForObject("select count(*) from arc_archive_batch" + batchScope, Long.class, batchArgs);
+        Long batchPartial = jdbc.queryForObject("select count(*) from arc_archive_batch" + batchScope
+                + (actor.isAdmin() ? " where" : " and") + " batch_status in ('PARTIAL','FAILED')", Long.class, batchArgs);
+        result.put("batchTotal", batchTotal == null ? 0 : batchTotal);
+        result.put("batchPartial", batchPartial == null ? 0 : batchPartial);
         return result;
     }
 
     public Map<String, Object> listBatches(String keyword, String status, String from, String to, int pageNum, int pageSize) {
+        ArchivePermissionService.Actor actor = permissions.actor();
+        permissions.requireFunction("archiveBatchQuery");
         StringBuilder where = new StringBuilder(" where 1=1 ");
         List<Object> args = new ArrayList<>();
+        if (!actor.isAdmin()) {
+            where.append(" and applicant_id=? ");
+            args.add(actor.id());
+        }
         if (keyword != null && !keyword.isBlank()) {
             where.append(" and (batch_no like ? or applicant_name like ?) ");
             args.add("%" + keyword.trim() + "%");
@@ -537,17 +580,30 @@ public class ArchiveArchivingService {
     }
 
     public BatchRow batchDetail(long batchId) {
+        ArchivePermissionService.Actor actor = permissions.actor();
+        permissions.requireFunction("archiveBatchQuery");
         List<BatchRow> rows = jdbc.query("select batch_id,batch_no,applicant_name,total_count,success_count,fail_count,"
             + "batch_status,date_format(submit_time,'%Y-%m-%d %H:%i:%s') submit_time,"
-            + "date_format(finish_time,'%Y-%m-%d %H:%i:%s') finish_time,location_id,remark from arc_archive_batch where batch_id=?",
-            BATCH_ROW, batchId);
+            + "date_format(finish_time,'%Y-%m-%d %H:%i:%s') finish_time,location_id,remark from arc_archive_batch where batch_id=?"
+            + (actor.isAdmin() ? "" : " and applicant_id=?"),
+            BATCH_ROW, actor.isAdmin() ? new Object[]{batchId} : new Object[]{batchId, actor.id()});
         if (rows.isEmpty()) throw new ServiceException("批次不存在");
         return rows.get(0);
     }
 
     public List<BatchItemRow> batchItems(long batchId) {
-        return jdbc.query("select item_id,batch_id,archive_id,archive_code,title,item_result,reason_code,reason "
-            + "from arc_archive_batch_item where batch_id=? order by item_id", ITEM_ROW, batchId);
+        return batchItems(batchId, false);
+    }
+
+    public List<BatchItemRow> batchItems(long batchId, boolean export) {
+        if (export) permissions.requireFunction("archiveExport");
+        batchDetail(batchId);
+        List<BatchItemRow> rows = jdbc.query("select i.item_id,i.batch_id,i.archive_id,i.archive_code,i.title,"
+            + "i.item_result,i.reason_code,i.reason from arc_archive_batch_item i "
+            + "join arc_archive a on a.archive_id=i.archive_id where i.batch_id=? and a.del_flag='0'",
+            ITEM_ROW, batchId);
+        return rows.stream().filter(row -> permissions.allowed(row.archiveId(), ArchivePermissionService.Action.VIEW)
+                && (!export || permissions.allowed(row.archiveId(), ArchivePermissionService.Action.EXPORT))).toList();
     }
 
     /** 小程序 hub 汇总（契约 §4.1）：待归档类指标按本人数据范围，批次与库位按全局口径。 */
@@ -800,29 +856,30 @@ public class ArchiveArchivingService {
     /** 按当前用户的分类/密级范围统计某状态数量。 */
     private long countArchive(ArchiveQuery query, String status) {
         ArchiveQuery scoped = new ArchiveQuery();
-        scoped.setOwnerName(query.getOwnerName());
-        scoped.setAdmin(query.isAdmin());
-        scoped.setAllowedCategoryIds(query.getAllowedCategoryIds());
-        scoped.setMaxSecretLevel(query.getMaxSecretLevel());
+        if (query != null) {
+            scoped.setDateFrom(query.getDateFrom());
+            scoped.setDateTo(query.getDateTo());
+            scoped.setArchiveDateFrom(query.getArchiveDateFrom());
+            scoped.setArchiveDateTo(query.getArchiveDateTo());
+            scoped.setCategoryId(query.getCategoryId());
+            scoped.setSecretLevel(query.getSecretLevel());
+        }
         scoped.setArchiveStatus(status);
-        PageHelper.startPage(1, 1);
-        List<ArchiveRecord> rows = archives.selectArchiveList(scoped);
+        scoped.setMaxRows(1);
+        List<ArchiveRecord> rows = archives.selectArchiveList(scoped,
+                "ARCHIVED".equals(status) ? ArchivePermissionService.Action.VIEW : ArchivePermissionService.Action.REVIEW);
         return rows instanceof com.github.pagehelper.Page<?> page ? page.getTotal() : rows.size();
     }
 
     private long countFiles(long archiveId) {
-        Long count = jdbc.queryForObject("select count(*) from arc_file where archive_id=?", Long.class, archiveId);
+        Long count = jdbc.queryForObject("select count(*) from arc_file where archive_id=? and revoked=0", Long.class, archiveId);
         return count == null ? 0 : count;
     }
 
     private long countOpenDestroy(long archiveId) {
-        try {
-            Long count = jdbc.queryForObject("select count(*) from arc_destroy where archive_id=? "
-                + "and status in ('SUBMITTED','APPROVING','APPROVED')", Long.class, archiveId);
-            return count == null ? 0 : count;
-        } catch (DataAccessException e) {
-            return 0;
-        }
+        Long count = jdbc.queryForObject("select count(*) from arc_destroy where archive_id=? "
+            + "and status in ('SUBMITTED','APPROVING','APPROVED')", Long.class, archiveId);
+        return count == null ? 0 : count;
     }
 
     private void requireLocation(long locationId) {

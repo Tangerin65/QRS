@@ -190,7 +190,11 @@ public class SysUserController extends BaseController
     @ResponseBody
     public AjaxResult editSave(@Validated SysUser user)
     {
-        userService.checkUserAllowed(user);
+        //超级管理员可修改用户资料，删除和停用仍保留原有保护
+        if (!ShiroUtils.isAdmin())
+        {
+            userService.checkUserAllowed(user);
+        }
         userService.checkUserDataScope(user.getUserId());
         deptService.checkDeptDataScope(user.getDeptId());
         roleService.checkRoleDataScope(user.getRoleIds());
