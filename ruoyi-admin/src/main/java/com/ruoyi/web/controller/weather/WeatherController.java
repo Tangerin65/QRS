@@ -50,7 +50,8 @@ public class WeatherController extends BaseController {
         this.weathers = weathers;
     }
 
-    @GetMapping()
+    /** 页面：GET /weather/list；数据：POST /weather/list（同一路径不同方法）。 */
+    @GetMapping("/list")
     @RequiresPermissions(QUERY)
     public String page(Model model) {
         model.addAttribute("operator", getLoginName());
