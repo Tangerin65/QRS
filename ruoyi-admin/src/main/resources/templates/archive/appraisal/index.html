@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org" xmlns:shiro="http://www.pollix.at/thymeleaf/shiro">
+<head>
+    <th:block th:include="include :: header('档案鉴定')" />
+    <style>
+        .m11-note { margin: 4px 0 14px; }
+        .m11-filter .form-group { margin-right: 12px; margin-bottom: 8px; }
+        .m11-filter .form-control { display: inline-block; width: auto; }
+        .m11-due { color: #ed5565; font-weight: 600; }
+        .m11-basis { display: inline-block; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+        .m11-tabs { margin-top: 6px; }
+        .m11-tab-content { padding-top: 12px; }
+        #due-table td, #opinion-table td { vertical-align: middle; }
+    </style>
+</head>
+<body class="gray-bg">
+<div class="container-div">
+    <div class="row">
+        <div class="col-sm-12">
+            <div class="ibox">
+                <div class="ibox-title">
+                    <h5>档案鉴定</h5>
+                    <div class="ibox-tools">
+                        <span class="text-muted">业务日期 <span th:text="${today}">2026-11-29</span></span>
+                    </div>
+                </div>
+                <div class="ibox-content">
+                    <p class="text-muted m11-note">
+                        本页只登记到期档案的处置建议（继续保存 / 开放 / 不开放 / 申请销毁），
+                        <strong>不改变档案状态、保管期限、附件与访问授权，也不产生销毁申请</strong>。
+                        永久保管、期限无法识别、未到期与未归档档案不会进入清单。
+                    </p>
+
+                    <ul class="nav nav-tabs m11-tabs">
+                        <li class="active"><a data-toggle="tab" href="#tab-due">待鉴定清单</a></li>
+                        <li><a data-toggle="tab" href="#tab-opinions">鉴定意见记录</a></li>
+                    </ul>
+
+                    <div class="tab-content m11-tab-content">
+                        <div id="tab-due" class="tab-pane active">
+                            <form id="due-form" class="form-inline m11-filter" onsubmit="return false;">
+                                <div class="form-group">
+                                    <label for="due-code">档号：</label>
+                                    <input id="due-code" name="archiveCode" class="form-control" maxlength="96" placeholder="按档号筛选">
+                                </div>
+                                <div class="form-group">
+                                    <label for="due-title">题名：</label>
+                                    <input id="due-title" name="title" class="form-control" maxlength="200" placeholder="按题名筛选">
+                                </div>
+                                <div class="form-group">
+                                    <label for="due-sort">排序：</label>
+                                    <select id="due-sort" name="sortBy" class="form-control">
+                                        <option value="retentionEndDate">到期日</option>
+                                        <option value="archiveCode">档号</option>
+                                        <option value="title">题名</option>
+                                    </select>
+                                    <select id="due-order" name="sortOrder" class="form-control">
+                                        <option value="asc">升序</option>
+                                        <option value="desc">降序</option>
+                                    </select>
+                                </div>
+                                <button type="button" class="btn btn-primary btn-rounded btn-sm" onclick="appraisal.searchDue()">
+                                    <i class="fa fa-search"></i>&nbsp;搜索
+                                </button>
+                                <button type="button" class="btn btn-warning btn-rounded btn-sm" onclick="appraisal.resetDue()">
+                                    <i class="fa fa-refresh"></i>&nbsp;重置
+                                </button>
+                                <span class="text-muted" id="due-summary"></span>
+                            </form>
+                            <table id="due-table"></table>
+                        </div>
+
+                        <div id="tab-opinions" class="tab-pane">
+                            <form id="opinion-form" class="form-inline m11-filter" onsubmit="return false;">
+                                <div class="form-group">
+                                    <label for="opinion-code">档号：</label>
+                                    <input id="opinion-code" name="archiveCode" class="form-control" maxlength="96" placeholder="按档号筛选">
+                                </div>
+                                <div class="form-group">
+                                    <label for="opinion-title">题名：</label>
+                                    <input id="opinion-title" name="title" class="form-control" maxlength="200" placeholder="按题名筛选">
+                                </div>
+                                <div class="form-group">
+                                    <label for="opinion-type-filter">意见：</label>
+                                    <select id="opinion-type-filter" name="opinionType" class="form-control">
+                                        <option value="">全部</option>
+                                        <option th:each="item : ${opinionTypes}" th:value="${item.key}" th:text="${item.value}"></option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label for="opinion-from">登记日期：</label>
+                                    <input id="opinion-from" type="date" name="dateFrom" class="form-control">
+                                    至
+                                    <input id="opinion-to" type="date" name="dateTo" class="form-control">
+                                </div>
+                                <button type="button" class="btn btn-primary btn-rounded btn-sm" onclick="appraisal.searchOpinions()">
+                                    <i class="fa fa-search"></i>&nbsp;搜索
+                                </button>
+                                <button type="button" class="btn btn-warning btn-rounded btn-sm" onclick="appraisal.resetOpinions()">
+                                    <i class="fa fa-refresh"></i>&nbsp;重置
+                                </button>
+                                <span class="text-muted" id="opinion-summary"></span>
+                            </form>
+                            <table id="opinion-table"></table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="opinion-modal" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+                <h4 class="modal-title">登记鉴定意见</h4>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="opinion-archive-id">
+                <dl class="dl-horizontal">
+                    <dt>档号</dt><dd id="opinion-code-text"></dd>
+                    <dt>题名</dt><dd id="opinion-title-text"></dd>
+                    <dt>保管期限</dt><dd id="opinion-retention-text"></dd>
+                    <dt>当次到期日</dt><dd id="opinion-due-text"></dd>
+                </dl>
+                <div class="form-group">
+                    <label for="opinion-type">鉴定意见 <span class="text-danger">*</span></label>
+                    <select id="opinion-type" class="form-control">
+                        <option th:each="item : ${opinionTypes}" th:value="${item.key}" th:text="${item.value}"></option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="opinion-basis">鉴定依据 <span class="text-danger">*</span></label>
+                    <textarea id="opinion-basis" class="form-control" rows="4" maxlength="500"
+                              placeholder="填写作出该建议的事实与制度依据，最多 500 字"></textarea>
+                    <p class="help-block"><span id="basis-count">0</span>/500</p>
+                </div>
+                <p class="help-block">
+                    登记后该档案本次到期不再出现在待鉴定清单；意见只作处置建议，需另行履行审批与执行流程。
+                </p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" shiro:hasPermission="archiveAppraisalRegister"
+                        onclick="appraisal.submitOpinion()">提交意见</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<th:block th:include="include :: footer" />
+<script th:inline="javascript">
+    var appraisalFlags = { canRegister: /*[[${canRegister}]]*/ false };
+</script>
+<script th:src="@{/js/archive/appraisal.js(v=1)}"></script>
+</body>
+</html>
