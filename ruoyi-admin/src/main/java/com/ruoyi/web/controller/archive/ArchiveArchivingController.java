@@ -14,7 +14,6 @@ import com.ruoyi.system.service.ArchiveArchivingService.BatchRow;
 import com.ruoyi.system.service.ArchiveArchivingService.CheckItem;
 import com.ruoyi.system.service.ArchiveCatalogService;
 import com.ruoyi.system.service.ArchiveCatalogService.Choice;
-import com.ruoyi.system.service.ArchiveSecretLevels;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -22,7 +21,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.LongPredicate;
-import org.apache.shiro.SecurityUtils;
 import org.apache.shiro.authz.annotation.RequiresPermissions;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -44,27 +42,22 @@ public class ArchiveArchivingController extends BaseController {
 
     private final ArchiveArchivingService archiving;
     private final ArchiveCatalogService catalog;
-    private final ArchiveSecretLevels secretLevels;
+    private final com.ruoyi.system.service.ArchivePermissionService permissions;
 
     public ArchiveArchivingController(ArchiveArchivingService archiving, ArchiveCatalogService catalog,
-                                      ArchiveSecretLevels secretLevels) {
+                                      com.ruoyi.system.service.ArchivePermissionService permissions) {
         this.archiving = archiving;
         this.catalog = catalog;
-        this.secretLevels = secretLevels;
+        this.permissions = permissions;
     }
 
     private record AccessScope(LongPredicate categoryAllowed, List<Long> categoryIds, int maxSecretLevel) {}
 
     private AccessScope accessScope() {
-        var subject = SecurityUtils.getSubject();
-        boolean admin = ShiroUtils.isAdmin(getUserId());
-        List<Long> categoryIds = new ArrayList<>();
-        for (Choice choice : catalog.registrationChoices("",
-            id -> admin || subject.isPermitted("archiveCategoryAll") || subject.isPermitted("archiveCategory_" + id)))
-            categoryIds.add(choice.id());
-        int maxSecretLevel = secretLevels.maxAllowed(admin, level -> subject.isPermitted("archiveSecret" + level));
-        return new AccessScope(id -> admin || subject.isPermitted("archiveCategoryAll") || subject.isPermitted("archiveCategory_" + id),
-            categoryIds, maxSecretLevel);
+        LongPredicate canCreate = id -> permissions.allowedCategory(id,
+                com.ruoyi.system.service.ArchivePermissionService.Action.CREATE);
+        List<Long> categoryIds = catalog.registrationChoices("", canCreate).stream().map(Choice::id).toList();
+        return new AccessScope(canCreate, categoryIds, permissions.actor().secret());
     }
 
     private ArchiveQuery scopedQuery(ArchiveQuery query) {
@@ -108,9 +101,8 @@ public class ArchiveArchivingController extends BaseController {
     @GetMapping("/archiving")
     @RequiresPermissions(QUERY)
     public String archivingPage(Model model) {
-        var subject = SecurityUtils.getSubject();
-        model.addAttribute("canSubmit", subject.isPermitted(SUBMIT));
-        model.addAttribute("canReturn", subject.isPermitted(RETURN));
+        model.addAttribute("canSubmit", permissions.hasFunction(SUBMIT));
+        model.addAttribute("canReturn", permissions.hasFunction(RETURN));
         return "archive/archiving";
     }
 
@@ -188,12 +180,12 @@ public class ArchiveArchivingController extends BaseController {
     }
 
     @GetMapping("/archiving/export")
-    @RequiresPermissions(QUERY)
+    @RequiresPermissions({QUERY, "archiveExport"})
     @Log(title = "档案归档", businessType = BusinessType.EXPORT)
     public void export(ArchiveQuery query, HttpServletResponse response) throws IOException {
         scopedQuery(query);
         query.setMaxRows(10000);
-        List<ArchiveRecord> rows = archiving.pending(query);
+        List<ArchiveRecord> rows = archiving.pending(query, true);
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         response.setHeader("Content-Disposition", "attachment; filename=archiving.xlsx");
         ArchiveM10Workbook.writePending(response.getOutputStream(), rows);
@@ -227,11 +219,11 @@ public class ArchiveArchivingController extends BaseController {
     }
 
     @GetMapping("/batch/export/{batchId}")
-    @RequiresPermissions(BATCH_QUERY)
+    @RequiresPermissions({BATCH_QUERY, "archiveExport"})
     @Log(title = "档案归档批次", businessType = BusinessType.EXPORT)
     public void batchExport(@PathVariable long batchId, HttpServletResponse response) throws IOException {
         BatchRow batch = archiving.batchDetail(batchId);
-        List<BatchItemRow> items = archiving.batchItems(batchId);
+        List<BatchItemRow> items = archiving.batchItems(batchId, true);
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         response.setHeader("Content-Disposition", "attachment; filename=batch-" + batchId + ".xlsx");
         ArchiveM10Workbook.writeBatchItems(response.getOutputStream(), batch, items);

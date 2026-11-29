@@ -40,31 +40,43 @@ public class ArchiveFileService {
     private final ArchiveFileMapper files;
     private final ArchiveMapper archives;
     private final Path root;
+    private final ArchivePermissionService permissions;
 
     public ArchiveFileService(ArchiveFileMapper files, ArchiveMapper archives,
-        @Value("${archive.file-root}") String fileRoot) {
+        @Value("${archive.file-root}") String fileRoot, ArchivePermissionService permissions) {
         //初始化附件数据访问与存储目录
         this.files = files;
         this.archives = archives;
         this.root = Path.of(fileRoot).toAbsolutePath().normalize();
+        this.permissions = permissions;
     }
 
     public ArchiveRecord requireArchive(long archiveId, String actor, boolean admin) {
-        //校验档案是否存在及当前用户的基本访问权限
-        ArchiveRecord record = archives.selectArchiveById(archiveId, actor, admin);
+        permissions.require(archiveId, ArchivePermissionService.Action.VIEW);
+        ArchiveRecord record = archives.selectArchiveById(archiveId, actor, true);
         if (record == null) throw new ServiceException("档案不存在或无权访问");
         return record;
     }
 
+    public ArchiveRecord requireArchive(long archiveId, ArchivePermissionService.Action action) {
+        permissions.require(archiveId, action);
+        ArchiveRecord record = archives.selectArchiveById(archiveId, actorName(), true);
+        if (record == null) throw new ServiceException("档案不存在或无权访问");
+        return record;
+    }
+
+    private String actorName() {
+        return permissions.actor().name();
+    }
+
     public ArchiveRecord requireArchive(long archiveId, String actor, boolean admin,
                                         LongPredicate categoryAllowed, int maxSecretLevel) {
-        //兼容原有调用，不再校验分类和密级
-        return requireArchive(archiveId, actor, admin);
+        permissions.require(archiveId, ArchivePermissionService.Action.VIEW);
+        return requireArchive(archiveId, actor, false);
     }
 
     public List<ArchiveFile> list(long archiveId, String actor, boolean admin, LongPredicate categoryAllowed, int maxSecretLevel) {
-        //查询有权访问的档案附件
-        requireArchive(archiveId, actor, admin, categoryAllowed, maxSecretLevel);
+        requireArchive(archiveId, ArchivePermissionService.Action.VIEW);
         return files.selectFiles(archiveId);
     }
 
@@ -79,8 +91,15 @@ public class ArchiveFileService {
         boolean admin, LongPredicate categoryAllowed, int maxSecretLevel, String fileName) throws IOException, NoSuchAlgorithmException {
         //上传单个附件并生成唯一存储名称
         //锁住档案行，避免上传期间档案被修改
+        permissions.requireFunction("archiveFileUpload");
+        permissions.require(archiveId, ArchivePermissionService.Action.EDIT);
+        ArchivePermissionService.Actor current = permissions.actor();
+        actor = current.name();
+        actorId = current.id();
         if (files.lockArchive(archiveId) == null) throw new ServiceException("档案不存在或无权访问");
-        ArchiveRecord archive = requireArchive(archiveId, actor, admin, categoryAllowed, maxSecretLevel);
+        permissions.require(archiveId, ArchivePermissionService.Action.EDIT);
+        ArchiveRecord archive = archives.selectArchiveById(archiveId, current.name(), true);
+        if (archive == null) throw new ServiceException("档案不存在或无权访问");
         if (!"DRAFT".equals(archive.getArchiveStatus())) throw new ServiceException("只有草稿可以上传附件");
         if (upload.isEmpty()) throw new ServiceException("请选择非空文件");
         String name = fileName == null || fileName.isBlank() ? upload.getOriginalFilename() : fileName;
@@ -139,7 +158,7 @@ public class ArchiveFileService {
     public void delete(long archiveId, long fileId, String actor, long actorId, boolean admin,
         LongPredicate categoryAllowed, int maxSecretLevel) {
         // 兼容旧删除接口，统一逻辑撤销，保留版本和操作历史。
-        revoke(archiveId, fileId, "旧删除入口撤销", actor, actorId, admin);
+        revoke(archiveId, fileId, "旧删除入口撤销", actor, actorId, false);
     }
 
     private String normalizePath(String value, String name) {
@@ -159,8 +178,15 @@ public class ArchiveFileService {
     @Transactional(rollbackFor = Exception.class)
     //传新版本
     public ArchiveFileVersion addVersion(long archiveId, long fileId, MultipartFile upload, String actor, long actorId, boolean admin) throws IOException, NoSuchAlgorithmException {
-        files.lockArchive(archiveId);//debug：需要先锁定档案记录，否则会发生冲突
-        ArchiveRecord archive = requireArchive(archiveId, actor, admin);
+        permissions.requireFunction("archiveFileUpload");
+        permissions.require(archiveId, ArchivePermissionService.Action.EDIT);
+        ArchivePermissionService.Actor currentActor = permissions.actor();
+        actor = currentActor.name();
+        actorId = currentActor.id();
+        files.lockArchive(archiveId);
+        permissions.require(archiveId, ArchivePermissionService.Action.EDIT);
+        ArchiveRecord archive = archives.selectArchiveById(archiveId, currentActor.name(), true);
+        if (archive == null) throw new ServiceException("档案不存在或无权访问");
         if (!"DRAFT".equals(archive.getArchiveStatus())) throw new ServiceException("只有草稿可以新增版本");
         ArchiveFile current = files.selectFile(archiveId, fileId);
         if (current == null || Integer.valueOf(1).equals(current.getRevoked())) {
@@ -179,8 +205,15 @@ public class ArchiveFileService {
     @Transactional(rollbackFor = Exception.class)
     //回滚版本rollback
     public ArchiveFileVersion rollback(long archiveId, long fileId, int sourceVersionNo, String actor, long actorId, boolean admin) {
+        permissions.requireFunction("archiveFileUpload");
+        permissions.require(archiveId, ArchivePermissionService.Action.EDIT);
+        ArchivePermissionService.Actor currentActor = permissions.actor();
+        actor = currentActor.name();
+        actorId = currentActor.id();
         files.lockArchive(archiveId);
-        ArchiveRecord archive = requireArchive(archiveId, actor, admin);
+        permissions.require(archiveId, ArchivePermissionService.Action.EDIT);
+        ArchiveRecord archive = archives.selectArchiveById(archiveId, currentActor.name(), true);
+        if (archive == null) throw new ServiceException("档案不存在或无权访问");
         if (!"DRAFT".equals(archive.getArchiveStatus())) throw new ServiceException("只有草稿可以回退版本");
         ArchiveFile current = files.selectFile(archiveId, fileId);
         ArchiveFileVersion source = files.selectVersion(fileId, sourceVersionNo);
@@ -205,8 +238,15 @@ public class ArchiveFileService {
     @Transactional(rollbackFor = Exception.class)
     //撤销附件，但是逻辑撤销i
     public void revoke(long archiveId, long fileId, String reason, String actor, long actorId, boolean admin) {
+        permissions.requireFunction("archiveFileDelete");
+        permissions.require(archiveId, ArchivePermissionService.Action.EDIT);
+        ArchivePermissionService.Actor currentActor = permissions.actor();
+        actor = currentActor.name();
+        actorId = currentActor.id();
         files.lockArchive(archiveId);
-        ArchiveRecord archive = requireArchive(archiveId, actor, admin);
+        permissions.require(archiveId, ArchivePermissionService.Action.EDIT);
+        ArchiveRecord archive = archives.selectArchiveById(archiveId, currentActor.name(), true);
+        if (archive == null) throw new ServiceException("档案不存在或无权访问");
         if (!"DRAFT".equals(archive.getArchiveStatus())) throw new ServiceException("只有草稿附件可以撤销");
         if (files.revokeFile(archiveId, fileId) == 0) throw new ServiceException("附件不存在或已撤销");
         archives.insertAudit(archiveId, archive.getArchiveCode(), "FILE_REVOKE", actorId, actor,
@@ -215,7 +255,7 @@ public class ArchiveFileService {
 
     //版本查询
     public List<ArchiveFileVersion> versions(long archiveId, long fileId, String actor, boolean admin) {
-        requireArchive(archiveId, actor, admin);
+        requireArchive(archiveId, ArchivePermissionService.Action.VIEW);
         ArchiveFile file = files.selectFile(archiveId, fileId);
         if (file == null || Integer.valueOf(1).equals(file.getRevoked())) throw new ServiceException("附件不存在");
         return files.selectVersions(fileId);
@@ -223,7 +263,7 @@ public class ArchiveFileService {
 
     public List<Map<String, Object>> usageStatistics(long archiveId, LocalDate dateFrom, LocalDate dateTo,
         String archiveStatus, String groupBy, String actor, boolean admin) {
-        requireArchive(archiveId, actor, admin);
+        requireArchive(archiveId, ArchivePermissionService.Action.VIEW);
         if (dateFrom != null && dateTo != null && dateFrom.isAfter(dateTo))
             throw new ServiceException("开始日期不能晚于结束日期");
         if (!"eventType".equals(groupBy) && !"fileType".equals(groupBy))
@@ -233,14 +273,14 @@ public class ArchiveFileService {
 
     //附件操作历史查询
     public List<Map<String, Object>> operations(long archiveId, long fileId, String actor, boolean admin) {
-        requireArchive(archiveId, actor, admin);
+        requireArchive(archiveId, ArchivePermissionService.Action.VIEW);
         if (files.selectFile(archiveId, fileId) == null) throw new ServiceException("附件不存在");
         return files.selectFileOperations(archiveId, fileId);
     }
 
     //版本信息比较
     public Map<String, Object> compare(long archiveId, long fileId, int leftVersionNo, int rightVersionNo, String actor, boolean admin) {
-        requireArchive(archiveId, actor, admin);
+        requireArchive(archiveId, ArchivePermissionService.Action.VIEW);
         if (files.selectFile(archiveId, fileId) == null) throw new ServiceException("附件不存在");
         ArchiveFileVersion left = files.selectVersion(fileId, leftVersionNo);
         ArchiveFileVersion right = files.selectVersion(fileId, rightVersionNo);
@@ -258,27 +298,60 @@ public class ArchiveFileService {
     //record的预览下载打印，and sth else
     @Transactional(rollbackFor = Exception.class)
     public void recordUse(long archiveId, long fileId, int versionNo, String eventType, String actor, long actorId, boolean admin) {
-        ArchiveRecord archive = requireArchive(archiveId, actor, admin);
-        version(archiveId, fileId, versionNo, actor, admin);
-        archives.insertAudit(archiveId, archive.getArchiveCode(), eventType, actorId, actor,
+        ArchivePermissionService.Action action = switch (eventType) {
+            case "FILE_DOWNLOAD" -> ArchivePermissionService.Action.DOWNLOAD;
+            case "FILE_PRINT" -> ArchivePermissionService.Action.PRINT;
+            default -> ArchivePermissionService.Action.PREVIEW;
+        };
+        ArchiveRecord archive = requireArchive(archiveId, action);
+        if (files.selectFile(archiveId, fileId) == null) throw new ServiceException("附件不存在");
+        ArchiveFileVersion used = files.selectVersion(fileId, versionNo);
+        if (used == null) throw new ServiceException("附件版本不存在");
+        ArchivePermissionService.Actor current = permissions.actor();
+        archives.insertAudit(archiveId, archive.getArchiveCode(), eventType, current.id(), current.name(),
                 fileDetail(fileId, eventType + " V" + versionNo));
     }
 
     //查询单个版本
     public ArchiveFileVersion version(long archiveId, long fileId, int versionNo, String actor, boolean admin) {
-        requireArchive(archiveId, actor, admin);
+        requireArchive(archiveId, actor, false);
         if (files.selectFile(archiveId, fileId) == null) throw new ServiceException("附件不存在");
         ArchiveFileVersion value = files.selectVersion(fileId, versionNo);
         if (value == null) throw new ServiceException("版本不存在");
         return value;
     }
 
-    //定位文件在本地的path
+    public record FileAccess(Path path, ArchiveFileVersion version) {}
+
+    /** 由固定路由指定利用动作，同时校验档案范围、附件归属和版本。 */
+    public FileAccess openVersion(long archiveId, long fileId, int versionNo, ArchivePermissionService.Action action) {
+        if (!Set.of(ArchivePermissionService.Action.PREVIEW, ArchivePermissionService.Action.DOWNLOAD,
+                ArchivePermissionService.Action.PRINT).contains(action)) throw new ServiceException("附件操作无效");
+        permissions.requireFunction("archiveFileView");
+        permissions.requireFunction(switch (action) {
+            case PREVIEW -> "archiveFilePreview";
+            case DOWNLOAD -> "archiveFileDownload";
+            default -> "archiveFilePrint";
+        });
+        permissions.require(archiveId, ArchivePermissionService.Action.VIEW);
+        requireArchive(archiveId, action);
+        ArchiveFile file = files.selectFile(archiveId, fileId);
+        if (file == null || Integer.valueOf(1).equals(file.getRevoked())) throw new ServiceException("附件不存在或已撤销");
+        ArchiveFileVersion version = files.selectVersion(fileId, versionNo);
+        if (version == null) throw new ServiceException("版本不存在");
+        try {
+            Path realRoot = root.toRealPath();
+            Path path = root.resolve(version.getStoreKey()).normalize().toRealPath();
+            if (!path.startsWith(realRoot) || !Files.isRegularFile(path)) throw new ServiceException("附件文件不存在");
+            return new FileAccess(path, version);
+        } catch (IOException e) {
+            throw new ServiceException("附件文件不存在或不可读");
+        }
+    }
+
+    /** 兼容旧调用，读取文件字节按下载权限校验。 */
     public Path resolveVersion(long archiveId, long fileId, int versionNo, String actor, boolean admin) {
-        ArchiveFileVersion version = version(archiveId, fileId, versionNo, actor, admin);
-        Path path = root.resolve(version.getStoreKey()).normalize();
-        if (!path.startsWith(root) || !Files.isRegularFile(path)) throw new ServiceException("附件文件不存在");
-        return path;
+        return openVersion(archiveId, fileId, versionNo, ArchivePermissionService.Action.DOWNLOAD).path();
     }
 
     //保存上传的文件
