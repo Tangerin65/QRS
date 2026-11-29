@@ -27,10 +27,12 @@ public class ArchiveMetaManagementService {
     private final ArchiveCatalogService catalog;
     private final ArchiveMetaTemplateService templates;
     private final IArchiveService archives;
+    private final ArchivePermissionService permissions;
 
     public ArchiveMetaManagementService(JdbcTemplate jdbc, ArchiveCatalogService catalog,
-            ArchiveMetaTemplateService templates, IArchiveService archives) {
+            ArchiveMetaTemplateService templates, IArchiveService archives, ArchivePermissionService permissions) {
         this.jdbc = jdbc; this.catalog = catalog; this.templates = templates; this.archives = archives;
+        this.permissions = permissions;
     }
 
     public List<Map<String, Object>> rows(Filter filter, long userId, LongPredicate allowed) {
@@ -131,6 +133,9 @@ public class ArchiveMetaManagementService {
 
     public Map<String, Object> statistics(Filter filter, long userId, LongPredicate allowed, int maxSecret) {
         List<Map<String, Object>> rows = rows(filter, userId, allowed);
+        var scopeQuery = new com.ruoyi.system.domain.ArchiveQuery();
+        permissions.query(scopeQuery, ArchivePermissionService.Action.VIEW);
+        String scope = (String) scopeQuery.getParams().get("fullScope");
         Map<String, Long> states = new LinkedHashMap<>(Map.of("enabled", 0L, "disabled", 0L, "empty", 0L));
         rows.forEach(row -> states.merge(row.get("state").toString(), 1L, Long::sum));
         List<Map<String, Object>> categories = new ArrayList<>();
@@ -141,8 +146,8 @@ public class ArchiveMetaManagementService {
             List<Map<String, Object>> records = jdbc.queryForList("""
                 select a.metadata_json,b.binding_id,b.template_id from arc_archive a
                 left join arc_archive_meta_binding b on b.binding_id=(select max(x.binding_id) from arc_archive_meta_binding x where x.archive_id=a.archive_id)
-                where a.category_id=? and a.del_flag='0' and a.secret_level<=?
-                """, id, maxSecret);
+                where a.category_id=? and a.del_flag='0' and (
+                """ + scope + ")", id);
             long categoryMissing = 0;
             for (var record : records) {
                 if (record.get("binding_id") == null) { legacy++; continue; }
@@ -156,6 +161,15 @@ public class ArchiveMetaManagementService {
             categories.add(Map.of("categoryId", id, "name", category.get("categoryName"), "total", records.size(), "missing", categoryMissing));
         }
         return Map.of("states", states, "complete", complete, "missing", missing, "legacy", legacy, "categories", categories);
+    }
+
+    public java.util.Set<Long> reportIds(ArchivePermissionService.Action action) {
+        var query = new com.ruoyi.system.domain.ArchiveQuery();
+        permissions.requireFunction(action == ArchivePermissionService.Action.PRINT ? "archivePrint" : "archiveExport");
+        permissions.query(query, action, false);
+        String scope = (String) query.getParams().get("visibleScope");
+        return new java.util.HashSet<>(jdbc.queryForList(
+            "select a.archive_id from arc_archive a where a.del_flag='0' and (" + scope + ")", Long.class));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)

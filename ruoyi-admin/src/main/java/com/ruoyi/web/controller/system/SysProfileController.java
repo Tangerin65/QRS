@@ -61,8 +61,8 @@ public class SysProfileController extends BaseController
     @ResponseBody
     public boolean checkPassword(String password)
     {
-        SysUser user = getSysUser();
-        return passwordService.matches(user, password);
+        SysUser user = userService.selectUserById(getUserId());
+        return user != null && passwordService.matches(user, password);
     }
 
     @GetMapping("/resetPwd")
@@ -78,8 +78,8 @@ public class SysProfileController extends BaseController
     @ResponseBody
     public AjaxResult resetPwd(String oldPassword, String newPassword)
     {
-        SysUser user = getSysUser();
-        if (!passwordService.matches(user, oldPassword))
+        SysUser user = userService.selectUserById(getUserId());
+        if (user == null || !passwordService.matches(user, oldPassword))
         {
             return error("修改密码失败，旧密码错误");
         }
@@ -89,7 +89,7 @@ public class SysProfileController extends BaseController
         }
         user.setSalt(ShiroUtils.randomSalt());
         user.setPassword(passwordService.encryptPassword(user.getLoginName(), newPassword, user.getSalt()));
-        if (userService.resetUserPwd(user) > 0)
+        if (userService.changeSelfPassword(user, oldPassword) > 0)
         {
             setSysUser(userService.selectUserById(user.getUserId()));
             return success();

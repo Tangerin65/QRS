@@ -17,6 +17,8 @@ public class ArchiveQuery extends BaseEntity {
     private String archiveStatus;
     private LocalDate dateFrom;
     private LocalDate dateTo;
+    private LocalDate archiveDateFrom;
+    private LocalDate archiveDateTo;
     private String ownerName;
     private boolean admin;
     private List<Long> allowedCategoryIds;
@@ -49,6 +51,10 @@ public class ArchiveQuery extends BaseEntity {
     public void setDateFrom(LocalDate dateFrom) { this.dateFrom = dateFrom; }
     public LocalDate getDateTo() { return dateTo; }
     public void setDateTo(LocalDate dateTo) { this.dateTo = dateTo; }
+    public LocalDate getArchiveDateFrom() { return archiveDateFrom; }
+    public void setArchiveDateFrom(LocalDate value) { archiveDateFrom = value; }
+    public LocalDate getArchiveDateTo() { return archiveDateTo; }
+    public void setArchiveDateTo(LocalDate value) { archiveDateTo = value; }
     public String getOwnerName() { return ownerName; }
     public void setOwnerName(String ownerName) { this.ownerName = ownerName; }
     public boolean isAdmin() { return admin; }

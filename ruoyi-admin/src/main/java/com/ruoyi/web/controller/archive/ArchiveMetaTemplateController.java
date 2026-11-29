@@ -15,6 +15,8 @@ import com.ruoyi.system.service.ArchiveMetaManagementService;
 import com.ruoyi.system.service.ArchiveMetaManagementService.Filter;
 import com.ruoyi.system.service.ArchiveTagService;
 import com.ruoyi.system.service.ArchiveSecretLevels;
+import com.ruoyi.system.service.ArchivePermissionService;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
@@ -42,12 +44,22 @@ public class ArchiveMetaTemplateController extends BaseController {
     private final ArchiveMetaManagementService management;
     private final ArchiveTagService tags;
     private final ArchiveSecretLevels secretLevels;
+    private final ArchivePermissionService permissions;
 
     public ArchiveMetaTemplateController(ArchiveCatalogService catalog, ArchiveMetaTemplateService templates,
-            ArchiveMetaManagementService management, ArchiveTagService tags, ArchiveSecretLevels secretLevels) {
+            ArchiveMetaManagementService management, ArchiveTagService tags, ArchiveSecretLevels secretLevels, ArchivePermissionService permissions) {
         this.catalog = catalog;
         this.templates = templates;
         this.management = management; this.tags = tags; this.secretLevels = secretLevels;
+        this.permissions = permissions;
+    }
+
+    @ModelAttribute
+    public void requireConfigurationRole() {
+        var actor = permissions.actor();
+        if (!actor.isAdmin() && !actor.has("arc_archivist") && !actor.has("arc_system")) {
+            throw new com.ruoyi.common.exception.ServiceException("当前岗位没有模板管理权限");
+        }
     }
 
     @GetMapping
@@ -61,6 +73,7 @@ public class ArchiveMetaTemplateController extends BaseController {
         model.addAttribute("canManage", subject.isPermitted(MANAGE));
         model.addAttribute("canQueryArchives", subject.isPermitted("archiveQuery"));
         model.addAttribute("canExportArchives", subject.isPermitted("archiveQuery") && subject.isPermitted("archiveExport"));
+        model.addAttribute("canPrintArchives", subject.isPermitted("archiveQuery") && subject.isPermitted("archivePrint"));
         model.addAttribute("categories", catalog.registrationChoices("", categoryScope()));
         return "archive/meta-template";
     }
@@ -95,9 +108,10 @@ public class ArchiveMetaTemplateController extends BaseController {
     }
 
     private LongPredicate categoryScope() {
-        // 分类范围沿用档案登记的权限标识，模板维护权限由菜单单独授予。
+        // 模板属于配置数据，业务档案另由数据授权范围控制。
         var subject = SecurityUtils.getSubject();
-        boolean all = ShiroUtils.isAdmin(getUserId()) || subject.isPermitted("archiveCategoryAll");
+        var actor = permissions.actor();
+        boolean all = actor.isAdmin() || actor.has("arc_system") || actor.has("arc_archivist");
         return id -> all || subject.isPermitted("archiveCategory_" + id);
     }
 

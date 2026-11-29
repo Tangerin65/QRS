@@ -4,9 +4,10 @@ import com.ruoyi.common.annotation.Log;
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.enums.BusinessType;
-import com.ruoyi.common.utils.ShiroUtils;
 import com.ruoyi.system.domain.ArchiveFileVersion;
 import com.ruoyi.system.service.ArchiveFileService;
+import com.ruoyi.system.service.ArchivePermissionService;
+import com.ruoyi.system.service.ArchivePermissionService.Action;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -38,27 +39,29 @@ import org.springframework.web.multipart.MultipartFile;
 @RequestMapping("/records/files")
 public class ArchiveFileController extends BaseController {
     private final ArchiveFileService files;
+    private final ArchivePermissionService permissions;
     private final long maxFileSize;
 
-    public ArchiveFileController(ArchiveFileService files,
+    public ArchiveFileController(ArchiveFileService files, ArchivePermissionService permissions,
                                  @Value("${spring.servlet.multipart.max-file-size}") String maxFileSize) {
         this.files = files;
+        this.permissions = permissions;
         this.maxFileSize = DataSize.parse(maxFileSize).toBytes();
     }
 
     @GetMapping("/{archiveId}")
     @RequiresPermissions("archiveFileView")
     public String page(@PathVariable long archiveId, Model model) {
-        var archive = files.requireArchive(archiveId, getLoginName(), ShiroUtils.isAdmin(getUserId()));
+        var archive = files.requireArchive(archiveId, Action.VIEW);
         var subject = SecurityUtils.getSubject();
         model.addAttribute("archive", archive);
         model.addAttribute("canUpload", "DRAFT".equals(archive.getArchiveStatus())
-            && subject.isPermitted("archiveFileUpload"));
+            && permissions.hasFunction("archiveFileUpload") && permissions.allowed(archiveId, Action.EDIT));
         model.addAttribute("canDeleteFiles", "DRAFT".equals(archive.getArchiveStatus())
-            && subject.isPermitted("archiveFileDelete"));
-        model.addAttribute("canPreview", subject.isPermitted("archiveFilePreview"));
-        model.addAttribute("canDownload", subject.isPermitted("archiveFileDownload"));
-        model.addAttribute("canPrint", subject.isPermitted("archiveFilePrint"));
+            && permissions.hasFunction("archiveFileDelete") && permissions.allowed(archiveId, Action.EDIT));
+        model.addAttribute("canPreview", permissions.allowed(archiveId, Action.PREVIEW));
+        model.addAttribute("canDownload", permissions.allowed(archiveId, Action.DOWNLOAD));
+        model.addAttribute("canPrint", permissions.allowed(archiveId, Action.PRINT));
         model.addAttribute("maxFileSize", maxFileSize);
         return "archive/files";
     }
@@ -68,7 +71,7 @@ public class ArchiveFileController extends BaseController {
     @RequiresPermissions("archiveFileView")
     public AjaxResult list(@PathVariable long archiveId) {
         // 兼容原有 Service 签名，分类与密级参数不参与访问判断。
-        return AjaxResult.success(files.list(archiveId, getLoginName(), ShiroUtils.isAdmin(getUserId()), id -> true, 0));
+        return AjaxResult.success(files.list(archiveId, getLoginName(), false, id -> true, 0));
     }
 
     @PostMapping("/{archiveId}/delete/{fileId}")
@@ -76,7 +79,9 @@ public class ArchiveFileController extends BaseController {
     @RequiresPermissions({"archiveFileView", "archiveFileDelete"})
     @Log(title = "档案附件记录删除", businessType = BusinessType.DELETE)
     public AjaxResult delete(@PathVariable long archiveId, @PathVariable long fileId) {
-        files.delete(archiveId, fileId, getLoginName(), getUserId(), ShiroUtils.isAdmin(getUserId()), id -> true, 0);
+        permissions.requireFunction("archiveFileDelete");
+        permissions.require(archiveId, Action.EDIT);
+        files.delete(archiveId, fileId, getLoginName(), getUserId(), false, id -> true, 0);
         return AjaxResult.success();
     }
 
@@ -86,8 +91,10 @@ public class ArchiveFileController extends BaseController {
     @Log(title = "档案附件上传", businessType = BusinessType.INSERT)
     public AjaxResult upload(@PathVariable long archiveId, @RequestParam("file") MultipartFile file,
         @RequestParam(required = false) String relativePath) throws IOException, NoSuchAlgorithmException {
+        permissions.requireFunction("archiveFileUpload");
+        permissions.require(archiveId, Action.EDIT);
         return AjaxResult.success(files.upload(archiveId, file, relativePath, getLoginName(), getUserId(),
-            ShiroUtils.isAdmin(getUserId()), id -> true, 0));
+            false, id -> true, 0));
     }
 
     @PostMapping("/{archiveId}/statistics")
@@ -98,22 +105,23 @@ public class ArchiveFileController extends BaseController {
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
         @RequestParam(required = false) String archiveStatus,
         @RequestParam(defaultValue = "eventType") String groupBy) {
+        permissions.require(archiveId, Action.VIEW);
         return AjaxResult.success(files.usageStatistics(archiveId, dateFrom, dateTo, archiveStatus,
-            groupBy, getLoginName(), ShiroUtils.isAdmin(getUserId())));
+            groupBy, getLoginName(), false));
     }
 
     @GetMapping("/{archiveId}/file/{fileId}/versions/page")
     @RequiresPermissions("archiveFileView")
     public String versionsPage(@PathVariable long archiveId, @PathVariable long fileId, Model model) {
         // 验证档案访问权和附件归属后再打开页面。
-        files.versions(archiveId, fileId, getLoginName(), ShiroUtils.isAdmin(getUserId()));
-        var archive = files.requireArchive(archiveId, getLoginName(), ShiroUtils.isAdmin(getUserId()));
+        files.versions(archiveId, fileId, getLoginName(), false);
+        var archive = files.requireArchive(archiveId, Action.VIEW);
         var subject = SecurityUtils.getSubject();
         model.addAttribute("canRollback", "DRAFT".equals(archive.getArchiveStatus())
-            && subject.isPermitted("archiveFileUpload"));
-        model.addAttribute("canPreview", subject.isPermitted("archiveFilePreview"));
-        model.addAttribute("canDownload", subject.isPermitted("archiveFileDownload"));
-        model.addAttribute("canPrint", subject.isPermitted("archiveFilePrint"));
+            && permissions.hasFunction("archiveFileUpload") && permissions.allowed(archiveId, Action.EDIT));
+        model.addAttribute("canPreview", permissions.allowed(archiveId, Action.PREVIEW));
+        model.addAttribute("canDownload", permissions.allowed(archiveId, Action.DOWNLOAD));
+        model.addAttribute("canPrint", permissions.allowed(archiveId, Action.PRINT));
         model.addAttribute("archiveId", archiveId);
         model.addAttribute("fileId", fileId);
         return "archive/file-versions";
@@ -123,14 +131,15 @@ public class ArchiveFileController extends BaseController {
     @ResponseBody
     @RequiresPermissions("archiveFileView")
     public AjaxResult versions(@PathVariable long archiveId, @PathVariable long fileId) {
-        return AjaxResult.success(files.versions(archiveId, fileId, getLoginName(), ShiroUtils.isAdmin(getUserId())));
+        return AjaxResult.success(files.versions(archiveId, fileId, getLoginName(), false));
     }
 
     @GetMapping("/{archiveId}/file/{fileId}/operations")
     @ResponseBody
     @RequiresPermissions("archiveFileView")
     public AjaxResult operations(@PathVariable long archiveId, @PathVariable long fileId) {
-        return AjaxResult.success(files.operations(archiveId, fileId, getLoginName(), ShiroUtils.isAdmin(getUserId())));
+        permissions.require(archiveId, Action.VIEW);
+        return AjaxResult.success(files.operations(archiveId, fileId, getLoginName(), false));
     }
 
     @PostMapping("/{archiveId}/file/{fileId}/versions")
@@ -139,8 +148,8 @@ public class ArchiveFileController extends BaseController {
     @Log(title = "档案附件新增版本", businessType = BusinessType.INSERT)
     public AjaxResult addVersion(@PathVariable long archiveId, @PathVariable long fileId,
         @RequestParam("file") MultipartFile file) throws IOException, NoSuchAlgorithmException {
-        return AjaxResult.success(files.addVersion(archiveId, fileId, file, getLoginName(), getUserId(),
-            ShiroUtils.isAdmin(getUserId())));
+        permissions.requireFunction("archiveFileUpload");
+        return AjaxResult.success(files.addVersion(archiveId, fileId, file, getLoginName(), getUserId(), false));
     }
 
     @PostMapping("/{archiveId}/file/{fileId}/rollback/{versionNo}")
@@ -149,8 +158,8 @@ public class ArchiveFileController extends BaseController {
     @Log(title = "档案附件版本回退", businessType = BusinessType.UPDATE)
     public AjaxResult rollback(@PathVariable long archiveId, @PathVariable long fileId,
         @PathVariable int versionNo) {
-        return AjaxResult.success(files.rollback(archiveId, fileId, versionNo, getLoginName(), getUserId(),
-            ShiroUtils.isAdmin(getUserId())));
+        permissions.requireFunction("archiveFileUpload");
+        return AjaxResult.success(files.rollback(archiveId, fileId, versionNo, getLoginName(), getUserId(), false));
     }
 
     @GetMapping("/{archiveId}/file/{fileId}/compare")
@@ -158,8 +167,9 @@ public class ArchiveFileController extends BaseController {
     @RequiresPermissions("archiveFileView")
     public AjaxResult compare(@PathVariable long archiveId, @PathVariable long fileId,
         @RequestParam int leftVersionNo, @RequestParam int rightVersionNo) {
+        permissions.require(archiveId, Action.VIEW);
         return AjaxResult.success(files.compare(archiveId, fileId, leftVersionNo, rightVersionNo,
-            getLoginName(), ShiroUtils.isAdmin(getUserId())));
+            getLoginName(), false));
     }
 
     @PostMapping("/{archiveId}/file/{fileId}/revoke")
@@ -168,7 +178,9 @@ public class ArchiveFileController extends BaseController {
     @Log(title = "档案附件撤销", businessType = BusinessType.UPDATE)
     public AjaxResult revoke(@PathVariable long archiveId, @PathVariable long fileId,
         @RequestParam(required = false, defaultValue = "") String reason) {
-        files.revoke(archiveId, fileId, reason, getLoginName(), getUserId(), ShiroUtils.isAdmin(getUserId()));
+        permissions.requireFunction("archiveFileDelete");
+        permissions.require(archiveId, Action.EDIT);
+        files.revoke(archiveId, fileId, reason, getLoginName(), getUserId(), false);
         return AjaxResult.success();
     }
 
@@ -195,9 +207,14 @@ public class ArchiveFileController extends BaseController {
 
     private ResponseEntity<Resource> fileResponse(long archiveId, long fileId,
         int versionNo, boolean attachment, String eventType) throws IOException {
-        boolean admin = ShiroUtils.isAdmin(getUserId());
-        Path path = files.resolveVersion(archiveId, fileId, versionNo, getLoginName(), admin);
-        ArchiveFileVersion version = files.version(archiveId, fileId, versionNo, getLoginName(), admin);
+        Action action = switch (eventType) {
+            case "FILE_PREVIEW" -> Action.PREVIEW;
+            case "FILE_DOWNLOAD" -> Action.DOWNLOAD;
+            default -> Action.PRINT;
+        };
+        var access = files.openVersion(archiveId, fileId, versionNo, action);
+        Path path = access.path();
+        ArchiveFileVersion version = access.version();
         String filename = URLEncoder.encode(version.getOriginalName(), StandardCharsets.UTF_8)
             .replace("+", "%20");
         String contentType = Files.probeContentType(path);
@@ -209,8 +226,9 @@ public class ArchiveFileController extends BaseController {
         headers.set(HttpHeaders.CONTENT_DISPOSITION, (attachment ? "attachment" : "inline")
             + "; filename*=UTF-8''" + filename);
         headers.set("X-Content-Type-Options", "nosniff");
+        headers.setCacheControl("no-store");
         // 记录本次利用请求
-        files.recordUse(archiveId, fileId, versionNo, eventType, getLoginName(), getUserId(), admin);
+        files.recordUse(archiveId, fileId, versionNo, eventType, getLoginName(), getUserId(), false);
         return ResponseEntity.ok().headers(headers).body(new FileSystemResource(path));
     }
 }

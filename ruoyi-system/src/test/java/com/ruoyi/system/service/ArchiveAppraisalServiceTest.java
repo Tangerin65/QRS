@@ -35,7 +35,7 @@ class ArchiveAppraisalServiceTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 11, 29);
 
     private static ArchiveAppraisalService service(FakeMapper mapper, Map<String, String> dict) {
-        ArchiveArchivingService archiving = new ArchiveArchivingService(null, null, null, null);
+        ArchiveArchivingService archiving = new ArchiveArchivingService(null, null, null, null, null);
         return new ArchiveAppraisalService(mapper, archiving) {
             @Override
             protected LocalDate businessDate() {

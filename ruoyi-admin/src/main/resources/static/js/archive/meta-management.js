@@ -49,7 +49,11 @@
         const headers=["档号","题名","状态","待补充项目"],rows=(data.data||[]).map(row=>[row.archiveCode,row.title,({DRAFT:"草稿",SUBMITTED:"已提交",ARCHIVED:"已归档"})[row.status]||row.status,row.missing.join("、")]);
         const host=$("meta-quality-content");host.replaceChildren(node("p",item.name),node("p","仅显示当前账号有权查询的档案；已归档数据须按受控更正流程处理。"),table(headers,rows));
         if(!rows.length)host.append(node("p","未发现必填缺项或未绑定档案。","empty"));
-        host.append(button("打印这份清单",()=>print("缺项档案清单",headers,rows,item.name)));$("meta-quality-dialog").showModal();
+        if(document.body.dataset.printArchives==="true")host.append(button("打印这份清单",async()=>{
+            const response=await fetch(document.body.dataset.base.replace(/archive\/meta-template\/$/,"records/metadata/quality/print")+"?categoryId="+item.categoryId,{headers:{"X-Requested-With":"XMLHttpRequest"}});
+            const payload=await response.json();if(!response.ok||payload.code!==0)throw Error(payload.msg||"没有此清单的打印权限");
+            print("缺项档案清单",headers,(payload.data||[]).map(row=>[row.archiveCode,row.title,({DRAFT:"草稿",SUBMITTED:"已提交",ARCHIVED:"已归档"})[row.status]||row.status,row.missing.join("、")]),item.name);
+        }));$("meta-quality-dialog").showModal();
         if(document.body.dataset.exportArchives==="true")host.append(button("导出这份清单",()=>{window.location.href=document.body.dataset.base.replace(/archive\/meta-template\/$/,"records/metadata/quality/export")+"?categoryId="+item.categoryId;}));
     }
     form.onsubmit=e=>{e.preventDefault();page=1;void refresh();};form.onreset=()=>setTimeout(()=>{page=1;void refresh();},0);

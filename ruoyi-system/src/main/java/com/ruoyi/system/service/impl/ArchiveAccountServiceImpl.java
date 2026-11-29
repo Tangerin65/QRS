@@ -29,6 +29,7 @@ import com.ruoyi.system.domain.SysUserOnline;
 import com.ruoyi.system.mapper.SysUserMapper;
 import com.ruoyi.system.service.IArchiveAccountService;
 import com.ruoyi.system.service.IArchiveBindingService;
+import com.ruoyi.system.service.ArchivePermissionService;
 import com.ruoyi.system.service.ISysDeptService;
 import com.ruoyi.system.service.ISysRoleService;
 import com.ruoyi.system.service.ISysUserOnlineService;
@@ -74,9 +75,12 @@ public class ArchiveAccountServiceImpl implements IArchiveAccountService
 
     private final JdbcTemplate jdbc;
 
+    private final ArchivePermissionService archivePermissions;
+
     public ArchiveAccountServiceImpl(SysUserMapper userMapper, ISysUserService userService,
             ISysRoleService roleService, ISysDeptService deptService, ISysUserOnlineService userOnlineService,
-            IArchiveBindingService bindingService, JdbcTemplate jdbc)
+            IArchiveBindingService bindingService, JdbcTemplate jdbc,
+            ArchivePermissionService archivePermissions)
     {
         this.userMapper = userMapper;
         this.userService = userService;
@@ -85,6 +89,7 @@ public class ArchiveAccountServiceImpl implements IArchiveAccountService
         this.userOnlineService = userOnlineService;
         this.bindingService = bindingService;
         this.jdbc = jdbc;
+        this.archivePermissions = archivePermissions;
     }
 
     // ------------------------------------------------------------------
@@ -175,6 +180,7 @@ public class ArchiveAccountServiceImpl implements IArchiveAccountService
         {
             throw new ServiceException("请先选择要查看的账号");
         }
+        userService.checkUserDataScope(userId);
         SysUser user = userMapper.selectUserById(userId);
         if (user == null)
         {
@@ -310,7 +316,8 @@ public class ArchiveAccountServiceImpl implements IArchiveAccountService
         }
         change.setUserNo(userNo);
         change.setArcArchivist("1".equals(change.getArcArchivist()) ? "1" : "0");
-        change.setArcSecretLevel(StringUtils.strip(change.getArcSecretLevel()));
+        // 密级只由 M13 授权入口维护，普通账号表单不接收此字段。
+        change.setArcSecretLevel(null);
         change.setUserName(StringUtils.strip(change.getUserName()));
         change.setPhonenumber(StringUtils.strip(change.getPhonenumber()));
         change.setEmail(StringUtils.strip(change.getEmail()));
@@ -352,6 +359,7 @@ public class ArchiveAccountServiceImpl implements IArchiveAccountService
         {
             deptService.checkDeptDataScope(change.getDeptId());
         }
+        archivePermissions.protectUserChange(change.getUserId(), change.getRoleIds());
         if (change.getRoleIds() != null && change.getRoleIds().length > 0)
         {
             roleService.checkRoleDataScope(change.getRoleIds());
@@ -398,6 +406,7 @@ public class ArchiveAccountServiceImpl implements IArchiveAccountService
         {
             throw new ServiceException("账号不存在，请刷新列表");
         }
+        archivePermissions.protectUserSensitive(userId);
         checkManageAllowed(target);
         if (UserConstants.USER_DISABLE.equals(status) && Objects.equals(currentUserId(), userId))
         {
@@ -505,6 +514,8 @@ public class ArchiveAccountServiceImpl implements IArchiveAccountService
         if (existing != null)
         {
             change.setUserId(existing.getUserId());
+            checkManageAllowed(existing);
+            deptService.checkDeptDataScope(change.getDeptId());
             // 导入不改状态与口令，只更新基础资料
             change.setStatus(null);
             if (!checkUserNoUnique(change))

@@ -24,6 +24,7 @@ import com.ruoyi.system.mapper.SysRoleMapper;
 import com.ruoyi.system.mapper.SysRoleMenuMapper;
 import com.ruoyi.system.mapper.SysUserRoleMapper;
 import com.ruoyi.system.service.ISysRoleService;
+import com.ruoyi.system.service.ArchivePermissionService;
 
 /**
  * 角色 业务层处理
@@ -44,6 +45,9 @@ public class SysRoleServiceImpl implements ISysRoleService
 
     @Autowired
     private SysRoleDeptMapper roleDeptMapper;
+
+    @Autowired
+    private ArchivePermissionService archivePermissions;
 
     /**
      * 根据条件分页查询角色数据
@@ -137,6 +141,7 @@ public class SysRoleServiceImpl implements ISysRoleService
     @Transactional
     public boolean deleteRoleById(Long roleId)
     {
+        archivePermissions.protectRoleChange(roleId, null);
         // 删除角色与菜单关联
         roleMenuMapper.deleteRoleMenuByRoleId(roleId);
         // 删除角色与部门关联
@@ -155,6 +160,10 @@ public class SysRoleServiceImpl implements ISysRoleService
     public int deleteRoleByIds(String ids)
     {
         Long[] roleIds = Convert.toLongArray(ids);
+        for (Long roleId : roleIds)
+        {
+            archivePermissions.protectRoleChange(roleId, null);
+        }
         for (Long roleId : roleIds)
         {
             checkRoleAllowed(new SysRole(roleId));
@@ -182,6 +191,7 @@ public class SysRoleServiceImpl implements ISysRoleService
     @Transactional
     public int insertRole(SysRole role)
     {
+        archivePermissions.protectRoleChange(null, role.getRoleKey());
         // 新增角色信息
         roleMapper.insertRole(role);
         return insertRoleMenu(role);
@@ -197,6 +207,7 @@ public class SysRoleServiceImpl implements ISysRoleService
     @Transactional
     public int updateRole(SysRole role)
     {
+        archivePermissions.protectRoleChange(role.getRoleId(), role.getRoleKey());
         // 修改角色信息
         roleMapper.updateRole(role);
         // 删除角色与菜单关联
@@ -214,6 +225,7 @@ public class SysRoleServiceImpl implements ISysRoleService
     @Transactional
     public int authDataScope(SysRole role)
     {
+        archivePermissions.protectRoleChange(role.getRoleId(), null);
         // 修改角色信息
         roleMapper.updateRole(role);
         // 删除角色与部门关联
@@ -229,6 +241,7 @@ public class SysRoleServiceImpl implements ISysRoleService
      */
     public int insertRoleMenu(SysRole role)
     {
+        archivePermissions.protectRoleMenus(role.getMenuIds());
         int rows = 1;
         // 新增用户与角色管理
         List<SysRoleMenu> list = new ArrayList<SysRoleMenu>();
@@ -364,6 +377,7 @@ public class SysRoleServiceImpl implements ISysRoleService
     @Override
     public int changeStatus(SysRole role)
     {
+        archivePermissions.protectRoleChange(role.getRoleId(), null);
         return roleMapper.updateRole(role);
     }
 
@@ -374,9 +388,14 @@ public class SysRoleServiceImpl implements ISysRoleService
      * @return 结果
      */
     @Override
+    @Transactional
     public int deleteAuthUser(SysUserRole userRole)
     {
-        return userRoleMapper.deleteUserRoleInfo(userRole);
+        archivePermissions.protectRoleMembership(userRole.getUserId(), userRole.getRoleId());
+        Object before = archivePermissions.identitySnapshot(userRole.getUserId());
+        int changed = userRoleMapper.deleteUserRoleInfo(userRole);
+        archivePermissions.recordIdentityChange(userRole.getUserId(), "ROLE_REMOVE", before);
+        return changed;
     }
 
     /**
@@ -387,9 +406,22 @@ public class SysRoleServiceImpl implements ISysRoleService
      * @return 结果
      */
     @Override
+    @Transactional
     public int deleteAuthUsers(Long roleId, String userIds)
     {
-        return userRoleMapper.deleteUserRoleInfos(roleId, Convert.toLongArray(userIds));
+        for (Long userId : Convert.toLongArray(userIds))
+        {
+            archivePermissions.protectRoleMembership(userId, roleId);
+        }
+        int changed = 0;
+        for (Long userId : Convert.toLongArray(userIds)) {
+            Object before = archivePermissions.identitySnapshot(userId);
+            SysUserRole relation = new SysUserRole();
+            relation.setUserId(userId); relation.setRoleId(roleId);
+            changed += userRoleMapper.deleteUserRoleInfo(relation);
+            archivePermissions.recordIdentityChange(userId, "ROLE_REMOVE", before);
+        }
+        return changed;
     }
 
     /**
@@ -400,9 +432,14 @@ public class SysRoleServiceImpl implements ISysRoleService
      * @return 结果
      */
     @Override
+    @Transactional
     public int insertAuthUsers(Long roleId, String userIds)
     {
         Long[] users = Convert.toLongArray(userIds);
+        for (Long userId : users)
+        {
+            archivePermissions.protectRoleMembership(userId, roleId);
+        }
         // 新增用户与角色管理
         List<SysUserRole> list = new ArrayList<SysUserRole>();
         for (Long userId : users)
@@ -412,6 +449,10 @@ public class SysRoleServiceImpl implements ISysRoleService
             ur.setRoleId(roleId);
             list.add(ur);
         }
-        return userRoleMapper.batchUserRole(list);
+        java.util.Map<Long, Object> before = new java.util.LinkedHashMap<>();
+        for (Long userId : users) before.put(userId, archivePermissions.identitySnapshot(userId));
+        int changed = userRoleMapper.batchUserRole(list);
+        before.forEach((userId, snapshot) -> archivePermissions.recordIdentityChange(userId, "ROLE_ADD", snapshot));
+        return changed;
     }
 }

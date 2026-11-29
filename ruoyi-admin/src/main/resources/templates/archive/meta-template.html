@@ -12,7 +12,7 @@
     <script defer th:src="@{/js/archive/meta-template.js(v='20261128-full')}"></script>
     <script defer th:src="@{/js/archive/meta-management.js}"></script>
 </head>
-<body th:attr="data-base=@{/archive/meta-template/},data-manage=${canManage},data-query-archives=${canQueryArchives},data-export-archives=${canExportArchives}">
+<body th:attr="data-base=@{/archive/meta-template/},data-manage=${canManage},data-query-archives=${canQueryArchives},data-export-archives=${canExportArchives},data-print-archives=${canPrintArchives}">
 <main class="workspace">
     <header class="page-header"><div><h1>元数据模板</h1><p class="template-note">配置分类字段，管理模板版本并检查登记完整性。</p></div><a class="button" th:href="@{/archive/meta-template/tags}">标签管理</a></header>
     <section class="panel management-panel" aria-label="模板清单">
