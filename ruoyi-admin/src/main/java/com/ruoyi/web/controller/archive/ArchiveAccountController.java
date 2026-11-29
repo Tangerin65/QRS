@@ -99,8 +99,6 @@ public class ArchiveAccountController extends BaseController
             session.setAttribute(ShiroConstants.CSRF_TOKEN, ServletUtils.generateToken());
         }
         model.addAttribute("canManage", subject.isPermitted(MANAGE));
-        model.addAttribute("canViewPermissions", subject.isPermitted("arc:permission:view")
-                && (getSysUser().isAdmin() || subject.hasRole("arc_system") || subject.hasRole("arc_auditor")));
         return "archive/account";
     }
 

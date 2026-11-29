@@ -36,7 +36,6 @@ import com.ruoyi.system.mapper.SysUserRoleMapper;
 import com.ruoyi.system.service.ISysConfigService;
 import com.ruoyi.system.service.ISysDeptService;
 import com.ruoyi.system.service.ISysUserService;
-import com.ruoyi.system.service.ArchivePermissionService;
 
 /**
  * 用户 业务层处理
@@ -71,9 +70,6 @@ public class SysUserServiceImpl implements ISysUserService
 
     @Autowired
     protected Validator validator;
-
-    @Autowired
-    private ArchivePermissionService archivePermissions;
 
     /**
      * 根据条件分页查询用户列表
@@ -184,15 +180,11 @@ public class SysUserServiceImpl implements ISysUserService
     @Transactional
     public int deleteUserById(Long userId)
     {
-        archivePermissions.protectUserChange(userId, null);
-        Object before = archivePermissions.identitySnapshot(userId);
         // 删除用户与角色关联
         userRoleMapper.deleteUserRoleByUserId(userId);
         // 删除用户与岗位表
         userPostMapper.deleteUserPostByUserId(userId);
-        int changed = userMapper.deleteUserById(userId);
-        archivePermissions.recordIdentityChange(userId, "USER_DELETE", before);
-        return changed;
+        return userMapper.deleteUserById(userId);
     }
 
     /**
@@ -208,19 +200,14 @@ public class SysUserServiceImpl implements ISysUserService
         Long[] userIds = Convert.toLongArray(ids);
         for (Long userId : userIds)
         {
-            archivePermissions.protectUserChange(userId, null);
             checkUserAllowed(new SysUser(userId));
             checkUserDataScope(userId);
         }
-        java.util.Map<Long, Object> before = new java.util.LinkedHashMap<>();
-        for (Long userId : userIds) before.put(userId, archivePermissions.identitySnapshot(userId));
         // 删除用户与角色关联
         userRoleMapper.deleteUserRole(userIds);
         // 删除用户与岗位关联
         userPostMapper.deleteUserPost(userIds);
-        int changed = userMapper.deleteUserByIds(userIds);
-        before.forEach((userId, snapshot) -> archivePermissions.recordIdentityChange(userId, "USER_DELETE", snapshot));
-        return changed;
+        return userMapper.deleteUserByIds(userIds);
     }
 
     /**
@@ -233,14 +220,12 @@ public class SysUserServiceImpl implements ISysUserService
     @Transactional
     public int insertUser(SysUser user)
     {
-        archivePermissions.protectUserChange(null, user.getRoleIds());
-        user.setArcSecretLevel("");
         // 新增用户信息
         int rows = userMapper.insertUser(user);
         // 新增用户岗位关联
         insertUserPost(user);
         // 新增用户与角色管理
-        persistUserRoles(user.getUserId(), user.getRoleIds());
+        insertUserRole(user.getUserId(), user.getRoleIds());
         return rows;
     }
 
@@ -253,7 +238,6 @@ public class SysUserServiceImpl implements ISysUserService
     @Override
     public boolean registerUser(SysUser user)
     {
-        user.setArcSecretLevel("");
         user.setUserType(UserConstants.REGISTER_USER_TYPE);
         return userMapper.insertUser(user) > 0;
     }
@@ -269,22 +253,15 @@ public class SysUserServiceImpl implements ISysUserService
     public int updateUser(SysUser user)
     {
         Long userId = user.getUserId();
-        archivePermissions.protectUserChange(userId, user.getRoleIds());
-        SysUser existing = userMapper.selectUserById(userId);
-        if (existing == null) throw new ServiceException("用户不存在");
-        user.setArcSecretLevel(existing.getArcSecretLevel());
-        Object before = archivePermissions.identitySnapshot(userId);
         // 删除用户与角色关联
         userRoleMapper.deleteUserRoleByUserId(userId);
         // 新增用户与角色管理
-        persistUserRoles(user.getUserId(), user.getRoleIds());
+        insertUserRole(user.getUserId(), user.getRoleIds());
         // 删除用户与岗位关联
         userPostMapper.deleteUserPostByUserId(userId);
         // 新增用户与岗位管理
         insertUserPost(user);
-        int changed = userMapper.updateUser(user);
-        archivePermissions.recordIdentityChange(userId, "USER_EDIT", before);
-        return changed;
+        return userMapper.updateUser(user);
     }
 
     /**
@@ -296,16 +273,7 @@ public class SysUserServiceImpl implements ISysUserService
     @Override
     public int updateUserInfo(SysUser user)
     {
-        SysUser current = userMapper.selectUserById(user.getUserId());
-        if (current == null) throw new ServiceException("用户不存在");
-        archivePermissions.protectProfileChange(user.getUserId());
-        // 个人资料接口仅允许改展示字段，不能借对象绑定改部门、密级、状态或角色。
-        current.setUserName(user.getUserName());
-        current.setEmail(user.getEmail());
-        current.setAvatar(user.getAvatar());
-        current.setPhonenumber(user.getPhonenumber());
-        current.setSex(user.getSex());
-        return userMapper.updateUser(current);
+        return userMapper.updateUser(user);
     }
 
     /**
@@ -343,11 +311,8 @@ public class SysUserServiceImpl implements ISysUserService
     @Transactional
     public void insertUserAuth(Long userId, Long[] roleIds)
     {
-        archivePermissions.protectUserChange(userId, roleIds);
-        Object before = archivePermissions.identitySnapshot(userId);
         userRoleMapper.deleteUserRoleByUserId(userId);
-        persistUserRoles(userId, roleIds);
-        archivePermissions.recordIdentityChange(userId, "USER_ROLES", before);
+        insertUserRole(userId, roleIds);
     }
 
     /**
@@ -359,18 +324,6 @@ public class SysUserServiceImpl implements ISysUserService
     @Override
     public int resetUserPwd(SysUser user)
     {
-        archivePermissions.protectUserSensitive(user.getUserId());
-        return userMapper.resetUserPwd(user.getUserId(), user.getPassword(), user.getSalt());
-    }
-
-    @Override
-    @Transactional
-    public int changeSelfPassword(SysUser user, String oldPassword)
-    {
-        archivePermissions.protectSelfPasswordChange(user.getUserId());
-        SysUser current = userMapper.selectUserById(user.getUserId());
-        if (current == null || oldPassword == null || !Md5Utils.hash(current.getLoginName() + oldPassword + current.getSalt()).equals(current.getPassword()))
-            throw new ServiceException("旧密码错误，请重新输入");
         return userMapper.resetUserPwd(user.getUserId(), user.getPassword(), user.getSalt());
     }
 
@@ -380,16 +333,7 @@ public class SysUserServiceImpl implements ISysUserService
      * @param userId 用户ID
      * @param roleIds 角色组
      */
-    @Transactional
     public void insertUserRole(Long userId, Long[] roleIds)
-    {
-        archivePermissions.protectUserChange(userId, roleIds);
-        Object before = archivePermissions.identitySnapshot(userId);
-        persistUserRoles(userId, roleIds);
-        archivePermissions.recordIdentityChange(userId, "ROLE_ADD", before);
-    }
-
-    private void persistUserRoles(Long userId, Long[] roleIds)
     {
         if (StringUtils.isNotNull(roleIds))
         {
@@ -582,9 +526,6 @@ public class SysUserServiceImpl implements ISysUserService
             {
                 // 验证是否存在这个用户
                 SysUser u = userMapper.selectUserByLoginName(user.getLoginName());
-                Long targetId = u == null ? null : u.getUserId();
-                archivePermissions.protectUserChange(targetId, user.getRoleIds());
-                user.setArcSecretLevel(u == null ? "" : u.getArcSecretLevel());
                 if (StringUtils.isNull(u))
                 {
                     BeanValidators.validateWithException(validator, user);
@@ -647,13 +588,8 @@ public class SysUserServiceImpl implements ISysUserService
      * @return 结果
      */
     @Override
-    @Transactional
     public int changeStatus(SysUser user)
     {
-        archivePermissions.protectUserChange(user.getUserId(), null);
-        Object before = archivePermissions.identitySnapshot(user.getUserId());
-        int changed = userMapper.updateUserStatus(user.getUserId(), user.getStatus());
-        archivePermissions.recordIdentityChange(user.getUserId(), "USER_STATUS", before);
-        return changed;
+        return userMapper.updateUserStatus(user.getUserId(), user.getStatus());
     }
 }

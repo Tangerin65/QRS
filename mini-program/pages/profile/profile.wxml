@@ -13,6 +13,7 @@
   </view>
 
   <block wx:else>
+    <!-- 基础资料：来自 /api/mobile/auth/profile，手机号由服务端掩码 -->
     <view class="section card profile-detail">
       <view class="section-heading">
         <text class="section-title">基础资料</text>
@@ -33,7 +34,9 @@
     </view>
 
     <view class="section card account-services">
-      <view class="section-heading"><text class="section-title">绑定与账号</text></view>
+      <view class="section-heading">
+        <text class="section-title">绑定与账号</text>
+      </view>
       <view class="info-row"><text>微信绑定</text><text class="row-hint">{{bound ? '已绑定' : '未绑定'}}{{boundAt ? ' · ' + boundAt : ''}}</text></view>
       <button class="profile-row" disabled="{{busy}}" bindtap="goPc">
         <view class="small-icon tone-pc"><image src="/assets/icons/pc.png" mode="aspectFit" /></view>
