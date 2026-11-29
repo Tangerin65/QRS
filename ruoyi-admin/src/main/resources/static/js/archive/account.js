@@ -18,6 +18,10 @@ const state = {
   busy: false, loading: false, depts: [], roles: [], charts: {}
 };
 const pageSize = 15;
+byId("close-permissions").addEventListener("click", () => byId("permission-dialog").close());
+byId("permission-dialog").addEventListener("close", () => {
+  byId("permission-frame").src = "about:blank";
+});
 
 function element(tag, text, css) {
   const node = document.createElement(tag);
@@ -315,7 +319,17 @@ function makeTable(rows, interactive = true) {
     const statusCell = item.cells[5];
     statusCell.replaceChildren(element("span", statuses[row.status] || String(row.status),
       "status " + (row.status === "0" ? "active" : "disabled")));
-    if (interactive) item.insertCell().append(button("详情", () => openDetails(row.userId), "small"));
+    if (interactive) {
+      const actions = item.insertCell();
+      actions.append(button("详情", () => openDetails(row.userId), "small"));
+      if (section.dataset.permissions === "true") {
+        actions.append(" ", button("权限设置", () => {
+          byId("permission-title").textContent = "权限设置 — " + (row.userName || row.loginName);
+          byId("permission-frame").src = section.dataset.permissionUrl + "?userId=" + encodeURIComponent(row.userId);
+          byId("permission-dialog").showModal();
+        }, "small"));
+      }
+    }
   }
   return table;
 }
@@ -441,8 +455,6 @@ function openEditor(row) {
   archivist.add(new Option("否", "0"));
   archivist.add(new Option("是", "1"));
   archivist.value = row?.arcArchivist === "1" ? "1" : "0";
-  const secretLevel = input("text", row?.arcSecretLevel || "", 20);
-  secretLevel.placeholder = "留空表示不限；具体判定规则由 M13 维护";
   const dept = element("select");
   dept.add(new Option("请选择部门", ""));
   for (const item of state.depts) {
@@ -469,7 +481,7 @@ function openEditor(row) {
   openDialog(creating ? "新增账号" : "编辑账号",
     [field("用户编号", userNo), field("登录账号", loginName), field("姓名", userName),
       field("部门", dept), field("角色", roleBoxes), field("手机号码", phonenumber),
-      field("邮箱", email), field("档案员", archivist), field("密级上限引用", secretLevel),
+      field("邮箱", email), field("档案员", archivist),
       field("备注", remark)],
     async () => {
       const roleIds = Array.from(roleBoxes.querySelectorAll("input:checked")).map(box => Number(box.value));
@@ -477,7 +489,7 @@ function openEditor(row) {
         userId: row?.userId, userNo: userNo.value.trim(), userName: userName.value.trim(),
         deptId: dept.value ? Number(dept.value) : null, roleIds,
         phonenumber: phonenumber.value.trim(), email: email.value.trim(),
-        arcArchivist: archivist.value, arcSecretLevel: secretLevel.value.trim(), remark: remark.value
+        arcArchivist: archivist.value, remark: remark.value
       };
       if (creating) {
         payload.loginName = loginName.value.trim();

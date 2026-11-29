@@ -15,6 +15,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="retentionCode" column="retention_code"/>
         <result property="retentionName" column="retention_name"/>
         <result property="summary" column="summary"/>
+        <result property="matchedAttachment" column="matched_attachment"/>
+        <result property="attachmentExcerpt" column="attachment_excerpt"/>
         <result property="metadataJson" column="metadata_json"/>
         <result property="archiveStatus" column="archive_status"/>
         <result property="version" column="version"/>
@@ -31,29 +33,80 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         a.version,a.dept_id,a.create_by,a.create_time,a.update_by,a.update_time
     </sql>
 
+    <!-- M13: trusted SQL is generated inside ArchivePermissionService immediately before Mapper calls.
+         Missing scope fails closed. Never bind these params from HTTP input. -->
+    <sql id="visibleScope">
+        <choose><when test="params.visibleScope != null">(${params.visibleScope})</when><otherwise>1=0</otherwise></choose>
+    </sql>
+    <sql id="fullScope">
+        <choose><when test="params.fullScope != null">(${params.fullScope})</when><otherwise>1=0</otherwise></choose>
+    </sql>
+    <sql id="previewScope">
+        <choose><when test="params.previewScope != null">(${params.previewScope})</when><otherwise>1=0</otherwise></choose>
+    </sql>
+    <sql id="permissionListColumns">
+        a.archive_id,a.title,
+        case when <include refid="fullScope"/> then a.archive_code else null end as archive_code,
+        case when <include refid="fullScope"/> then a.forming_date else null end as forming_date,
+        case when <include refid="fullScope"/> then a.category_id else null end as category_id,
+        case when <include refid="fullScope"/> then a.category_code else null end as category_code,
+        case when <include refid="fullScope"/> then a.secret_level else null end as secret_level,
+        case when <include refid="fullScope"/> then a.retention_code else null end as retention_code,
+        case when <include refid="fullScope"/> then a.retention_name else null end as retention_name,
+        case when <include refid="fullScope"/> then a.summary else null end as summary,
+        case when <include refid="fullScope"/> then a.metadata_json else null end as metadata_json,
+        case when <include refid="fullScope"/> then a.archive_status else null end as archive_status,
+        case when <include refid="fullScope"/> then a.version else null end as version,
+        case when <include refid="fullScope"/> then a.dept_id else null end as dept_id,
+        case when <include refid="fullScope"/> then a.create_by else null end as create_by,
+        case when <include refid="fullScope"/> then a.create_time else null end as create_time,
+        case when <include refid="fullScope"/> then a.update_by else null end as update_by,
+        case when <include refid="fullScope"/> then a.update_time else null end as update_time,
+        case when <include refid="fullScope"/> then c.category_name else null end as category_name
+    </sql>
+
     <select id="selectArchiveList" parameterType="com.ruoyi.system.domain.ArchiveQuery" resultMap="ArchiveResult">
-        select <include refid="archiveColumns"/>
+        select <include refid="permissionListColumns"/>
+        <if test="searchAttachments">
+            , hit.display_name as matched_attachment,
+              substring(body.content,greatest(locate(#{keyword},body.content)-30,1),char_length(#{keyword})+60) as attachment_excerpt
+        </if>
         from arc_archive a left join arc_category c on c.category_id=a.category_id
+        <if test="searchAttachments">
+            left join arc_file hit on hit.file_id=(
+                select min(f.file_id)
+                from arc_file f join arc_file_text t on t.file_id=f.file_id and t.source_sha256=f.sha256
+                where f.archive_id=a.archive_id and f.revoked=0
+                  and <include refid="fullScope"/> and <include refid="previewScope"/>
+                  and locate(#{keyword},t.content) &gt; 0
+            )
+            left join arc_file_text body on body.file_id=hit.file_id and body.source_sha256=hit.sha256
+        </if>
         <where>
             a.del_flag='0'
-            <if test="!admin">and a.create_by=#{ownerName}</if>
-            <if test="archiveCode != null and archiveCode != ''">and a.archive_code like concat('%',#{archiveCode},'%')</if>
+            and <include refid="visibleScope"/>
+            <if test="archiveCode != null and archiveCode != ''">and <include refid="fullScope"/> and a.archive_code like concat('%',#{archiveCode},'%')</if>
             <if test="title != null and title != ''">and a.title like concat('%',#{title},'%')</if>
-            <if test="categoryId != null">and a.category_id=#{categoryId}</if>
-            <if test="secretLevel != null">and a.secret_level=#{secretLevel}</if>
-            <if test="archiveStatus != null and archiveStatus != ''">and a.archive_status=#{archiveStatus}</if>
-            <if test="dateFrom != null">and a.forming_date &gt;=#{dateFrom}</if>
-            <if test="dateTo != null">and a.forming_date &lt;=#{dateTo}</if>
-            <if test="allowedCategoryIds != null">and a.category_id in
-                <foreach collection="allowedCategoryIds" item="categoryId" open="(" separator="," close=")">#{categoryId}</foreach>
+            <if test="keyword != null and keyword != ''">
+                and (locate(#{keyword}, a.title) &gt; 0
+                    or (<include refid="fullScope"/> and (locate(#{keyword}, a.archive_code) &gt; 0
+                    or locate(#{keyword}, a.summary) &gt; 0))
+                    <if test="searchAttachments">or hit.file_id is not null</if>)
             </if>
-            and a.secret_level &lt;=#{maxSecretLevel}
+            <if test="categoryId != null">and <include refid="fullScope"/> and a.category_id=#{categoryId}</if>
+            <if test="secretLevel != null">and <include refid="fullScope"/> and a.secret_level=#{secretLevel}</if>
+            <if test="archiveStatus != null and archiveStatus != ''">and <include refid="fullScope"/> and a.archive_status=#{archiveStatus}</if>
+            <if test="dateFrom != null">and <include refid="fullScope"/> and a.forming_date &gt;=#{dateFrom}</if>
+            <if test="dateTo != null">and <include refid="fullScope"/> and a.forming_date &lt;=#{dateTo}</if>
+            <if test="archiveDateFrom != null">and <include refid="fullScope"/> and a.archive_date &gt;=#{archiveDateFrom}</if>
+            <if test="archiveDateTo != null">and <include refid="fullScope"/> and a.archive_date &lt;=#{archiveDateTo}</if>
+
         </where>
         <choose>
-            <when test="sortBy == 'archiveCode'">order by a.archive_code</when>
+            <when test="sortBy == 'archiveCode'">order by case when <include refid="fullScope"/> then a.archive_code else null end</when>
             <when test="sortBy == 'title'">order by a.title</when>
-            <when test="sortBy == 'formingDate'">order by a.forming_date</when>
-            <otherwise>order by a.create_time</otherwise>
+            <when test="sortBy == 'formingDate'">order by case when <include refid="fullScope"/> then a.forming_date else null end</when>
+            <otherwise>order by case when <include refid="fullScope"/> then a.create_time else null end</otherwise>
         </choose>
         <choose><when test="sortOrder == 'asc'">asc</when><otherwise>desc</otherwise></choose>,a.archive_id desc
     </select>
@@ -72,9 +125,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <insert id="insertArchive" parameterType="com.ruoyi.system.domain.ArchiveRecord" useGeneratedKeys="true" keyProperty="archiveId">
         insert into arc_archive(archive_code,title,forming_date,category_id,category_code,secret_level,
-            retention_code,retention_name,summary,metadata_json,archive_status,version,dept_id,create_by)
+            retention_code,retention_name,summary,metadata_json,archive_status,version,dept_id,create_by,creator_user_id)
         values(#{archiveCode},#{title},#{formingDate},#{categoryId},#{categoryCode},#{secretLevel},
-            #{retentionCode},#{retentionName},#{summary},#{metadataJson},#{archiveStatus},#{version},#{deptId},#{createBy})
+            #{retentionCode},#{retentionName},#{summary},#{metadataJson},#{archiveStatus},#{version},#{deptId},#{createBy},
+            (select u.user_id from sys_user u where u.login_name=#{createBy} and u.del_flag='0'))
     </insert>
 
     <update id="updateArchive" parameterType="com.ruoyi.system.domain.ArchiveRecord">
@@ -82,7 +136,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             category_code=#{categoryCode},secret_level=#{secretLevel},retention_code=#{retentionCode},
             retention_name=#{retentionName},summary=#{summary},metadata_json=#{metadataJson},version=version+1,update_by=#{updateBy},update_time=now()
         where archive_id=#{archiveId} and version=#{version} and archive_status='DRAFT' and del_flag='0'
-        <if test="createBy != null">and create_by=#{createBy}</if>
+        and create_by=#{createBy}
+        and creator_user_id=(select u.user_id from sys_user u where u.login_name=#{createBy} and u.del_flag='0')
     </update>
 
     <update id="submitDraft">
@@ -106,6 +161,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         update arc_archive set del_flag='1',version=version+1,update_by=#{updateBy},update_time=now()
         where archive_id=#{archiveId} and version=#{version} and archive_status='DRAFT' and del_flag='0'
         <if test="!admin">and create_by=#{ownerName}</if>
+    </update>
+
+    <update id="softDeleteSubmittedArchive">
+        update arc_archive set del_flag='1',version=version+1,update_by=#{updateBy},update_time=now()
+        where archive_id=#{archiveId} and version=#{version} and archive_status='SUBMITTED' and del_flag='0'
     </update>
 
     <insert id="insertSequence">
@@ -134,22 +194,44 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </insert>
 
     <select id="selectStatistics" parameterType="com.ruoyi.system.domain.ArchiveQuery" resultType="map">
-        select archive_status status,count(*) total from arc_archive a
+        select
+        <choose>
+            <when test="statisticBy == 'secretLevel'">a.secret_level</when>
+            <when test="statisticBy == 'category'">a.category_id</when>
+            <otherwise>a.archive_status</otherwise>
+        </choose>
+        statisticKey,count(*) total from arc_archive a
         <where>
             a.del_flag='0'
-            <if test="!admin">and a.create_by=#{ownerName}</if>
-            <if test="archiveCode != null and archiveCode != ''">and a.archive_code like concat('%',#{archiveCode},'%')</if>
+            and <include refid="visibleScope"/>
+            and <include refid="fullScope"/>
+            <if test="archiveCode != null and archiveCode != ''">and <include refid="fullScope"/> and a.archive_code like concat('%',#{archiveCode},'%')</if>
             <if test="title != null and title != ''">and a.title like concat('%',#{title},'%')</if>
-            <if test="categoryId != null">and a.category_id=#{categoryId}</if>
-            <if test="secretLevel != null">and a.secret_level=#{secretLevel}</if>
-            <if test="archiveStatus != null and archiveStatus != ''">and a.archive_status=#{archiveStatus}</if>
-            <if test="dateFrom != null">and a.forming_date &gt;=#{dateFrom}</if>
-            <if test="dateTo != null">and a.forming_date &lt;=#{dateTo}</if>
-            <if test="allowedCategoryIds != null">and a.category_id in
-                <foreach collection="allowedCategoryIds" item="categoryId" open="(" separator="," close=")">#{categoryId}</foreach>
+            <if test="keyword != null and keyword != ''">
+                and (locate(#{keyword}, a.title) &gt; 0
+                    or (<include refid="fullScope"/> and (locate(#{keyword}, a.archive_code) &gt; 0
+                    or locate(#{keyword}, a.summary) &gt; 0))
+                    <if test="searchAttachments">
+                        or exists (
+                            select 1 from arc_file f join arc_file_text t on t.file_id=f.file_id and t.source_sha256=f.sha256
+                            where f.archive_id=a.archive_id and f.revoked=0
+                              and <include refid="previewScope"/> and locate(#{keyword},t.content) &gt; 0
+                        )
+                    </if>)
             </if>
-            and a.secret_level &lt;=#{maxSecretLevel}
+            <if test="categoryId != null">and <include refid="fullScope"/> and a.category_id=#{categoryId}</if>
+            <if test="secretLevel != null">and <include refid="fullScope"/> and a.secret_level=#{secretLevel}</if>
+            <if test="archiveStatus != null and archiveStatus != ''">and <include refid="fullScope"/> and a.archive_status=#{archiveStatus}</if>
+            <if test="dateFrom != null">and <include refid="fullScope"/> and a.forming_date &gt;=#{dateFrom}</if>
+            <if test="dateTo != null">and <include refid="fullScope"/> and a.forming_date &lt;=#{dateTo}</if>
+            <if test="archiveDateFrom != null">and <include refid="fullScope"/> and a.archive_date &gt;=#{archiveDateFrom}</if>
+            <if test="archiveDateTo != null">and <include refid="fullScope"/> and a.archive_date &lt;=#{archiveDateTo}</if>
+
         </where>
-        group by archive_status order by archive_status
+        <choose>
+            <when test="statisticBy == 'secretLevel'">group by a.secret_level order by a.secret_level</when>
+            <when test="statisticBy == 'category'">group by a.category_id order by a.category_id</when>
+            <otherwise>group by a.archive_status order by a.archive_status</otherwise>
+        </choose>
     </select>
 </mapper>
