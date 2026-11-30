@@ -19,6 +19,7 @@
                 <input id="single-file" type="file" class="hide" hidden aria-label="选择单个附件">
                 <input id="multiple-files" type="file" class="hide" multiple hidden aria-label="选择多个附件">
                 <input id="folder-files" type="file" class="hide" multiple hidden aria-label="选择附件文件夹">
+                <p class="text-muted">选择后逐个上传，PDF 上传完成后可在列表里点「识读结果」做探伤/涂装抽取。</p>
                 <div id="upload-queue" style="display:none">
                     <p id="upload-summary"></p>
                     <div class="table-responsive" style="max-height:300px;overflow:auto">
@@ -38,7 +39,7 @@
             <button class="btn btn-default btn-sm" type="button" onclick="archiveFiles.refresh()"><i class="fa fa-refresh"></i> 刷新</button>
             <div class="table-responsive" style="margin-top:12px">
                 <table class="table table-bordered table-striped">
-                    <thead><tr><th>原文件名</th><th>相对路径</th><th>类型</th><th>大小</th><th>当前版本</th><th>上传人</th><th>上传时间</th><th>操作</th></tr></thead>
+                    <thead><tr><th>原文件名</th><th>相对路径</th><th>类型</th><th>大小</th><th>当前版本</th><th>识读</th><th>上传人</th><th>上传时间</th><th>操作</th></tr></thead>
                     <tbody id="attachment-rows"></tbody>
                 </table>
             </div>
@@ -70,6 +71,7 @@
         <div class="modal-body"><table class="table table-bordered"><thead><tr><th>操作</th><th>操作人</th><th>时间</th><th>详情</th></tr></thead><tbody id="operation-rows"></tbody></table></div>
     </div></div>
 </div>
+
 <th:block th:include="include :: footer" />
 <script th:inline="javascript">
     var archiveFileOptions = {
@@ -83,6 +85,6 @@
     };
 </script>
 <script th:src="@{/ajax/libs/report/echarts/echarts-all.min.js}"></script>
-<script th:src="@{/js/archive/files.js}"></script>
+<script th:src="@{/js/archive/files.js(v='20261130-merge')}"></script>
 </body>
 </html>

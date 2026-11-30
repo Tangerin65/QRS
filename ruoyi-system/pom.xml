@@ -41,6 +41,12 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- PDF逐页渲染与文本层抽取（M19 附件手写OCR） -->
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+        </dependency>
+
     </dependencies>
 
     <build>

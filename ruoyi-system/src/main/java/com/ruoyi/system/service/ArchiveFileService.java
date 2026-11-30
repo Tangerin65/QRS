@@ -5,6 +5,7 @@ import com.ruoyi.system.domain.ArchiveFile;
 import com.ruoyi.system.domain.ArchiveRecord;
 import com.ruoyi.system.mapper.ArchiveFileMapper;
 import com.ruoyi.system.mapper.ArchiveMapper;
+import com.ruoyi.system.service.struct.StructOcrService;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -39,14 +40,16 @@ public class ArchiveFileService {
         "mp3", "wav", "wma", "aac", "flac", "ogg", "m4a", "mp4", "avi", "mov", "mkv", "wmv", "flv", "webm", "mpg", "mpeg", "rmvb");
     private final ArchiveFileMapper files;
     private final ArchiveMapper archives;
+    private final StructOcrService struct;
     private final Path root;
     private final ArchivePermissionService permissions;
 
-    public ArchiveFileService(ArchiveFileMapper files, ArchiveMapper archives,
+    public ArchiveFileService(ArchiveFileMapper files, ArchiveMapper archives, StructOcrService struct,
         @Value("${archive.file-root}") String fileRoot, ArchivePermissionService permissions) {
         //初始化附件数据访问与存储目录
         this.files = files;
         this.archives = archives;
+        this.struct = struct;
         this.root = Path.of(fileRoot).toAbsolutePath().normalize();
         this.permissions = permissions;
     }
@@ -135,6 +138,8 @@ public class ArchiveFileService {
         file.setFileType(type);
         file.setFileSize(upload.getSize());
         file.setSha256(HexFormat.of().formatHex(digest.digest()));
+        //整页 OCR 已下线，上传不再自动触发识别，改由用户在复核页按需抽取
+        file.setOcrRequired(0);
         file.setCreateBy(actor);
         files.insertFile(file);
         ArchiveFileVersion initial = new ArchiveFileVersion();
@@ -159,6 +164,8 @@ public class ArchiveFileService {
         LongPredicate categoryAllowed, int maxSecretLevel) {
         // 兼容旧删除接口，统一逻辑撤销，保留版本和操作历史。
         revoke(archiveId, fileId, "旧删除入口撤销", actor, actorId, false);
+        //M19B 结构化抽取结果（字段/标记/日期）一并清理，避免遗留孤儿记录
+        struct.purge(fileId);
     }
 
     private String normalizePath(String value, String name) {

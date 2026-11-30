@@ -33,6 +33,8 @@
         <springdoc.version>3.2.0</springdoc.version>
         <!-- 二维码生成（M12 绑定二维码），仅用 core，不引入 javase 以免带进 jcommander/jai-imageio -->
         <zxing.version>3.5.3</zxing.version>
+        <!-- PDF 逐页渲染与文本层抽取（M19 手写 OCR） -->
+        <pdfbox.version>3.0.3</pdfbox.version>
     </properties>
 
     <!-- 依赖声明 -->
@@ -166,6 +168,13 @@
                 <groupId>com.google.zxing</groupId>
                 <artifactId>core</artifactId>
                 <version>${zxing.version}</version>
+            </dependency>
+
+            <!-- PDF逐页转图与文本层抽取（M19 附件手写OCR） -->
+            <dependency>
+                <groupId>org.apache.pdfbox</groupId>
+                <artifactId>pdfbox</artifactId>
+                <version>${pdfbox.version}</version>
             </dependency>
 
             <!-- 定时任务-->

@@ -38,12 +38,26 @@ var archiveFiles = (function () {
                 return '<tr data-version="' + (version || 0) + '"><td>' + escape(file.displayName)
                     + '</td><td>' + escape(file.relativePath) + '</td><td>' + escape(file.fileType)
                     + '</td><td>' + sizeText(file.fileSize) + '</td><td>' + (version ? 'V' + version : '待迁移')
+                    + '</td><td>' + ocrCell(file)
                     + '</td><td>' + escape(file.createBy) + '</td><td>' + escape(file.createTime)
                     + '</td><td>' + actions + '</td></tr>';
             }).join("");
-            $("#attachment-rows").html(html || '<tr><td colspan="8" class="text-center">暂无附件</td></tr>');
+            $("#attachment-rows").html(html || '<tr><td colspan="9" class="text-center">暂无附件</td></tr>');
         }).fail(requestError);
     }
+
+    function ocrCell(file) {
+        //识读入口：PDF 才显示，点击进入探伤/涂装复核页
+        if (file.fileType !== "pdf") return '<span class="text-muted">—</span>';
+        var pages = file.structPages || 0;
+        var badge = pages > 0
+            ? '<span class="label label-success">已识读 ' + pages + ' 页</span>'
+            : '<span class="label label-default">未识读</span>';
+        var link = '<a class="btn btn-success btn-xs" target="_blank" href="' + ctx + "records/struct/"
+            + archiveFileOptions.archiveId + "/" + file.fileId + '"><i class="fa fa-table"></i> 识读结果</a>';
+        return badge + " " + link;
+    }
+
     function loadStatistics() {
         var from = $("#usage-form [name=dateFrom]").val(), to = $("#usage-form [name=dateTo]").val();
         if (from && to && from > to) return $.modal.alertWarning("开始日期不能晚于结束日期");
