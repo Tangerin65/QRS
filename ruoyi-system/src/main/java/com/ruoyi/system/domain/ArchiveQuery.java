@@ -8,11 +8,17 @@ public class ArchiveQuery extends BaseEntity {
     private String archiveCode;
     private String title;
     private String keyword;
+    private boolean searchAttachments;
     private Long categoryId;
+    private Long tagId;
+    public Long getTagId() { return tagId; }
+    public void setTagId(Long tagId) { this.tagId = tagId; }
     private Integer secretLevel;
     private String archiveStatus;
     private LocalDate dateFrom;
     private LocalDate dateTo;
+    private LocalDate archiveDateFrom;
+    private LocalDate archiveDateTo;
     private String ownerName;
     private boolean admin;
     private List<Long> allowedCategoryIds;
@@ -24,6 +30,8 @@ public class ArchiveQuery extends BaseEntity {
     private String isAsc;
     private String sortBy;
     private String sortOrder;
+    /** 统计分组维度：status、secretLevel、category */
+    private String statisticBy = "status";
 
     public String getArchiveCode() { return archiveCode; }
     public void setArchiveCode(String archiveCode) { this.archiveCode = archiveCode; }
@@ -31,6 +39,8 @@ public class ArchiveQuery extends BaseEntity {
     public void setTitle(String title) { this.title = title; }
     public String getKeyword() { return keyword; }
     public void setKeyword(String keyword) { this.keyword = keyword == null ? null : keyword.strip(); }
+    public boolean isSearchAttachments() { return searchAttachments; }
+    public void setSearchAttachments(boolean searchAttachments) { this.searchAttachments = searchAttachments; }
     public Long getCategoryId() { return categoryId; }
     public void setCategoryId(Long categoryId) { this.categoryId = categoryId; }
     public Integer getSecretLevel() { return secretLevel; }
@@ -41,6 +51,10 @@ public class ArchiveQuery extends BaseEntity {
     public void setDateFrom(LocalDate dateFrom) { this.dateFrom = dateFrom; }
     public LocalDate getDateTo() { return dateTo; }
     public void setDateTo(LocalDate dateTo) { this.dateTo = dateTo; }
+    public LocalDate getArchiveDateFrom() { return archiveDateFrom; }
+    public void setArchiveDateFrom(LocalDate value) { archiveDateFrom = value; }
+    public LocalDate getArchiveDateTo() { return archiveDateTo; }
+    public void setArchiveDateTo(LocalDate value) { archiveDateTo = value; }
     public String getOwnerName() { return ownerName; }
     public void setOwnerName(String ownerName) { this.ownerName = ownerName; }
     public boolean isAdmin() { return admin; }
@@ -63,4 +77,6 @@ public class ArchiveQuery extends BaseEntity {
     public void setSortBy(String sortBy) { this.sortBy = sortBy; }
     public String getSortOrder() { return sortOrder; }
     public void setSortOrder(String sortOrder) { this.sortOrder = sortOrder; }
+    public String getStatisticBy() { return statisticBy; }
+    public void setStatisticBy(String statisticBy) { this.statisticBy = statisticBy; }
 }

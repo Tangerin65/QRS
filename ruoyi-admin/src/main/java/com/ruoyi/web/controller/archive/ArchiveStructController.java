@@ -79,16 +79,19 @@ public class ArchiveStructController extends BaseController {
         return "archive/review";
     }
 
+    //start()启动结构化抽取
     @PostMapping("/{archiveId}/{fileId}/start")
-    @ResponseBody
+    @ResponseBody//返回内容作为http响应数据返回(如:正在抽取)
     @RequiresPermissions("archiveFileView")
     @Log(title = "档案结构化抽取", businessType = BusinessType.OTHER)
     public AjaxResult start(@PathVariable long archiveId, @PathVariable long fileId) {
-        //触发后台抽取，立即返回，前端轮询
         AccessScope scope = accessScope();
+        //获取当前用户权限
         struct.start(archiveId, fileId, getLoginName(), getUserId(), scope.admin(),
             scope.categoryAllowed(), scope.maxSecretLevel());
+        //真正启动抽取任务(档案id,文件id,登录账号,用户id,是否为管理员,分类权限,最高密级)
         return AjaxResult.success("已提交抽取");
+        //返回提示给前端("已提交抽取")
     }
 
     @GetMapping("/{archiveId}/{fileId}/summary")

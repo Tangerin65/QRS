@@ -34,3 +34,6 @@ COMMIT;
 -- 回退说明：
 --   先在角色管理撤销授权，再删除备注为 'M12-A%' 的菜单记录：
 --   DELETE FROM sys_menu WHERE perms IN ('arc:account:view', 'arc:account:manage', 'arc:account:export');
+
+-- 安装 M13 权限模块后，另执行 sql/m13_account_permission_menu.sql 合并二级菜单。
+-- 此处只保留 M12 模块安装逻辑，菜单迁移统一由独立升级脚本维护。
