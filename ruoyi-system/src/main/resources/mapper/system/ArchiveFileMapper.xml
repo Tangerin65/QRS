@@ -12,10 +12,19 @@
         <result property="sha256" column="sha256"/>
         <result property="createBy" column="create_by"/>
         <result property="createTime" column="create_time"/>
+        <result property="ocrRequired" column="ocr_required"/>
+        <result property="ocrStatus" column="ocr_status"/>
+        <result property="ocrPages" column="ocr_pages"/>
+        <result property="ocrError" column="ocr_error"/>
+        <result property="ocrTime" column="ocr_time"/>
+        <result property="structPages" column="struct_pages"/>
     </resultMap>
 
     <select id="selectFiles" resultMap="FileResult">
-        select file_id,archive_id,display_name,relative_path,store_key,file_type,file_size,sha256,create_by,create_time
+        select file_id,archive_id,display_name,relative_path,store_key,file_type,file_size,sha256,create_by,create_time,
+               ocr_required,ocr_status,ocr_pages,ocr_error,ocr_time,
+               (select count(*) from arc_ocr_page p
+                 where p.file_id=arc_file.file_id and p.page_kind in ('PROBE','COATING')) struct_pages
         from arc_file where archive_id=#{archiveId} order by relative_path,file_id
     </select>
 
@@ -24,8 +33,8 @@
     </select>
 
     <insert id="insertFile" useGeneratedKeys="true" keyProperty="fileId">
-        insert into arc_file(archive_id,display_name,relative_path,store_key,file_type,file_size,sha256,create_by)
-        values(#{archiveId},#{displayName},#{relativePath},#{storeKey},#{fileType},#{fileSize},#{sha256},#{createBy})
+        insert into arc_file(archive_id,display_name,relative_path,store_key,file_type,file_size,sha256,create_by,ocr_required)
+        values(#{archiveId},#{displayName},#{relativePath},#{storeKey},#{fileType},#{fileSize},#{sha256},#{createBy},#{ocrRequired})
     </insert>
 
     <delete id="deleteFile">

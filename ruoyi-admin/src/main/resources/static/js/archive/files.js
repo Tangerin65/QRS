@@ -25,12 +25,25 @@ var archiveFiles = (function () {
                     ? '<td><button class="btn btn-danger btn-xs" onclick="archiveFiles.remove(' + file.fileId + ')"><i class="fa fa-trash"></i> 删除记录</button></td>' : "";
                 return "<tr><td>" + escape(file.displayName) + "</td><td>" + escape(file.relativePath)
                     + "</td><td>" + escape(file.storageName) + "</td><td>" + escape(file.fileType)
-                    + "</td><td>" + sizeText(file.fileSize) + "</td><td>" + escape(file.createBy)
-                    + "</td><td>" + escape(file.createTime) + "</td>" + action + "</tr>";
+                    + "</td><td>" + ocrCell(file) + "</td><td>" + sizeText(file.fileSize)
+                    + "</td><td>" + escape(file.createBy) + "</td><td>" + escape(file.createTime)
+                    + "</td>" + action + "</tr>";
             }).join("");
-            var columns = archiveFileOptions.canDeleteFiles ? 8 : 7;
+            var columns = archiveFileOptions.canDeleteFiles ? 9 : 8;
             $("#attachment-rows").html(html || '<tr><td colspan="' + columns + '" class="text-center text-muted">暂无附件</td></tr>');
         });
+    }
+
+    function ocrCell(file) {
+        //识读入口：PDF 才显示，点击进入探伤/涂装复核页
+        if (file.fileType !== "pdf") return '<span class="text-muted">—</span>';
+        var pages = file.structPages || 0;
+        var badge = pages > 0
+            ? '<span class="label label-success">已识读 ' + pages + ' 页</span>'
+            : '<span class="label label-default">未识读</span>';
+        var link = '<a class="btn btn-success btn-xs" target="_blank" href="' + ctx + "records/struct/"
+            + archiveFileOptions.archiveId + "/" + file.fileId + '"><i class="fa fa-table"></i> 识读结果</a>';
+        return badge + " " + link;
     }
 
     function uploadQueue(selectedFiles) {

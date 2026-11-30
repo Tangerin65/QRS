@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.ArchiveStructMapper">
+
+    <resultMap id="FieldResult" type="com.ruoyi.system.domain.ArchiveOcrField">
+        <result property="id" column="id"/>
+        <result property="fileId" column="file_id"/>
+        <result property="pageNo" column="page_no"/>
+        <result property="fieldKey" column="field_key"/>
+        <result property="fieldLabel" column="field_label"/>
+        <result property="rawText" column="raw_text"/>
+        <result property="normValue" column="norm_value"/>
+        <result property="confidence" column="confidence"/>
+        <result property="source" column="source"/>
+        <result property="createTime" column="create_time"/>
+    </resultMap>
+
+    <resultMap id="MarkResult" type="com.ruoyi.system.domain.ArchiveOcrMark">
+        <result property="id" column="id"/>
+        <result property="fileId" column="file_id"/>
+        <result property="pageNo" column="page_no"/>
+        <result property="templateCode" column="template_code"/>
+        <result property="figureNo" column="figure_no"/>
+        <result property="cell" column="cell"/>
+        <result property="xPct" column="x_norm"/>
+        <result property="yPct" column="y_norm"/>
+        <result property="wPct" column="w_norm"/>
+        <result property="hPct" column="h_norm"/>
+        <result property="symbol" column="symbol"/>
+        <result property="meaning" column="meaning"/>
+        <result property="source" column="source"/>
+        <result property="status" column="status"/>
+        <result property="confidence" column="confidence"/>
+        <result property="reviewerId" column="reviewer_id"/>
+        <result property="reviewerName" column="reviewer_name"/>
+        <result property="reviewTime" column="review_time"/>
+        <result property="createTime" column="create_time"/>
+    </resultMap>
+
+    <resultMap id="DateResult" type="com.ruoyi.system.domain.ArchiveOcrDate">
+        <result property="id" column="id"/>
+        <result property="fileId" column="file_id"/>
+        <result property="pageNo" column="page_no"/>
+        <result property="recordCode" column="record_code"/>
+        <result property="tableName" column="table_name"/>
+        <result property="rowNo" column="row_no"/>
+        <result property="itemName" column="item_name"/>
+        <result property="fieldName" column="field_name"/>
+        <result property="rawText" column="raw_text"/>
+        <result property="startTime" column="start_time"/>
+        <result property="endTime" column="end_time"/>
+        <result property="parseStatus" column="parse_status"/>
+        <result property="confidence" column="confidence"/>
+        <result property="cropPath" column="crop_path"/>
+        <result property="source" column="source"/>
+        <result property="createTime" column="create_time"/>
+    </resultMap>
+
+    <insert id="upsertPageMeta">
+        insert into arc_ocr_page(file_id, page_no, `source`, `text`, char_count, duration_ms, error,
+                                 template_code, page_kind, figure_count)
+        values(#{fileId}, #{pageNo}, 'STRUCT', '', 0, 0, null, #{templateCode}, #{pageKind}, #{figureCount})
+        on duplicate key update template_code = values(template_code), page_kind = values(page_kind),
+                                figure_count = values(figure_count)
+    </insert>
+
+    <delete id="deleteFields">
+        delete from arc_ocr_field where file_id = #{fileId}
+    </delete>
+
+    <delete id="deleteAutoMarks">
+        delete from arc_ocr_mark where file_id = #{fileId} and source = 'AUTO'
+    </delete>
+
+    <delete id="deleteMarksByPage">
+        delete from arc_ocr_mark where file_id = #{fileId} and page_no = #{pageNo}
+    </delete>
+
+    <delete id="deleteDates">
+        delete from arc_ocr_date where file_id = #{fileId}
+    </delete>
+
+    <insert id="insertField" parameterType="com.ruoyi.system.domain.ArchiveOcrField">
+        insert into arc_ocr_field(file_id, page_no, field_key, field_label, raw_text, norm_value, confidence, source)
+        values(#{fileId}, #{pageNo}, #{fieldKey}, #{fieldLabel}, #{rawText}, #{normValue}, #{confidence}, #{source})
+    </insert>
+
+    <insert id="insertMark" parameterType="com.ruoyi.system.domain.ArchiveOcrMark">
+        insert into arc_ocr_mark(file_id, page_no, template_code, figure_no, cell, x_norm, y_norm, w_norm, h_norm,
+                                 symbol, meaning, source, status, confidence, reviewer_id, reviewer_name, review_time)
+        values(#{fileId}, #{pageNo}, #{templateCode}, #{figureNo}, #{cell}, #{xPct}, #{yPct}, #{wPct}, #{hPct},
+               #{symbol}, #{meaning}, #{source}, #{status}, #{confidence}, #{reviewerId}, #{reviewerName}, #{reviewTime})
+    </insert>
+
+    <insert id="insertDate" parameterType="com.ruoyi.system.domain.ArchiveOcrDate">
+        insert into arc_ocr_date(file_id, page_no, record_code, table_name, row_no, item_name, field_name,
+                                 raw_text, start_time, end_time, parse_status, confidence, crop_path, source)
+        values(#{fileId}, #{pageNo}, #{recordCode}, #{tableName}, #{rowNo}, #{itemName}, #{fieldName},
+               #{rawText}, #{startTime}, #{endTime}, #{parseStatus}, #{confidence}, #{cropPath}, #{source})
+    </insert>
+
+    <select id="selectFields" resultMap="FieldResult">
+        select id, file_id, page_no, field_key, field_label, raw_text, norm_value, confidence, source, create_time
+        from arc_ocr_field where file_id = #{fileId} order by page_no, id
+    </select>
+
+    <select id="selectMarks" resultMap="MarkResult">
+        select id, file_id, page_no, template_code, figure_no, cell, x_norm, y_norm, w_norm, h_norm,
+               symbol, meaning, source, status, confidence, reviewer_id, reviewer_name, review_time, create_time
+        from arc_ocr_mark
+        where file_id = #{fileId}
+        <if test="pageNo != null">and page_no = #{pageNo}</if>
+        order by page_no, figure_no, id
+    </select>
+
+    <select id="selectDates" resultMap="DateResult">
+        select id, file_id, page_no, record_code, table_name, row_no, item_name, field_name,
+               raw_text, start_time, end_time, parse_status, confidence, crop_path, source, create_time
+        from arc_ocr_date
+        where file_id = #{fileId}
+        <if test="status != null and status != ''">and parse_status = #{status}</if>
+        order by page_no, row_no, field_name
+    </select>
+
+    <update id="updateDate" parameterType="com.ruoyi.system.domain.ArchiveOcrDate">
+        update arc_ocr_date
+        set raw_text = #{rawText}, start_time = #{startTime}, end_time = #{endTime},
+            parse_status = #{parseStatus}, confidence = #{confidence}, source = #{source}
+        where id = #{id}
+    </update>
+
+    <select id="selectPageMeta" resultType="java.util.Map">
+        select page_no pageNo, template_code templateCode, page_kind pageKind, figure_count figureCount,
+               char_count charCount, error
+        from arc_ocr_page
+        where file_id = #{fileId}
+        order by page_no
+    </select>
+
+    <select id="countMarks" resultType="java.lang.Integer">
+        select count(*) from arc_ocr_mark where file_id = #{fileId} and status = #{status}
+    </select>
+
+    <select id="countDates" resultType="java.lang.Integer">
+        select count(*) from arc_ocr_date where file_id = #{fileId}
+        <if test="status != null and status != ''">and parse_status = #{status}</if>
+    </select>
+</mapper>
+

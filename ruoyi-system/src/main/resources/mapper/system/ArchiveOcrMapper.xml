@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.ArchiveOcrMapper">
+    <!-- M19 整页转文字已下线，这里只剩结构化抽取要用的一条查询 -->
+    <select id="selectFileForOcr" resultType="java.util.Map">
+        select file_id fileId,archive_id archiveId,display_name displayName,store_key storeKey,
+               file_type fileType,ocr_required ocrRequired,ocr_status ocrStatus,ocr_pages ocrPages,
+               ocr_error ocrError
+        from arc_file where file_id=#{fileId} and archive_id=#{archiveId}
+    </select>
+</mapper>

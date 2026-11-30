@@ -9,13 +9,40 @@ ruoyi:
   # 实例演示开关
   demoEnabled: true
   # 文件路径 示例（ Windows配置D:/ruoyi/uploadPath，Linux配置 /home/ruoyi/uploadPath）
-  profile: D:/ruoyi/uploadPath
+  profile: C:/ruoyi/uploadPath
   # 获取ip地址开关
   addressEnabled: false
 
 # 档案附件私有目录，不放在公开的 ruoyi.profile 目录内
 archive:
-  file-root: D:/ruoyi/archiveFiles
+  file-root: C:/ruoyi/archiveFiles
+
+# M19B 结构化抽取：页面分类、探伤字段、涂装日期、探伤标记全部走视觉大模型，本机不装 OCR 引擎。
+struct:
+  ocr:
+    max-pages: ${QRS_STRUCT_MAX_PAGES:150}
+    #一次结构化抽取任务,最多允许处理150页
+    workers: ${QRS_STRUCT_WORKERS:2}
+    #并发为2,两个工人并发进行处理
+    mark-tiles: ${QRS_STRUCT_MARK_TILES:2}
+    #将图片分块成2*2四个区域,每个区域独立识别
+
+# 视觉大模型：OpenAI 兼容协议（/chat/completions）。换服务商只改 base-url 与 model。
+vision:
+  ocr:
+    enabled: ${QRS_VISION_ENABLED:true}
+    #是否启用视觉模型
+    base-url: ${QRS_VISION_BASE_URL:}
+    api-key: ${QRS_VISION_API_KEY:}
+    model: ${QRS_VISION_MODEL:deepseek-v4.1-flash-1017}
+    fallback-model: ${QRS_VISION_FALLBACK_MODEL:}
+    #备用模型,进行兜底
+    timeout-seconds: ${QRS_VISION_TIMEOUT:120}
+    #请求超时时间为150s
+    retries: ${QRS_VISION_RETRIES:3}
+    #请求失败后额外充实3次,也就是最多调用4次
+    disable-thinking: ${QRS_VISION_DISABLE_THINKING:true}
+    #是否关闭模型思考
 
 #留下了对应的微信配置,到时自己填id和secret即可
 wx:
@@ -73,10 +100,10 @@ spring:
   # 文件上传
   servlet:
     multipart:
-      # 单个文件大小
-      max-file-size: 10MB
-      # 设置总上传的文件大小
-      max-request-size: 20MB
+      # 单个文件大小（扫描件多为 20MB 上下，放宽到 100MB）
+      max-file-size: 100MB
+      # 设置总上传的文件大小（多文件同时传时按总量算）
+      max-request-size: 120MB
 
 # MyBatis
 mybatis:

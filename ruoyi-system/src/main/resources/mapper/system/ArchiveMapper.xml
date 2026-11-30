@@ -41,7 +41,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="title != null and title != ''">and a.title like concat('%',#{title},'%')</if>
             <if test="keyword != null and keyword != ''">
                 and (locate(#{keyword}, a.archive_code) &gt; 0 or locate(#{keyword}, a.title) &gt; 0
-                    or locate(#{keyword}, a.summary) &gt; 0)
+                    or locate(#{keyword}, a.summary) &gt; 0
+                    or locate(#{keyword}, ifnull(a.ocr_text, '')) &gt; 0)
             </if>
             <if test="categoryId != null">and a.category_id=#{categoryId}</if>
             <if test="secretLevel != null">and a.secret_level=#{secretLevel}</if>
@@ -146,7 +147,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="title != null and title != ''">and a.title like concat('%',#{title},'%')</if>
             <if test="keyword != null and keyword != ''">
                 and (locate(#{keyword}, a.archive_code) &gt; 0 or locate(#{keyword}, a.title) &gt; 0
-                    or locate(#{keyword}, a.summary) &gt; 0)
+                    or locate(#{keyword}, a.summary) &gt; 0
+                    or locate(#{keyword}, ifnull(a.ocr_text, '')) &gt; 0)
             </if>
             <if test="categoryId != null">and a.category_id=#{categoryId}</if>
             <if test="secretLevel != null">and a.secret_level=#{secretLevel}</if>

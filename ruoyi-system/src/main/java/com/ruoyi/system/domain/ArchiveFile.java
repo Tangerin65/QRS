@@ -17,6 +17,20 @@ public class ArchiveFile {
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private Date createTime;
 
+    /** 是否手写扫描件（需OCR），1 是 0 否 */
+    private Integer ocrRequired;
+    /** 整份识别状态：NONE/RUNNING/DONE/FAILED */
+    private String ocrStatus;
+    /** PDF 总页数 */
+    private Integer ocrPages;
+    /** 整份识别失败原因 */
+    private String ocrError;
+    /** 识别完成时间 */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private Date ocrTime;
+    /** M19B 已抽取的探伤/涂装页数，列表里用来显示“已识读 N 页” */
+    private Integer structPages;
+
     public Long getFileId() { return fileId; }
     public void setFileId(Long fileId) { this.fileId = fileId; }
     public Long getArchiveId() { return archiveId; }
@@ -38,6 +52,18 @@ public class ArchiveFile {
     public void setCreateBy(String createBy) { this.createBy = createBy; }
     public Date getCreateTime() { return createTime; }
     public void setCreateTime(Date createTime) { this.createTime = createTime; }
+    public Integer getOcrRequired() { return ocrRequired; }
+    public void setOcrRequired(Integer ocrRequired) { this.ocrRequired = ocrRequired; }
+    public String getOcrStatus() { return ocrStatus; }
+    public void setOcrStatus(String ocrStatus) { this.ocrStatus = ocrStatus; }
+    public Integer getOcrPages() { return ocrPages; }
+    public void setOcrPages(Integer ocrPages) { this.ocrPages = ocrPages; }
+    public String getOcrError() { return ocrError; }
+    public void setOcrError(String ocrError) { this.ocrError = ocrError; }
+    public Date getOcrTime() { return ocrTime; }
+    public void setOcrTime(Date ocrTime) { this.ocrTime = ocrTime; }
+    public Integer getStructPages() { return structPages; }
+    public void setStructPages(Integer structPages) { this.structPages = structPages; }
 
     public String getStorageName() {
         //返回自动生成的存储名称

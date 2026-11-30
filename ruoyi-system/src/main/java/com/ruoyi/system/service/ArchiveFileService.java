@@ -5,6 +5,7 @@ import com.ruoyi.system.domain.ArchiveFile;
 import com.ruoyi.system.domain.ArchiveRecord;
 import com.ruoyi.system.mapper.ArchiveFileMapper;
 import com.ruoyi.system.mapper.ArchiveMapper;
+import com.ruoyi.system.service.struct.StructOcrService;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -35,13 +36,15 @@ public class ArchiveFileService {
         "mp3", "wav", "wma", "aac", "flac", "ogg", "m4a", "mp4", "avi", "mov", "mkv", "wmv", "flv", "webm", "mpg", "mpeg", "rmvb");
     private final ArchiveFileMapper files;
     private final ArchiveMapper archives;
+    private final StructOcrService struct;
     private final Path root;
 
-    public ArchiveFileService(ArchiveFileMapper files, ArchiveMapper archives,
+    public ArchiveFileService(ArchiveFileMapper files, ArchiveMapper archives, StructOcrService struct,
         @Value("${archive.file-root}") String fileRoot) {
         //初始化附件数据访问与存储目录
         this.files = files;
         this.archives = archives;
+        this.struct = struct;
         this.root = Path.of(fileRoot).toAbsolutePath().normalize();
     }
 
@@ -60,8 +63,9 @@ public class ArchiveFileService {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public ArchiveFile upload(long archiveId, MultipartFile upload, String relativePath, String actor, long actorId,
-        boolean admin, LongPredicate categoryAllowed, int maxSecretLevel) throws IOException, NoSuchAlgorithmException {
+    public ArchiveFile upload(long archiveId, MultipartFile upload, String relativePath,
+        String actor, long actorId, boolean admin, LongPredicate categoryAllowed, int maxSecretLevel)
+        throws IOException, NoSuchAlgorithmException {
         //上传单个附件并生成唯一存储名称
         //锁住档案行，避免上传期间档案被修改
         if (files.lockArchive(archiveId) == null) throw new ServiceException("档案不存在或无权访问");
@@ -101,6 +105,8 @@ public class ArchiveFileService {
         file.setFileType(type);
         file.setFileSize(upload.getSize());
         file.setSha256(HexFormat.of().formatHex(digest.digest()));
+        //整页 OCR 已下线，上传不再自动触发识别，改由用户在复核页按需抽取
+        file.setOcrRequired(0);
         file.setCreateBy(actor);
         files.insertFile(file);
         archives.insertAudit(archiveId, archive.getArchiveCode(), "FILE_UPLOAD", actorId, actor, "上传附件：" + name);
@@ -115,6 +121,8 @@ public class ArchiveFileService {
         ArchiveRecord archive = requireArchive(archiveId, actor, admin, categoryAllowed, maxSecretLevel);
         if (!"DRAFT".equals(archive.getArchiveStatus())) throw new ServiceException("只有草稿档案的附件可以删除");
         if (files.deleteFile(fileId, archiveId) == 0) throw new ServiceException("附件不存在");
+        //M19B 结构化抽取结果（字段/标记/日期）一并清理，避免遗留孤儿记录
+        struct.purge(fileId);
         archives.insertAudit(archiveId, archive.getArchiveCode(), "FILE_DELETE", actorId, actor, "删除附件记录：" + fileId);
     }
 

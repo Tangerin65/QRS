@@ -91,9 +91,9 @@ public class ArchiveFileController extends BaseController {
     @Log(title = "档案附件上传", businessType = BusinessType.INSERT)
     public AjaxResult upload(@PathVariable long archiveId, @RequestParam("file") MultipartFile file,
         @RequestParam(required = false) String relativePath) throws IOException, NoSuchAlgorithmException {
-        //接收单文件或上传队列中的一个文件
+        //接收单文件或上传队列中的一个文件；识别不再随上传自动触发
         AccessScope scope = accessScope();
-        return AjaxResult.success(files.upload(archiveId, file, relativePath, getLoginName(), getUserId(),
-            scope.admin(), scope.categoryAllowed(), scope.maxSecretLevel()));
+        return AjaxResult.success(files.upload(archiveId, file, relativePath,
+            getLoginName(), getUserId(), scope.admin(), scope.categoryAllowed(), scope.maxSecretLevel()));
     }
 }
