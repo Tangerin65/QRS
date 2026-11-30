@@ -145,5 +145,12 @@
         select count(*) from arc_ocr_date where file_id = #{fileId}
         <if test="status != null and status != ''">and parse_status = #{status}</if>
     </select>
+
+    <!-- 抽取启动前取附件：只要文件类型和落盘 key，旧的 ocr_* 状态列不再读 -->
+    <select id="selectFileForStruct" resultType="java.util.Map">
+        select file_id fileId, archive_id archiveId, display_name displayName,
+               store_key storeKey, file_type fileType
+        from arc_file where file_id = #{fileId} and archive_id = #{archiveId}
+    </select>
 </mapper>
 
