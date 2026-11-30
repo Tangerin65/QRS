@@ -88,8 +88,10 @@ function finish(response, token, revision, resolve, reject) {
   if (!message && status === 400 && validPayload && typeof payload.msg === 'string') {
     message = payload.msg;
   }
-  reject(new RequestError(message || (status >= 500 ? '服务暂时不可用，请稍后重试' :
-    '操作未完成，请稍后重试或联系管理员'), errorCode, status));
+  const error = new RequestError(message || (status >= 500 ? '服务暂时不可用，请稍后重试' :
+    '操作未完成，请稍后重试或联系管理员'), errorCode, status);
+  error.data = validPayload ? payload.data : undefined;
+  reject(error);
 }
 
 function networkError(error) {

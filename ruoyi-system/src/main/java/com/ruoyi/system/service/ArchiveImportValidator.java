@@ -20,7 +20,7 @@ import org.springframework.web.multipart.MultipartFile;
 public final class ArchiveImportValidator {
     public record ImportLine(int row, ArchiveRecord record, String error) {}
 
-    public static final List<String> HEADERS = List.of("题名", "形成日期", "分类编码", "密级编码", "保管期限编码", "摘要");
+    public static final List<String> HEADERS = List.of("题名", "形成日期", "分类编码", "密级编码", "保管期限编码", "摘要", "扩展元数据JSON");
 
     private ArchiveImportValidator() {}
 
@@ -34,6 +34,7 @@ public final class ArchiveImportValidator {
             DataFormatter formatter = new DataFormatter();
             for (int index = 0; index < HEADERS.size(); index++) {
                 String actual = value(header.getCell(index), formatter);
+                if (index == 6 && actual.isEmpty()) continue;
                 //旧模板的密级列标题继续兼容，值仍按当前字典校验
                 if (!HEADERS.get(index).equals(actual) && !(index == 3 && "密级(0-3)".equals(actual)))
                     throw new ServiceException("导入模板表头不正确，请下载最新模板");
@@ -51,6 +52,7 @@ public final class ArchiveImportValidator {
                 record.setRetentionCode(value(row.getCell(4), formatter).strip());
                 Integer secretLevel = ArchiveSecretLevels.parseCode(secret);
                 record.setSummary(value(row.getCell(5), formatter).strip());
+                record.setMetadataJson(value(row.getCell(6), formatter).strip());
                 String error = "";
                 if (title.isEmpty() || title.length() > 200) error = "题名必填且最多200个字符";
                 else if (record.getCategoryCode().isEmpty()) error = "分类编码必填";

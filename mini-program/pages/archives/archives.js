@@ -8,6 +8,7 @@ const PAGE_SIZE = 20;
 Page({
   data: {
     keyword: '', categories: [{ id: '', name: '全部分类' }], categoryIndex: 0,
+    tags: [{ id: '', name: '全部标签' }], tagIndex: 0,
     sorts: ['最新登记', '形成日期从新到旧', '形成日期从旧到新', '档号升序'], sortIndex: 0,
     rows: [], pageNum: 1, total: 0, hasMore: false, status: 'loading', message: ''
   },
@@ -21,7 +22,7 @@ Page({
       this._query = null;
       this.setData({
         rows: [], total: 0, hasMore: false, status: 'loading', message: '',
-        categories: [{ id: '', name: '全部分类' }], categoryIndex: 0
+        categories: [{ id: '', name: '全部分类' }], categoryIndex: 0, tags: [{ id: '', name: '全部标签' }], tagIndex: 0
       });
     });
   },
@@ -46,6 +47,7 @@ Page({
   chooseSort(event) {
     this.setData({ sortIndex: Number(event.detail.value) });
   },
+  chooseTag(event) { this.setData({ tagIndex: Number(event.detail.value) }); },
   search() {
     const sort = [
       ['createTime', 'desc'], ['formingDate', 'desc'], ['formingDate', 'asc'], ['archiveCode', 'asc']
@@ -53,6 +55,7 @@ Page({
     this._query = {
       keyword: this.data.keyword.trim(),
       categoryId: this.data.categories[this.data.categoryIndex].id,
+      tagId: this.data.tags[this.data.tagIndex].id,
       orderByColumn: sort[0],
       isAsc: sort[1]
     };
@@ -80,12 +83,15 @@ Page({
       const categories = [{ id: '', name: '全部分类' }, ...data.categories];
       const selected = this.data.categories[this.data.categoryIndex].id;
       const categoryIndex = Math.max(0, categories.findIndex(item => item.id === selected));
+      const tags = [{ id: '', name: '全部标签' }, ...(data.tags || []).map(tag => ({...tag, id:String(tag.id), name:tag.name+(tag.enabled?'':'（已停用）')}))];
+      const selectedTag = this.data.tags[this.data.tagIndex].id;
+      const tagIndex = Math.max(0, tags.findIndex(item => item.id === selectedTag));
       const rows = data.rows.map(row => ({
         ...row,
         statusText: ({ DRAFT: '草稿', SUBMITTED: '已提交', ARCHIVED: '已归档' })[row.archiveStatus] || row.archiveStatus
       }));
       this.setData({
-        rows, categories, categoryIndex, pageNum, total: data.total,
+        rows, categories, categoryIndex, tags, tagIndex, pageNum, total: data.total,
         hasMore: pageNum * PAGE_SIZE < data.total, status: rows.length ? 'success' : 'empty'
       });
     } catch (error) {

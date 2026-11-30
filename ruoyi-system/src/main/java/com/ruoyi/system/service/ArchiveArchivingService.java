@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.LongPredicate;
 import java.util.stream.Collectors;
@@ -42,12 +43,15 @@ public class ArchiveArchivingService {
     private final ArchiveCatalogService catalog;
     private final ArchivePermissionService permissions;
 
+    private final ArchiveMetadataService metadata;
+
     public ArchiveArchivingService(JdbcTemplate jdbc, IArchiveService archives,
-                                   ArchiveCatalogService catalog, ArchivePermissionService permissions) {
+                                   ArchiveCatalogService catalog, ArchivePermissionService permissions, ArchiveMetadataService metadata) {
         this.jdbc = jdbc;
         this.archives = archives;
         this.catalog = catalog;
         this.permissions = permissions;
+        this.metadata = metadata;
     }
 
     public record CheckItem(String code, String label, boolean passed, String detail) {}
@@ -166,7 +170,7 @@ public class ArchiveArchivingService {
         return archives.selectArchiveDetail(archiveId, current.name(), current.id(), false, categoryAllowed, maxSecretLevel);
     }
 
-    /** 逐项校验：状态、档号、题名、分类末级、保管期限、附件、未结销毁（共 7 项）。 */
+    /** 校验状态、档号、题名、分类、模板元数据、保管期限、附件和未结销毁。 */
     public List<CheckItem> check(ArchiveRecord record, LongPredicate categoryAllowed) {
         List<CheckItem> items = new ArrayList<>();
         boolean statusOk = SUBMITTED.equals(record.getArchiveStatus());
@@ -183,6 +187,12 @@ public class ArchiveArchivingService {
             categoryDetail = categoryOk ? "启用末级分类" : "分类已停用或不是末级";
         }
         items.add(new CheckItem("CATEGORY", "分类为启用末级", categoryOk, categoryDetail));
+        try {
+            metadata.validateStored(record);
+            items.add(new CheckItem("TEMPLATE", "模板元数据完整", true, "符合档案绑定的模板版本"));
+        } catch (ServiceException e) {
+            items.add(new CheckItem("TEMPLATE", "模板元数据完整", false, e.getMessage()));
+        }
         RetentionSpec retention = resolveRetention(record.getRetentionCode(), record.getRetentionName());
         items.add(new CheckItem("RETENTION", "保管期限可识别", retention.recognized(),
             retention.recognized() ? retention.display() : retention.message()));
@@ -433,8 +443,20 @@ public class ArchiveArchivingService {
         for (Long archiveId : archiveIds) {
             if (archiveId == null) continue;
             try {
+                // 锁住待归档记录，防止校验后元数据又被修改。
+                List<Integer> currentVersions = jdbc.queryForList(
+                    "select version from arc_archive where archive_id=? and del_flag='0' for update",
+                    Integer.class, archiveId);
+                if (currentVersions.isEmpty()) throw new ServiceException("档案不存在或无权访问");
                 permissions.require(archiveId, ArchivePermissionService.Action.ARCHIVE);
                 ArchiveRecord record = archives.selectArchiveDetail(archiveId, actor, actorId, false, categoryAllowed, maxSecretLevel);
+                if (!Objects.equals(currentVersions.get(0), record.getVersion())) {
+                    fail++;
+                    items.add(new SubmitItem(archiveId, record.getArchiveCode(), record.getTitle(), "FAIL",
+                        "CONFLICT", "档案已被修改，刷新后重试", List.of()));
+                    insertItem(batchId, record, "FAIL", "CONFLICT", "档案已被修改");
+                    continue;
+                }
                 // 归档前一律在事务内复检，不复用列表页的旧报告：档案换版本后旧结论即刻失效。
                 List<CheckItem> checks = check(record, categoryAllowed);
                 List<CheckItem> failedChecks = checks.stream().filter(item -> !item.passed()).toList();

@@ -1,7 +1,7 @@
 package com.ruoyi.system.service.impl;
 
-import com.alibaba.fastjson2.JSON;
 import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.common.exception.MetadataValidationException;
 import com.ruoyi.system.domain.ArchiveBatchEdit;
 import com.ruoyi.system.domain.ArchiveQuery;
 import com.ruoyi.system.domain.ArchiveRecord;
@@ -12,6 +12,8 @@ import com.ruoyi.system.service.ArchiveCatalogService.Choice;
 import com.ruoyi.system.service.ArchiveImportValidator.ImportLine;
 import com.ruoyi.system.service.ArchiveImportValidator;
 import com.ruoyi.system.service.ArchiveSecretLevels;
+import com.ruoyi.system.service.ArchiveMetadataService;
+import com.ruoyi.system.service.ArchiveTagService;
 import com.ruoyi.system.service.ArchivePermissionService;
 import com.ruoyi.system.service.ArchivePermissionService.Action;
 import com.ruoyi.system.service.IArchiveService;
@@ -24,6 +26,7 @@ import com.github.pagehelper.PageHelper;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 
 @Service
 public class ArchiveServiceImpl implements IArchiveService {
@@ -32,14 +35,19 @@ public class ArchiveServiceImpl implements IArchiveService {
     private final ArchiveCatalogService catalog;
     private final ISysDictTypeService dictTypes;
     private final ArchiveSecretLevels secretLevels;
+    private final ArchiveMetadataService metadata;
+    private final ArchiveTagService tags;
+
     private final ArchivePermissionService permissions;
 
     public ArchiveServiceImpl(ArchiveMapper mapper, ArchiveCatalogService catalog, ISysDictTypeService dictTypes,
-                              ArchiveSecretLevels secretLevels, ArchivePermissionService permissions) {
+                              ArchiveSecretLevels secretLevels, ArchiveMetadataService metadata, ArchiveTagService tags, ArchivePermissionService permissions) {
         this.mapper = mapper;
         this.catalog = catalog;
         this.dictTypes = dictTypes;
         this.secretLevels = secretLevels;
+        this.metadata = metadata;
+        this.tags = tags;
         this.permissions = permissions;
     }
 
@@ -58,7 +66,8 @@ public class ArchiveServiceImpl implements IArchiveService {
         permissions.query(query, action, export);
         int pageNum = query.getMaxRows() > 0 ? 1 : query.getPageNum();
         int pageSize = query.getMaxRows() > 0 ? query.getMaxRows() : query.getPageSize();
-        PageHelper.startPage(pageNum, pageSize);
+        // 导出和报告只取限定行数，避免对权限表达式进行无用的总数解析。
+        PageHelper.startPage(pageNum, pageSize, query.getMaxRows() <= 0);
         List<ArchiveRecord> rows = mapper.selectArchiveList(query);
         Map<Integer, String> labels = secretLevels.options();
         rows.forEach(record -> record.setSecretName(ArchiveSecretLevels.label(record.getSecretLevel(), labels)));
@@ -90,7 +99,7 @@ public class ArchiveServiceImpl implements IArchiveService {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ArchiveRecord createDraft(ArchiveRecord record, String actorName, long actorId, long deptId,
                                      java.util.function.LongPredicate allowedCategory, int maxSecretLevel) {
         validateRecord(record);
@@ -106,25 +115,29 @@ public class ArchiveServiceImpl implements IArchiveService {
         record.setCreateBy(current.name());
         actorId = current.id();
         actorName = current.name();
-        record.setMetadataJson(normalizeMetadata(record.getMetadataJson()));
+        metadata.prepareCreate(record);
         try {
             mapper.insertArchive(record);
         } catch (DuplicateKeyException e) {
             throw new ServiceException("档号冲突，请重新提交");
         }
+        metadata.persistBinding(record, null, actorName);
+        tags.replace(record, actorName, actorId);
+        metadata.decorate(record, true);
+        tags.decorate(record);
         mapper.insertAudit(record.getArchiveId(), record.getArchiveCode(), "CREATE_DRAFT", actorId, actorName, "创建档案草稿");
         return record;
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ArchiveRecord updateDraft(ArchiveRecord record, String actorName, long actorId, boolean admin,
                                      java.util.function.LongPredicate allowedCategory, int maxSecretLevel) {
         permissions.require(record.getArchiveId(), Action.EDIT);
         ArchivePermissionService.Actor current = permissions.actor();
         actorName = current.name();
         actorId = current.id();
-        ArchiveRecord existing = requireVisible(record.getArchiveId(), actorName, true);
+        ArchiveRecord existing = requireLocked(record.getArchiveId(), actorName, true);
         if (!"DRAFT".equals(existing.getArchiveStatus())) throw new ServiceException("仅草稿档案可以修改");
         validateRecord(record);
         Catalog category = catalog.requireRegistrationCategory(record.getCategoryId(), id -> true);
@@ -136,29 +149,39 @@ public class ArchiveServiceImpl implements IArchiveService {
         record.setCreateBy(existing.getCreateBy());
         record.setArchiveStatus(existing.getArchiveStatus());
         record.setUpdateBy(actorName);
-        record.setMetadataJson(normalizeMetadata(record.getMetadataJson()));
+        metadata.prepareUpdate(record, existing);
         if (mapper.updateArchive(record) == 0) throw new ServiceException("档案已被修改，刷新后重试");
+        if (metadata.persistBinding(record, existing, actorName)) {
+            mapper.insertAudit(record.getArchiveId(), record.getArchiveCode(), "BIND_METADATA_TEMPLATE",
+                actorId, actorName, "分类 " + record.getCategoryId() + "，模板版本 " + record.getMetadataTemplateVersion()
+                    + "，关联前扩展信息已保留");
+        }
         mapper.insertAudit(record.getArchiveId(), record.getArchiveCode(), "UPDATE_DRAFT", actorId, actorName, "修改档案草稿");
-        return requireVisible(record.getArchiveId(), actorName, true);
+        tags.replace(record, actorName, actorId);
+        ArchiveRecord saved = requireLocked(record.getArchiveId(), actorName, true);
+        metadata.decorate(saved, true);
+        tags.decorate(saved);
+        return saved;
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void submitDraft(long archiveId, int version, String actorName, long actorId, boolean admin,
                             java.util.function.LongPredicate allowedCategory, int maxSecretLevel) {
         permissions.require(archiveId, Action.SUBMIT);
         ArchivePermissionService.Actor current = permissions.actor();
         actorName = current.name();
         actorId = current.id();
-        ArchiveRecord record = requireVisible(archiveId, actorName, true);
+        ArchiveRecord record = requireLocked(archiveId, actorName, true);
         if (!"DRAFT".equals(record.getArchiveStatus())) throw new ServiceException("仅草稿档案可以提交");
+        metadata.validateStored(record);
         if (mapper.submitDraft(archiveId, current.name(), current.isAdmin(), version, current.name()) == 0)
             throw new ServiceException("档案已被修改，刷新后重试");
         mapper.insertAudit(archiveId, record.getArchiveCode(), "SUBMIT", actorId, actorName, "提交档案");
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void deleteArchive(long archiveId, int version, String actorName, long actorId, boolean admin,
                              java.util.function.LongPredicate allowedCategory, int maxSecretLevel) {
         permissions.require(archiveId, Action.CANCEL);
@@ -198,7 +221,7 @@ public class ArchiveServiceImpl implements IArchiveService {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public int importDrafts(List<ArchiveRecord> records, String actorName, long actorId, long deptId,
                             java.util.function.LongPredicate allowedCategory, int maxSecretLevel) {
         permissions.requireFunction("archiveImport");
@@ -214,9 +237,10 @@ public class ArchiveServiceImpl implements IArchiveService {
                 record.setVersion(null);
                 record.setDeptId(null);
                 record.setCreateBy(null);
-                record.setMetadataJson("{}");
+                record.setMetadataTemplateVersion(null);
+                record.setMetadataSchema(null);
                 createDraft(record, actorName, actorId, deptId, allowedCategory, maxSecretLevel);
-            } catch (ServiceException e) {
+            } catch (ServiceException | MetadataValidationException e) {
                 throw new ServiceException("第" + (index + 2) + "行：" + e.getMessage() + "，整批未导入");
             }
         }
@@ -224,7 +248,7 @@ public class ArchiveServiceImpl implements IArchiveService {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public int batchEdit(ArchiveBatchEdit edit, String actorName, long actorId, boolean admin,
                          java.util.function.LongPredicate allowedCategory, int maxSecretLevel) {
         if (edit.getUpdates() == null || edit.getUpdates().isEmpty() || edit.getUpdates().size() > MAX_IMPORT_ROWS)
@@ -245,10 +269,11 @@ public class ArchiveServiceImpl implements IArchiveService {
             if (item == null || item.getArchiveId() == null || item.getVersion() == null || !ids.add(item.getArchiveId()))
                 throw new ServiceException("批量修改档案参数无效");
             permissions.require(item.getArchiveId(), Action.EDIT);
-            ArchiveRecord record = requireVisible(item.getArchiveId(), actorName, true);
+            ArchiveRecord record = requireLocked(item.getArchiveId(), actorName, true);
             if (!"DRAFT".equals(record.getArchiveStatus())) throw new ServiceException("仅草稿档案可以批量修改");
             int nextSecret = edit.getSecretLevel() == null ? record.getSecretLevel() : edit.getSecretLevel();
             permissions.target(record.getDeptId(), record.getCategoryId(), nextSecret, Action.EDIT);
+            metadata.validateStored(record);
             records.add(record);
         }
         for (int index = 0; index < edit.getUpdates().size(); index++) {
@@ -294,6 +319,13 @@ public class ArchiveServiceImpl implements IArchiveService {
                     }
                 }
             }
+            if (error.isEmpty()) {
+                try {
+                    metadata.prepareCreate(record);
+                } catch (ServiceException | MetadataValidationException e) {
+                    error = e.getMessage();
+                }
+            }
             checked.add(new ImportLine(line.row(), record, error));
         }
         return checked;
@@ -301,6 +333,14 @@ public class ArchiveServiceImpl implements IArchiveService {
 
     private ArchiveRecord requireVisible(long id, String ownerName, boolean admin) {
         ArchiveRecord record = mapper.selectArchiveById(id, ownerName, admin);
+        if (record == null) throw new ServiceException("档案不存在或无权访问");
+        metadata.decorate(record);
+        tags.decorate(record);
+        return record;
+    }
+
+    private ArchiveRecord requireLocked(long id, String ownerName, boolean admin) {
+        ArchiveRecord record = mapper.selectArchiveForUpdate(id, ownerName, admin);
         if (record == null) throw new ServiceException("档案不存在或无权访问");
         return record;
     }
@@ -340,13 +380,6 @@ public class ArchiveServiceImpl implements IArchiveService {
         if (record.getRetentionCode().length() > 32) throw new ServiceException("保管期限编码最多32个字符");
         if (record.getSummary() == null) record.setSummary("");
         if (record.getSummary().length() > 1000) throw new ServiceException("摘要最多1000个字符");
-    }
-
-    private String normalizeMetadata(String metadata) {
-        if (metadata == null || metadata.isBlank()) return "{}";
-        Object parsed = JSON.parse(metadata);
-        if (!(parsed instanceof Map<?, ?>)) throw new ServiceException("扩展元数据须为JSON对象");
-        return JSON.toJSONString(parsed);
     }
 
     private void validateQuery(ArchiveQuery query) {

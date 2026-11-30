@@ -48,7 +48,7 @@ class ArchiveArchivingRetentionTest {
     }
 
     private static ArchiveArchivingService service(Map<String, String> dictionary) {
-        return new ArchiveArchivingService(null, null, null, null) {
+        return new ArchiveArchivingService(null, null, null, null, metadataService()) {
             @Override
             protected String dictLabel(String dictValue) {
                 return dictionary.get(dictValue);
@@ -110,7 +110,7 @@ class ArchiveArchivingRetentionTest {
     @DisplayName("未知保管期限：校验项 RETENTION 不通过，提交归档被拒")
     void rejectsUnknownRetentionOnSubmit() {
         ArchiveRecord record = submittedRecord("X99");
-        ArchiveArchivingService svc = new ArchiveArchivingService(new FakeJdbc(), archiveService(record), null, testPermissions()) {
+        ArchiveArchivingService svc = new ArchiveArchivingService(new FakeJdbc(), archiveService(record), null, testPermissions(), metadataService()) {
             @Override
             protected String dictLabel(String dictValue) {
                 return SETUP_STYLE.get(dictValue);
@@ -134,7 +134,7 @@ class ArchiveArchivingRetentionTest {
     @DisplayName("介质为电子但未填电子存储位置：提交前拒绝，错误码 STORAGE_UNBOUND")
     void rejectsElectronicStorageWithoutLocation() {
         ArchiveArchivingService svc = new ArchiveArchivingService(new FakeJdbc(), archiveService(submittedRecord("Y30")),
-            null, testPermissions()) {
+            null, testPermissions(), metadataService()) {
             @Override
             protected String dictLabel(String dictValue) {
                 return SETUP_STYLE.get(dictValue);
@@ -152,7 +152,7 @@ class ArchiveArchivingRetentionTest {
     @DisplayName("介质取值越界：PARAM_INVALID，不进入归档流程")
     void rejectsUnknownStorageMedia() {
         ArchiveArchivingService svc = new ArchiveArchivingService(new FakeJdbc(), archiveService(submittedRecord("Y30")),
-            null, testPermissions());
+            null, testPermissions(), metadataService());
         ArchiveArchivingService.ArchivingException error = assertThrows(
             ArchiveArchivingService.ArchivingException.class,
             () -> svc.submit(List.of(7L), null, new ArchiveArchivingService.Storage("TAPE", ""), "MANUAL", "",
@@ -211,6 +211,12 @@ class ArchiveArchivingRetentionTest {
         return record;
     }
 
+    private static ArchiveMetadataService metadataService() {
+        return new ArchiveMetadataService(null, null) {
+            @Override public void validateStored(ArchiveRecord record) { }
+        };
+    }
+
     /** 只实现 selectArchiveDetail，其余方法在测试里不会被调用。 */
     private static IArchiveService archiveService(ArchiveRecord record) {
         return (IArchiveService) Proxy.newProxyInstance(IArchiveService.class.getClassLoader(),
@@ -243,6 +249,7 @@ class ArchiveArchivingRetentionTest {
 
         @Override
         public <T> List<T> queryForList(String sql, Class<T> elementType, Object... args) {
+            if (sql.contains("select version from arc_archive")) return List.of(elementType.cast(3));
             return List.of();
         }
     }
