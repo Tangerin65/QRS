@@ -56,6 +56,10 @@ weather:
   collect-token: ${QRS_WEATHER_TOKEN:qrs-weather-dev-token}
   source-url: ${QRS_WEATHER_URL:https://api.open-meteo.com/v1/forecast}
 
+# M16 统一提醒投递：其他模块/外部服务用它创建待办与消息
+message:
+  receive-token: ${QRS_MESSAGE_TOKEN:qrs-message-dev-token}
+
 # 开发环境配置
 server:
   # 开发环境端口，避免与IIS占用的端口冲突

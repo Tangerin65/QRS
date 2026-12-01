@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.MessageMapper">
+
+    <resultMap id="TodoResult" type="com.ruoyi.system.domain.BizTodo">
+        <id property="todoId" column="todo_id"/>
+        <result property="ownerId" column="owner_id"/>
+        <result property="businessKey" column="business_key"/>
+        <result property="todoType" column="todo_type"/>
+        <result property="title" column="title"/>
+        <result property="content" column="content"/>
+        <result property="businessType" column="business_type"/>
+        <result property="businessId" column="business_id"/>
+        <result property="linkUrl" column="link_url"/>
+        <result property="dueAt" column="due_at"/>
+        <result property="todoStatus" column="todo_status"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="finishBy" column="finish_by"/>
+        <result property="finishTime" column="finish_time"/>
+    </resultMap>
+
+    <resultMap id="MessageResult" type="com.ruoyi.system.domain.BizMessage">
+        <id property="messageId" column="message_id"/>
+        <result property="ownerId" column="owner_id"/>
+        <result property="businessKey" column="business_key"/>
+        <result property="messageType" column="message_type"/>
+        <result property="title" column="title"/>
+        <result property="content" column="content"/>
+        <result property="businessType" column="business_type"/>
+        <result property="businessId" column="business_id"/>
+        <result property="linkUrl" column="link_url"/>
+        <result property="readFlag" column="read_flag"/>
+        <result property="readTime" column="read_time"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+    </resultMap>
+
+    <resultMap id="NoticeResult" type="com.ruoyi.system.domain.BizNotice">
+        <id property="noticeId" column="notice_id"/>
+        <result property="noticeTitle" column="notice_title"/>
+        <result property="noticeContent" column="notice_content"/>
+        <result property="noticeType" column="notice_type"/>
+        <result property="audienceType" column="audience_type"/>
+        <result property="audienceValue" column="audience_value"/>
+        <result property="noticeStatus" column="notice_status"/>
+        <result property="publishTime" column="publish_time"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateTime" column="update_time"/>
+    </resultMap>
+
+    <insert id="insertTodoIgnore" parameterType="com.ruoyi.system.domain.BizTodo">
+        insert ignore into biz_todo
+        (owner_id, business_key, todo_type, title, content, business_type, business_id, link_url, due_at, todo_status, create_by)
+        values
+        (#{ownerId}, #{businessKey}, #{todoType}, #{title}, coalesce(#{content}, ''), #{businessType}, #{businessId},
+         #{linkUrl}, #{dueAt}, 'PENDING', coalesce(#{createBy}, ''))
+    </insert>
+
+    <select id="selectTodoList" parameterType="com.ruoyi.system.domain.MessageQuery" resultMap="TodoResult">
+        select todo_id, owner_id, business_key, todo_type, title, content, business_type, business_id, link_url,
+               due_at, todo_status, create_by, create_time, finish_by, finish_time
+        from biz_todo
+        <where>
+            <if test="ownerId != null">and owner_id = #{ownerId}</if>
+            <if test="todoType != null and todoType != ''">and todo_type = #{todoType}</if>
+            <if test="todoStatus != null and todoStatus != ''">and todo_status = #{todoStatus}</if>
+            <if test="keyword != null and keyword != ''">
+                and (title like concat('%', #{keyword}, '%') or content like concat('%', #{keyword}, '%'))
+            </if>
+        </where>
+        order by case when todo_status = 'PENDING' then 0 else 1 end, create_time desc
+    </select>
+
+    <select id="selectTodoById" resultMap="TodoResult">
+        select todo_id, owner_id, business_key, todo_type, title, content, business_type, business_id, link_url,
+               due_at, todo_status, create_by, create_time, finish_by, finish_time
+        from biz_todo where todo_id = #{todoId}
+    </select>
+
+    <update id="finishTodo">
+        update biz_todo
+        set todo_status = 'DONE', finish_by = #{operator}, finish_time = now()
+        where todo_id = #{todoId} and owner_id = #{ownerId} and todo_status = 'PENDING'
+    </update>
+
+    <update id="cancelTodoByBusinessKey">
+        update biz_todo
+        set todo_status = 'CANCELLED', finish_by = #{operator}, finish_time = now()
+        where business_key = #{businessKey} and todo_status = 'PENDING'
+    </update>
+
+    <select id="countPendingTodo" resultType="int">
+        select count(1) from biz_todo where owner_id = #{ownerId} and todo_status = 'PENDING'
+    </select>
+
+    <select id="selectUserIdsByPerm" resultType="long">
+        select distinct u.user_id
+        from sys_user u
+        join sys_user_role ur on ur.user_id = u.user_id
+        join sys_role r on r.role_id = ur.role_id and r.status = '0'
+        join sys_role_menu rm on rm.role_id = r.role_id
+        join sys_menu m on m.menu_id = rm.menu_id
+        where m.perms = #{perm} and u.status = '0' and u.del_flag = '0'
+    </select>
+
+    <insert id="insertMessageIgnore" parameterType="com.ruoyi.system.domain.BizMessage">
+        insert ignore into biz_message
+        (owner_id, business_key, message_type, title, content, business_type, business_id, link_url, read_flag, create_by)
+        values
+        (#{ownerId}, #{businessKey}, #{messageType}, #{title}, coalesce(#{content}, ''), #{businessType}, #{businessId},
+         #{linkUrl}, 0, coalesce(#{createBy}, ''))
+    </insert>
+
+    <select id="selectMessageList" parameterType="com.ruoyi.system.domain.MessageQuery" resultMap="MessageResult">
+        select message_id, owner_id, business_key, message_type, title, content, business_type, business_id,
+               link_url, read_flag, read_time, create_by, create_time
+        from biz_message
+        <where>
+            <if test="ownerId != null">and owner_id = #{ownerId}</if>
+            <if test="messageType != null and messageType != ''">and message_type = #{messageType}</if>
+            <if test="readFlag != null">and read_flag = #{readFlag}</if>
+            <if test="keyword != null and keyword != ''">
+                and (title like concat('%', #{keyword}, '%') or content like concat('%', #{keyword}, '%'))
+            </if>
+        </where>
+        order by read_flag asc, create_time desc
+    </select>
+
+    <select id="selectMessageById" resultMap="MessageResult">
+        select message_id, owner_id, business_key, message_type, title, content, business_type, business_id,
+               link_url, read_flag, read_time, create_by, create_time
+        from biz_message where message_id = #{messageId}
+    </select>
+
+    <update id="markMessageRead">
+        update biz_message set read_flag = 1, read_time = now()
+        where message_id = #{messageId} and owner_id = #{ownerId} and read_flag = 0
+    </update>
+
+    <select id="countUnread" resultType="int">
+        select count(1) from biz_message where owner_id = #{ownerId} and read_flag = 0
+    </select>
+
+    <insert id="insertNotice" parameterType="com.ruoyi.system.domain.BizNotice" useGeneratedKeys="true" keyProperty="noticeId">
+        insert into biz_notice
+        (notice_title, notice_content, notice_type, audience_type, audience_value, notice_status, create_by)
+        values
+        (#{noticeTitle}, coalesce(#{noticeContent}, ''), coalesce(#{noticeType}, 'NOTICE'),
+         coalesce(#{audienceType}, 'ALL'), coalesce(#{audienceValue}, ''), coalesce(#{noticeStatus}, 'DRAFT'), #{createBy})
+    </insert>
+
+    <update id="updateNotice" parameterType="com.ruoyi.system.domain.BizNotice">
+        update biz_notice
+        set notice_title = #{noticeTitle}, notice_content = coalesce(#{noticeContent}, ''),
+            notice_type = coalesce(#{noticeType}, 'NOTICE'), audience_type = coalesce(#{audienceType}, 'ALL'),
+            audience_value = coalesce(#{audienceValue}, ''), update_time = now()
+        where notice_id = #{noticeId} and notice_status &lt;&gt; 'WITHDRAWN'
+    </update>
+
+    <update id="updateNoticeStatus">
+        update biz_notice
+        set notice_status = #{status},
+            publish_time = case when #{status} = 'PUBLISHED' then now() else publish_time end,
+            update_time = now()
+        where notice_id = #{noticeId}
+    </update>
+
+    <select id="selectNoticeById" resultMap="NoticeResult">
+        select notice_id, notice_title, notice_content, notice_type, audience_type, audience_value,
+               notice_status, publish_time, create_by, create_time, update_time
+        from biz_notice where notice_id = #{noticeId}
+    </select>
+
+    <select id="selectNoticeList" parameterType="com.ruoyi.system.domain.MessageQuery" resultMap="NoticeResult">
+        select notice_id, notice_title, notice_content, notice_type, audience_type, audience_value,
+               notice_status, publish_time, create_by, create_time, update_time
+        from biz_notice
+        <where>
+            <if test="noticeStatus != null and noticeStatus != ''">and notice_status = #{noticeStatus}</if>
+            <if test="keyword != null and keyword != ''">
+                and notice_title like concat('%', #{keyword}, '%')
+            </if>
+        </where>
+        order by publish_time desc, create_time desc
+    </select>
+
+    <select id="selectPublishedNotices" resultMap="NoticeResult">
+        select notice_id, notice_title, notice_content, notice_type, audience_type, audience_value,
+               notice_status, publish_time, create_by, create_time, update_time
+        from biz_notice
+        where notice_status = 'PUBLISHED'
+        order by publish_time desc
+    </select>
+</mapper>

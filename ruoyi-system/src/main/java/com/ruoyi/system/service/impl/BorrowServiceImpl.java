@@ -4,11 +4,14 @@ import com.github.pagehelper.PageHelper;
 import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.system.domain.ApprovalRecord;
+import com.ruoyi.system.domain.BizMessage;
+import com.ruoyi.system.domain.BizTodo;
 import com.ruoyi.system.domain.BorrowQuery;
 import com.ruoyi.system.domain.BorrowRecord;
 import com.ruoyi.system.domain.BorrowRenew;
 import com.ruoyi.system.mapper.BorrowMapper;
 import com.ruoyi.system.service.IBorrowService;
+import com.ruoyi.system.service.IMessageCenterService;
 import com.ruoyi.system.service.ISysUserService;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -37,6 +40,7 @@ public class BorrowServiceImpl implements IBorrowService {
 
     private final BorrowMapper mapper;
     private final ISysUserService users;
+    private final IMessageCenterService messages;
 
     /** 排序字段白名单，避免前端传入任意列名。 */
     private static final Map<String, String> SORTS = Map.of(
@@ -44,9 +48,10 @@ public class BorrowServiceImpl implements IBorrowService {
             "startDate", "b.start_date", "endDate", "b.end_date", "borrowStatus", "b.borrow_status",
             "createTime", "b.create_time");
 
-    public BorrowServiceImpl(BorrowMapper mapper, ISysUserService users) {
+    public BorrowServiceImpl(BorrowMapper mapper, ISysUserService users, IMessageCenterService messages) {
         this.mapper = mapper;
         this.users = users;
+        this.messages = messages;
     }
 
     @Override
@@ -222,6 +227,39 @@ public class BorrowServiceImpl implements IBorrowService {
         return result;
     }
 
+    /** 借阅申请：给所有具备 borrowApprove 权限的用户生成审批待办（M16）。 */
+    private void notifyApprovers(BorrowRecord record) {
+        BizTodo todo = new BizTodo();
+        todo.setBusinessKey("borrow:approve:" + record.getBorrowId());
+        todo.setTodoType("APPROVAL");
+        todo.setTitle("借阅审批：" + record.getBorrowNo());
+        todo.setContent(record.getApplicantName() + " 申请借阅《" + record.getArchiveTitle() + "》");
+        todo.setBusinessType("BORROW");
+        todo.setBusinessId(String.valueOf(record.getBorrowId()));
+        todo.setLinkUrl("/borrow/list");
+        todo.setCreateBy(record.getApplicantName());
+        messages.notifyByPermission("borrowApprove", todo);
+    }
+
+    /** 审批结果：给申请人发站内消息（M16）。 */
+    private void notifyApplicant(BorrowRecord record, String result, String opinion, String operator) {
+        BizMessage message = new BizMessage();
+        message.setOwnerId(record.getApplicantId());
+        message.setBusinessKey("borrow:result:" + record.getBorrowId());
+        message.setMessageType("BORROW");
+        message.setTitle(APPROVED.equals(result)
+                ? "借阅已批准：" + record.getBorrowNo() : "借阅被驳回：" + record.getBorrowNo());
+        String suffix = opinion == null || opinion.isBlank() ? "" : " 意见：" + opinion;
+        message.setContent(APPROVED.equals(result)
+                ? "借阅单 " + record.getBorrowNo() + " 已批准，等待管理员登记借出。" + suffix
+                : "借阅单 " + record.getBorrowNo() + " 已被驳回。" + suffix);
+        message.setBusinessType("BORROW");
+        message.setBusinessId(String.valueOf(record.getBorrowId()));
+        message.setLinkUrl("/borrow/list");
+        message.setCreateBy(operator);
+        messages.sendMessage(message);
+    }
+
     /** 借阅关键动作写入 arc_audit_event，便于详情页追溯。 */
     private void audit(BorrowRecord record, String type, long actorId, String actorName, String detail) {
         if (record == null || record.getArchiveId() == null) return;
@@ -289,6 +327,7 @@ public class BorrowServiceImpl implements IBorrowService {
         record.setCreateBy(loginName);
         mapper.insertBorrow(record);
         audit(record, "BORROW_APPLY", userId, loginName, "提交借阅申请 " + record.getBorrowNo());
+        notifyApprovers(record);
         decorate(record);
         return record;
     }
@@ -320,6 +359,9 @@ public class BorrowServiceImpl implements IBorrowService {
         mapper.insertApproval(approval);
         audit(record, APPROVED.equals(result) ? "BORROW_APPROVE" : "BORROW_REJECT", userId, userName,
                 APPROVED.equals(result) ? "借阅审批通过 " + record.getBorrowNo() : "借阅驳回：" + opinion);
+        // 审批完成：关闭审批待办，给申请人发站内消息
+        messages.cancelTodo("borrow:approve:" + borrowId, userName);
+        notifyApplicant(record, result, opinion, userName);
     }
 
     @Override
@@ -352,6 +394,7 @@ public class BorrowServiceImpl implements IBorrowService {
             throw new ServiceException("借阅单状态已变化，请刷新后重试");
         }
         audit(record, "BORROW_WITHDRAW", userId, loginName, "撤回借阅申请 " + record.getBorrowNo());
+        messages.cancelTodo("borrow:approve:" + borrowId, loginName);
     }
 
     @Override

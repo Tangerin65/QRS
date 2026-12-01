@@ -306,6 +306,8 @@ public class ShiroConfig
         filterChainDefinitionMap.put("/api/mobile/**", "anon");
         // 天气采集器为独立进程，没有 Shiro 会话；由 Controller 校验专用采集令牌（IF-060）。
         filterChainDefinitionMap.put("/api/weather/report", "anon");
+        // 统一提醒投递接口（供 OCR 等外部服务调用），由 X-App-Token 校验。
+        filterChainDefinitionMap.put("/message/receive", "anon");
         // 系统权限列表
         // filterChainDefinitionMap.putAll(SpringUtils.getBean(IMenuService.class).selectPermsAll());
 
