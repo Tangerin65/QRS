@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org" xmlns:shiro="http://www.pollix.at/thymeleaf/shiro">
+<head>
+    <th:block th:include="include :: header('公告管理')" />
+</head>
+<body class="gray-bg">
+<div class="container-div">
+    <div class="row">
+        <div class="col-sm-12 search-collapse">
+            <form id="notice-form">
+                <div class="select-list">
+                    <ul>
+                        <li>状态：<select name="noticeStatus"><option value="">全部</option><option value="DRAFT">草稿</option><option value="PUBLISHED">已发布</option><option value="WITHDRAWN">已撤回</option></select></li>
+                        <li>标题：<input type="text" name="keyword" maxlength="64"></li>
+                        <li><a class="btn btn-primary btn-rounded btn-sm" onclick="$.table.search()"><i class="fa fa-search"></i>&nbsp;搜索</a></li>
+                        <li><a class="btn btn-warning btn-rounded btn-sm" onclick="$.form.reset()"><i class="fa fa-refresh"></i>&nbsp;重置</a></li>
+                    </ul>
+                </div>
+            </form>
+        </div>
+        <div class="btn-group-sm" id="toolbar" role="group">
+            <a class="btn btn-success" shiro:hasPermission="noticeManage" onclick="noticePage.openAdd()"><i class="fa fa-plus"></i> 新增公告</a>
+        </div>
+        <div class="col-sm-12 select-table table-striped">
+            <table id="notice-table"></table>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="notice-modal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg" role="document"><div class="modal-content">
+        <div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button><h4 class="modal-title">公告</h4></div>
+        <div class="modal-body">
+            <input type="hidden" id="notice-id">
+            <div class="form-group"><label for="notice-title">标题 <span class="text-danger">*</span></label><input id="notice-title" class="form-control" maxlength="128"></div>
+            <div class="row">
+                <div class="col-sm-4"><div class="form-group"><label for="notice-type">类型</label><select id="notice-type" class="form-control"><option value="NOTICE">通知</option><option value="ANNOUNCE">公告</option></select></div></div>
+                <div class="col-sm-4"><div class="form-group"><label for="notice-audience">可见范围</label><select id="notice-audience" class="form-control"><option value="ALL">全部</option><option value="DEPT">指定部门</option><option value="ROLE">指定角色</option></select></div></div>
+                <div class="col-sm-4"><div class="form-group"><label for="notice-audience-value">范围值（部门/角色ID，逗号分隔）</label><input id="notice-audience-value" class="form-control" placeholder="如 103,104"></div></div>
+            </div>
+            <div class="form-group"><label for="notice-content">正文</label><textarea id="notice-content" class="form-control" rows="6" maxlength="2000"></textarea></div>
+            <div class="form-group"><label><input type="checkbox" id="notice-publish"> 保存后立即发布</label></div>
+        </div>
+        <div class="modal-footer"><button class="btn btn-default" data-dismiss="modal">取消</button><button class="btn btn-primary" onclick="noticePage.save()">保存</button></div>
+    </div></div>
+</div>
+
+<th:block th:include="include :: footer" />
+<script th:src="@{/js/notice/list.js(v='20261201-a')}"></script>
+</body>
+</html>
