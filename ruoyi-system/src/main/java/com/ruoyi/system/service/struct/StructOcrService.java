@@ -6,7 +6,6 @@ import com.ruoyi.system.domain.ArchiveOcrField;
 import com.ruoyi.system.domain.ArchiveOcrMark;
 import com.ruoyi.system.domain.ArchiveRecord;
 import com.ruoyi.system.mapper.ArchiveMapper;
-import com.ruoyi.system.mapper.ArchiveOcrMapper;
 import com.ruoyi.system.mapper.ArchiveStructMapper;
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -94,7 +93,6 @@ public class StructOcrService {
     private static final int TRUST_YEAR_MAX = 2030;
 
     private final ArchiveStructMapper structMapper;
-    private final ArchiveOcrMapper ocrMapper;
     private final ArchiveMapper archives;
     private final TemplateRegistry templates;
     private final VisionStructClient vision;
@@ -109,7 +107,7 @@ public class StructOcrService {
     /** 正在抽取的附件，避免同一附件并发跑两遍 */
     private final Set<Long> running = ConcurrentHashMap.newKeySet();
 
-    public StructOcrService(ArchiveStructMapper structMapper, ArchiveOcrMapper ocrMapper, ArchiveMapper archives,
+    public StructOcrService(ArchiveStructMapper structMapper, ArchiveMapper archives,
                             TemplateRegistry templates, VisionStructClient vision,
                             @Qualifier("threadPoolTaskExecutor") ThreadPoolTaskExecutor executor,
                             @Value("${archive.file-root}") String fileRoot,
@@ -117,7 +115,6 @@ public class StructOcrService {
                             @Value("${struct.ocr.workers:2}") int workers,
                             @Value("${struct.ocr.mark-tiles:2}") int markTiles) {
         this.structMapper = structMapper;
-        this.ocrMapper = ocrMapper;
         this.archives = archives;
         this.templates = templates;
         this.vision = vision;
@@ -138,21 +135,29 @@ public class StructOcrService {
         return vision.isConfigured();
     }
 
-    /** 触发结构化抽取：清空旧的自动结果后异步执行 */
+    //启动pdf附件结构化抽取任务,用户点击开始抽取,系统先检查权限,是否为pdf,视觉识别是否配置好
+    //然后把抽取任务交给后台线程执行,前端不需要一直等待
     public void start(long archiveId, long fileId, String actor, long actorId, boolean admin,
                       LongPredicate categoryAllowed, int maxSecretLevel) {
+        //传入参数(档案id,附件id,操作人账号,操作人id,是否为管理员,分类是否允许访问,最高可访问密级
         ArchiveRecord record = requireArchive(archiveId, actor, admin, categoryAllowed, maxSecretLevel);
-        Map<String, Object> file = ocrMapper.selectFileForOcr(fileId, archiveId);
+        //检查用户是否有权限,没有权限就抛出异常,有权限就返回档案对象
+        Map<String, Object> file = structMapper.selectFileForStruct(fileId, archiveId);
+        //通过Mapper查询数据库中的附件信息,查询成功file就装着这个附件信息
         if (file == null) throw new ServiceException("附件不存在");
         String type = String.valueOf(file.get("fileType")).toLowerCase(Locale.ROOT);
+        //获取附件类型
         if (!"pdf".equals(type)) throw new ServiceException("仅 PDF 附件支持结构化抽取");
         if (!vision.isConfigured())
             throw new ServiceException("未配置视觉识别服务，请在 application.yml 的 vision.ocr 里填 base-url、api-key、model");
+        //检查视觉识别服务是否配置
         if (!running.add(fileId)) throw new ServiceException("该附件正在抽取中，请稍后再试");
+        //防止同一个附件重复抽取
 
-        structMapper.deleteFields(fileId);
-        structMapper.deleteAutoMarks(fileId);
-        structMapper.deleteDates(fileId);
+        //删除之前的抽取结果
+        structMapper.deleteFields(fileId);//删除之前抽取的结构化字段
+        structMapper.deleteAutoMarks(fileId);//删除之前自动生成的标记
+        structMapper.deleteDates(fileId);//删除之前抽取的日期
 
         String storeKey = String.valueOf(file.get("storeKey"));
         String archiveCode = record.getArchiveCode();
@@ -748,7 +753,7 @@ public class StructOcrService {
     private Map<String, Object> requireFile(long archiveId, long fileId, String actor, boolean admin,
                                            LongPredicate categoryAllowed, int maxSecretLevel) {
         requireArchive(archiveId, actor, admin, categoryAllowed, maxSecretLevel);
-        Map<String, Object> file = ocrMapper.selectFileForOcr(fileId, archiveId);
+        Map<String, Object> file = structMapper.selectFileForStruct(fileId, archiveId);
         if (file == null) throw new ServiceException("附件不存在");
         return file;
     }

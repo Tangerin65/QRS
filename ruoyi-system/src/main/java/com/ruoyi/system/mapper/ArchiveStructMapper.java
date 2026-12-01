@@ -52,4 +52,7 @@ public interface ArchiveStructMapper {
 
     /** 统计日期解析失败数量 */
     int countDates(@Param("fileId") long fileId, @Param("status") String status);
+
+    /** 抽取任务启动前取附件基本信息：类型与落盘 key */
+    Map<String, Object> selectFileForStruct(@Param("fileId") long fileId, @Param("archiveId") long archiveId);
 }

@@ -10,6 +10,7 @@ import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
@@ -156,10 +157,41 @@ public class ArchiveBindingServiceImpl implements IArchiveBindingService
         }
 
         int bindVersion = nextBindVersion(user.getUserId());
-        jdbc.update("""
-            insert into wx_binding(user_id,open_id,union_id,bind_version,status,bound_at,create_by)
-            values(?,?,?,?,1,now(),?)
-            """, user.getUserId(), wx.openId(), wx.unionId(), bindVersion, user.getLoginName());
+        // 解绑只把 status 置 0、open_id 仍留着，而 open_id 上有全局唯一键 uk_wx_binding_open_id；
+        // 重新绑定时必须复用这条历史记录，不能再 insert 一行，否则必然 1062。
+        Map<String, Object> stale = findBindingByOpenId(wx.openId());
+        if (stale != null)
+        {
+            bindVersion = Math.max(bindVersion, toInt(stale.get("bindVersion")) + 1);
+            // where 里带 status = 0：并发下若已被别的请求绑走，这里更新 0 行，按“已绑定”报错
+            int updated = jdbc.update("""
+                update wx_binding
+                   set user_id = ?, union_id = ?, bind_version = ?, status = 1,
+                       bound_at = now(), unbound_at = null, create_by = ?
+                 where binding_id = ? and status = 0
+                """, user.getUserId(), wx.unionId(), bindVersion, user.getLoginName(),
+                toLong(stale.get("bindingId")));
+            if (updated == 0)
+            {
+                throw new ArchiveBizException(CODE_ALREADY_BOUND, "当前微信已绑定账号，如需重绑请联系管理员解除旧绑定");
+            }
+            log.info("账号 {} 复用历史解绑记录重新绑定微信", user.getLoginName());
+        }
+        else
+        {
+            try
+            {
+                jdbc.update("""
+                    insert into wx_binding(user_id,open_id,union_id,bind_version,status,bound_at,create_by)
+                    values(?,?,?,?,1,now(),?)
+                    """, user.getUserId(), wx.openId(), wx.unionId(), bindVersion, user.getLoginName());
+            }
+            catch (DuplicateKeyException e)
+            {
+                // 同一 openid 并发首绑，唯一键会挡下后一个请求，转成业务错误而不是 500
+                throw new ArchiveBizException(CODE_ALREADY_BOUND, "当前微信已绑定账号，如需重绑请联系管理员解除旧绑定");
+            }
+        }
         String token = issueToken(user, bindVersion, clientType);
         log.info("账号 {} 完成首次微信绑定", user.getLoginName());
         return buildSession(user, token);
@@ -325,6 +357,15 @@ public class ArchiveBindingServiceImpl implements IArchiveBindingService
     {
         List<Map<String, Object>> rows = jdbc.query(SELECT_BINDING + " where open_id = ? and status = 1", BINDING_ROW,
                 openId);
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    /**
+     * 按 open_id 查任意状态的绑定（含已解绑）。重绑时用它找到历史行并原地复用。
+     */
+    private Map<String, Object> findBindingByOpenId(String openId)
+    {
+        List<Map<String, Object>> rows = jdbc.query(SELECT_BINDING + " where open_id = ?", BINDING_ROW, openId);
         return rows.isEmpty() ? null : rows.get(0);
     }
 
