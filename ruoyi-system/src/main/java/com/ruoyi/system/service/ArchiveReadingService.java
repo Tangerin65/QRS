@@ -174,14 +174,28 @@ public class ArchiveReadingService {
     }
 
     public List<Map<String, Object>> statistics(Actor actor, String from, String to) {
-        if (!from.isBlank()) LocalDate.parse(from);
-        if (!to.isBlank()) LocalDate.parse(to);
-        if (!from.isBlank() && !to.isBlank() && from.compareTo(to) > 0) throw new ServiceException("开始日期不能晚于结束日期");
-        return jdbc.queryForList("""
-            select action,result,count(*) total from arc_reading_use where actor_id=?
-              and (?='' or create_time>=?) and (?='' or create_time<date_add(?,interval 1 day))
-            group by action,result order by action,result
-            """, actor.id(), from, from, to, to);
+        LocalDate start = statisticsDate(from), end = statisticsDate(to);
+        if (start != null && end != null && start.isAfter(end))
+            throw new ServiceException("开始日期不能晚于结束日期");
+        StringBuilder sql = new StringBuilder("select action,result,count(*) total from arc_reading_use where actor_id=?");
+        var arguments = new java.util.ArrayList<Object>();
+        arguments.add(actor.id());
+        if (start != null) {
+            sql.append(" and create_time>=?");
+            arguments.add(java.sql.Timestamp.valueOf(start.atStartOfDay()));
+        }
+        if (end != null) {
+            sql.append(" and create_time<date_add(?,interval 1 day)");
+            arguments.add(java.sql.Timestamp.valueOf(end.atStartOfDay()));
+        }
+        sql.append(" group by action,result order by action,result");
+        return jdbc.queryForList(sql.toString(), arguments.toArray());
+    }
+
+    private LocalDate statisticsDate(String value) {
+        if (value == null || value.isBlank()) return null;
+        try { return LocalDate.parse(value.strip()); }
+        catch (java.time.format.DateTimeParseException e) { throw new ServiceException("统计日期格式无效，请重新选择日期"); }
     }
 
     public static String digest(Path path) throws IOException {
