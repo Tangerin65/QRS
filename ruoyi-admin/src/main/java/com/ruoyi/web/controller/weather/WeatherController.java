@@ -136,6 +136,15 @@ public class WeatherController extends BaseController {
         return AjaxResult.success(data);
     }
 
+    /** 立即执行一次天气采集（拉 Open-Meteo 并入库），供页面按钮与演示使用。 */
+    @PostMapping("/collect/now")
+    @ResponseBody
+    @RequiresPermissions(MANAGE)
+    @Log(title = "天气采集", businessType = BusinessType.OTHER)
+    public AjaxResult collectNow() {
+        return AjaxResult.success(collector.collectAll());
+    }
+
     @GetMapping("/export")
     @RequiresPermissions("weatherExport")
     public void export(WeatherQuery query, HttpServletResponse response) throws IOException {
