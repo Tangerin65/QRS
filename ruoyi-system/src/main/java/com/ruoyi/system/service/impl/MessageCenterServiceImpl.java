@@ -158,6 +158,25 @@ public class MessageCenterServiceImpl implements IMessageCenterService {
     }
 
     @Override
+    public BizTodo selectTodo(long todoId) {
+        BizTodo todo = mapper.selectTodoById(todoId);
+        if (todo == null) throw new ArchiveBizException(4002, "待办不存在");
+        return todo;
+    }
+
+    @Override
+    public BizMessage selectMessage(long messageId) {
+        BizMessage message = mapper.selectMessageById(messageId);
+        if (message == null) throw new ArchiveBizException(4002, "消息不存在");
+        return message;
+    }
+
+    @Override
+    public int pendingCountByType(long ownerId, String todoType) {
+        return mapper.countPendingByType(ownerId, todoType);
+    }
+
+    @Override
     public List<BizNotice> visibleNotices(Long deptId, List<Long> roleIds) {
         List<BizNotice> result = new ArrayList<>();
         Set<Long> roles = new LinkedHashSet<>(roleIds == null ? new ArrayList<>() : roleIds);

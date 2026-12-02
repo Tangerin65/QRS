@@ -40,6 +40,12 @@ public interface IMessageCenterService {
 
     BizNotice selectNotice(long noticeId);
 
+    BizTodo selectTodo(long todoId);
+
+    BizMessage selectMessage(long messageId);
+
+    int pendingCountByType(long ownerId, String todoType);
+
     /** 当前用户可见的已发布公告：全部 / 本部门 / 本角色。 */
     List<BizNotice> visibleNotices(Long deptId, List<Long> roleIds);
 }

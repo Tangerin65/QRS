@@ -95,6 +95,11 @@
         select count(1) from biz_todo where owner_id = #{ownerId} and todo_status = 'PENDING'
     </select>
 
+    <select id="countPendingByType" resultType="int">
+        select count(1) from biz_todo
+        where owner_id = #{ownerId} and todo_status = 'PENDING' and todo_type = #{todoType}
+    </select>
+
     <select id="selectUserIdsByPerm" resultType="long">
         select distinct u.user_id
         from sys_user u

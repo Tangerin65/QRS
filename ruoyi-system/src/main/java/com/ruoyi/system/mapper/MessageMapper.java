@@ -22,6 +22,8 @@ public interface MessageMapper {
 
     int countPendingTodo(@Param("ownerId") long ownerId);
 
+    int countPendingByType(@Param("ownerId") long ownerId, @Param("todoType") String todoType);
+
     List<Long> selectUserIdsByPerm(@Param("perm") String perm);
 
     int insertMessageIgnore(BizMessage message);

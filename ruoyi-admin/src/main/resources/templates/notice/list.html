@@ -20,6 +20,9 @@
         </div>
         <div class="btn-group-sm" id="toolbar" role="group">
             <a class="btn btn-success" shiro:hasPermission="noticeManage" onclick="noticePage.openAdd()"><i class="fa fa-plus"></i> 新增公告</a>
+            <a class="btn btn-info" shiro:hasPermission="noticeManage" onclick="noticePage.openImport()"><i class="fa fa-upload"></i> 草稿导入</a>
+            <a class="btn btn-warning" shiro:hasPermission="noticeQuery" onclick="noticePage.exportExcel()"><i class="fa fa-download"></i> 导出</a>
+            <a class="btn btn-default" shiro:hasPermission="noticeQuery" onclick="noticePage.print()"><i class="fa fa-print"></i> 打印</a>
         </div>
         <div class="col-sm-12 select-table table-striped">
             <table id="notice-table"></table>
@@ -42,6 +45,19 @@
             <div class="form-group"><label><input type="checkbox" id="notice-publish"> 保存后立即发布</label></div>
         </div>
         <div class="modal-footer"><button class="btn btn-default" data-dismiss="modal">取消</button><button class="btn btn-primary" onclick="noticePage.save()">保存</button></div>
+    </div></div>
+</div>
+
+<div class="modal fade" id="import-modal" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document"><div class="modal-content">
+        <div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button><h4 class="modal-title">公告草稿导入</h4></div>
+        <div class="modal-body">
+            <p class="text-muted">先下载模板，按表头填写（标题/类型/可见范围/范围值/正文），导入后为草稿状态。</p>
+            <a class="btn btn-default" onclick="noticePage.downloadTemplate()"><i class="fa fa-download"></i> 下载模板</a>
+            <input type="file" id="import-file" accept=".xlsx" style="margin-top:12px">
+            <div id="import-result" class="text-muted" style="margin-top:10px"></div>
+        </div>
+        <div class="modal-footer"><button class="btn btn-default" data-dismiss="modal">关闭</button><button class="btn btn-primary" onclick="noticePage.doImport()">开始导入</button></div>
     </div></div>
 </div>
 

@@ -123,13 +123,57 @@ var noticePage = (function () {
         });
     }
 
+    function openImport() {
+        $("#import-result").text("");
+        $("#import-file").val("");
+        $("#import-modal").modal("show");
+    }
+
+    function downloadTemplate() {
+        window.location.href = prefix + "/import/template";
+    }
+
+    function doImport() {
+        var file = $("#import-file")[0].files[0];
+        if (!file) return $.modal.alertWarning("请选择文件");
+        var formData = new FormData();
+        formData.append("file", file);
+        $.ajax({
+            url: prefix + "/import",
+            type: "POST",
+            data: formData,
+            processData: false,
+            contentType: false,
+            success: function (res) {
+                if (res.code !== 0) return $.modal.alertWarning(res.msg);
+                var d = res.data || {};
+                $("#import-result").html("导入完成：成功 " + (d.success || 0) + " 行，失败 " + (d.failed || 0) + " 行" +
+                    (d.errors && d.errors.length ? "<br>" + d.errors.map(escape).join("<br>") : ""));
+                $.table.refresh("notice-table");
+            }
+        });
+    }
+
+    function exportExcel() {
+        window.location.href = prefix + "/export?" + $.param($.common.formToJSON("notice-form"));
+    }
+
+    function print() {
+        window.open(prefix + "/print?" + $.param($.common.formToJSON("notice-form")));
+    }
+
     return {
         init: initTable,
         openAdd: openAdd,
         openEdit: openEdit,
         save: save,
         publish: publish,
-        withdraw: withdraw
+        withdraw: withdraw,
+        openImport: openImport,
+        downloadTemplate: downloadTemplate,
+        doImport: doImport,
+        exportExcel: exportExcel,
+        print: print
     };
 })();
 

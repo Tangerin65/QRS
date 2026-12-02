@@ -10,10 +10,11 @@ var messagePage = (function () {
     }
 
     function loadCounts() {
-        $.get(prefix + "/inbox/count", function (res) {
+        $.get(prefix + "/statistics", function (res) {
             if (res.code !== 0) return;
             var d = res.data || {};
-            $("#counts").text("待处理待办 " + (d.todo || 0) + " 条　未读消息 " + (d.unread || 0) + " 条");
+            $("#counts").text("待处理待办 " + (d.pendingTodo || 0) + " 条（其中逾期 " + (d.overdueTodo || 0) +
+                " 条）　未读消息 " + (d.unread || 0) + " 条");
         });
     }
 
@@ -42,9 +43,9 @@ var messagePage = (function () {
                     return '<span class="label label-default">已取消</span>';
                 } },
                 { title: "操作", align: "center", formatter: function (v, row) {
-                    var buttons = [];
+                    var buttons = ['<a class="btn btn-info btn-xs" onclick="messagePage.openTodo(' + row.todoId + ')">详情</a>'];
                     if (row.linkUrl) {
-                        buttons.push('<a class="btn btn-info btn-xs" target="_blank" href="' + row.linkUrl + '">去处理</a>');
+                        buttons.push('<a class="btn btn-default btn-xs" target="_blank" href="' + row.linkUrl + '">去处理</a>');
                     }
                     if (row.todoStatus === "PENDING") {
                         buttons.push('<a class="btn btn-primary btn-xs" onclick="messagePage.finish(' + row.todoId + ')">办结</a>');
@@ -73,8 +74,11 @@ var messagePage = (function () {
                         : '<span class="label label-danger">未读</span>';
                 } },
                 { title: "操作", align: "center", formatter: function (v, row) {
-                    return row.readFlag === 1 ? ''
-                        : '<a class="btn btn-primary btn-xs" onclick="messagePage.read(' + row.messageId + ')">标记已读</a>';
+                    var buttons = ['<a class="btn btn-info btn-xs" onclick="messagePage.openMail(' + row.messageId + ')">详情</a>'];
+                    if (row.readFlag !== 1) {
+                        buttons.push('<a class="btn btn-primary btn-xs" onclick="messagePage.read(' + row.messageId + ')">标记已读</a>');
+                    }
+                    return buttons.join(" ");
                 } }
             ]
         });
@@ -95,6 +99,50 @@ var messagePage = (function () {
                     '<div class="ibox-content">' + escape(n.noticeContent) + '</div></div>';
             }).join(""));
         });
+    }
+
+    function showDetail(title, rows) {
+        $("#detail-title").text(title);
+        $("#detail-body").html(rows.map(function (row) {
+            return '<tr><th style="width:120px">' + row[0] + '</th><td>' + escape(row[1]) + '</td></tr>';
+        }).join(""));
+        $("#detail-modal").modal("show");
+    }
+
+    function openTodo(id) {
+        $.get(prefix + "/todo/" + id, function (res) {
+            if (res.code !== 0) return $.modal.alertWarning(res.msg);
+            var t = res.data;
+            showDetail("待办详情", [
+                ["类型", t.todoType], ["标题", t.title], ["说明", t.content],
+                ["业务类型", t.businessType], ["业务ID", t.businessId],
+                ["状态", t.todoStatus], ["期限", dateTime(t.dueAt)],
+                ["创建人", t.createBy], ["创建时间", dateTime(t.createTime)],
+                ["办结人", t.finishBy], ["办结时间", dateTime(t.finishTime)]
+            ]);
+        });
+    }
+
+    function openMail(id) {
+        $.get(prefix + "/mail/" + id, function (res) {
+            if (res.code !== 0) return $.modal.alertWarning(res.msg);
+            var m = res.data;
+            showDetail("消息详情", [
+                ["类型", m.messageType], ["标题", m.title], ["内容", m.content],
+                ["状态", m.readFlag === 1 ? "已读" : "未读"],
+                ["发送人", m.createBy], ["时间", dateTime(m.createTime)], ["阅读时间", dateTime(m.readTime)]
+            ]);
+        });
+    }
+
+    function exportData(type) {
+        var form = type === "message" ? "msg-form" : "todo-form";
+        window.location.href = prefix + "/export?type=" + type + "&" + $.param($.common.formToJSON(form));
+    }
+
+    function printData(type) {
+        var form = type === "message" ? "msg-form" : "todo-form";
+        window.open(prefix + "/print?type=" + type + "&" + $.param($.common.formToJSON(form)));
     }
 
     function finish(todoId) {
@@ -124,7 +172,11 @@ var messagePage = (function () {
             loadCounts();
         },
         finish: finish,
-        read: read
+        read: read,
+        openTodo: openTodo,
+        openMail: openMail,
+        export: exportData,
+        print: printData
     };
 })();
 

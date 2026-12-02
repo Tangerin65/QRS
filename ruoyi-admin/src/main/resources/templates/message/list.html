@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh" xmlns:th="http://www.thymeleaf.org" xmlns:shiro="http://www.pollix.at/thymeleaf/shiro">
 <head>
     <th:block th:include="include :: header('待办与消息')" />
@@ -17,6 +17,10 @@
             </ul>
             <div class="tab-content" style="padding-top:12px">
                 <div id="tab-todo" class="tab-pane fade in active">
+                    <div class="btn-group-sm" id="todo-toolbar" style="margin-bottom:8px">
+                        <a class="btn btn-warning" onclick="messagePage.export('todo')"><i class="fa fa-download"></i> 导出待办</a>
+                        <a class="btn btn-default" onclick="messagePage.print('todo')"><i class="fa fa-print"></i> 打印待办</a>
+                    </div>
                     <form id="todo-form">
                         <div class="select-list">
                             <ul>
@@ -30,6 +34,10 @@
                     <table id="todo-table"></table>
                 </div>
                 <div id="tab-message" class="tab-pane fade">
+                    <div class="btn-group-sm" id="msg-toolbar" style="margin-bottom:8px">
+                        <a class="btn btn-warning" onclick="messagePage.export('message')"><i class="fa fa-download"></i> 导出消息</a>
+                        <a class="btn btn-default" onclick="messagePage.print('message')"><i class="fa fa-print"></i> 打印消息</a>
+                    </div>
                     <form id="msg-form">
                         <div class="select-list">
                             <ul>
@@ -47,6 +55,13 @@
             </div>
         </div>
     </div>
+</div>
+<div class="modal fade" id="detail-modal" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document"><div class="modal-content">
+        <div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button><h4 class="modal-title" id="detail-title">详情</h4></div>
+        <div class="modal-body"><table class="table table-bordered"><tbody id="detail-body"></tbody></table></div>
+        <div class="modal-footer"><button class="btn btn-default" data-dismiss="modal">关闭</button></div>
+    </div></div>
 </div>
 <th:block th:include="include :: footer" />
 <script th:src="@{/js/message/list.js(v='20261201-a')}"></script>

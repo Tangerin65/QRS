@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <title>公告清单打印</title>
+    <style>
+        body { font-family: "Microsoft YaHei", sans-serif; margin: 24px; color: #222; }
+        h2 { text-align: center; }
+        .meta { text-align: center; color: #666; font-size: 12px; margin-bottom: 14px; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        th, td { border: 1px solid #999; padding: 6px 8px; }
+        th { background: #f2f2f2; }
+        .footer { margin-top: 14px; font-size: 12px; color: #666; display: flex; justify-content: space-between; }
+        @media print { .no-print { display: none; } }
+    </style>
+</head>
+<body>
+<h2>公告清单</h2>
+<div class="meta">共 <span th:text="${#lists.size(rows)}"></span> 条</div>
+<table>
+    <thead><tr><th>标题</th><th>类型</th><th>可见范围</th><th>状态</th><th>发布时间</th><th>创建人</th></tr></thead>
+    <tbody>
+    <tr th:each="n : ${rows}">
+        <td th:text="${n.noticeTitle}"></td>
+        <td th:text="${n.noticeType}"></td>
+        <td th:text="${n.audienceType + ' ' + n.audienceValue}"></td>
+        <td th:text="${n.noticeStatus}"></td>
+        <td th:text="${n.publishTime}"></td>
+        <td th:text="${n.createBy}"></td>
+    </tr>
+    <tr th:if="${#lists.isEmpty(rows)}"><td colspan="6">没有数据</td></tr>
+    </tbody>
+</table>
+<div class="footer">
+    <span>操作者：<span th:text="${operator}"></span></span>
+    <span>打印时间：<span th:text="${printedAt}"></span></span>
+</div>
+<div class="no-print" style="margin-top:16px"><button onclick="window.print()">打印</button></div>
+<script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 300); });</script>
+</body>
+</html>

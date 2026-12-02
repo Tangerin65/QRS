@@ -9,6 +9,10 @@ import com.ruoyi.system.domain.BizNotice;
 import com.ruoyi.system.domain.BizTodo;
 import com.ruoyi.system.domain.MessageQuery;
 import com.ruoyi.system.service.IMessageCenterService;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,12 +20,14 @@ import java.util.Map;
 import org.apache.shiro.authz.annotation.RequiresPermissions;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 
 /** M16 待办与消息中心。 */
@@ -106,6 +112,70 @@ public class MessageCenterController extends BaseController {
         }
         List<BizNotice> rows = messages.visibleNotices(user.getDeptId(), roleIds);
         return AjaxResult.success(rows);
+    }
+
+    @GetMapping("/todo/{todoId}")
+    @ResponseBody
+    @RequiresPermissions("todoQuery")
+    public AjaxResult todoDetail(@PathVariable long todoId) {
+        BizTodo todo = messages.selectTodo(todoId);
+        if (todo.getOwnerId() == null || !todo.getOwnerId().equals(getUserId())) {
+            return AjaxResult.error(3003, "无权查看他人待办");
+        }
+        return AjaxResult.success(todo);
+    }
+
+    @GetMapping("/mail/{messageId}")
+    @ResponseBody
+    @RequiresPermissions(QUERY)
+    public AjaxResult messageDetail(@PathVariable long messageId) {
+        BizMessage message = messages.selectMessage(messageId);
+        if (message.getOwnerId() == null || !message.getOwnerId().equals(getUserId())) {
+            return AjaxResult.error(3003, "无权查看他人消息");
+        }
+        return AjaxResult.success(message);
+    }
+
+    @GetMapping("/statistics")
+    @ResponseBody
+    @RequiresPermissions(QUERY)
+    public AjaxResult statistics() {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("pendingTodo", messages.pendingCount(getUserId()));
+        data.put("overdueTodo", messages.pendingCountByType(getUserId(), "OVERDUE"));
+        data.put("unread", messages.unreadCount(getUserId()));
+        return AjaxResult.success(data);
+    }
+
+    @GetMapping("/export")
+    @RequiresPermissions(QUERY)
+    public void export(@RequestParam(defaultValue = "todo") String type,
+                       MessageQuery query, HttpServletResponse response) throws IOException {
+        query.setOwnerId(getUserId());
+        query.setPageNum(1);
+        query.setPageSize(10000);
+        response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        if ("message".equals(type)) {
+            response.setHeader("Content-Disposition", "attachment; filename=messages.xlsx");
+            MessageWorkbook.writeMessages(messages.selectMessages(query), response.getOutputStream());
+        } else {
+            response.setHeader("Content-Disposition", "attachment; filename=todos.xlsx");
+            MessageWorkbook.writeTodos(messages.selectTodos(query), response.getOutputStream());
+        }
+    }
+
+    @GetMapping("/print")
+    @RequiresPermissions(QUERY)
+    public String print(@RequestParam(defaultValue = "todo") String type, MessageQuery query, Model model) {
+        query.setOwnerId(getUserId());
+        query.setPageNum(1);
+        query.setPageSize(500);
+        model.addAttribute("type", type);
+        model.addAttribute("todos", "todo".equals(type) ? messages.selectTodos(query) : null);
+        model.addAttribute("mails", "message".equals(type) ? messages.selectMessages(query) : null);
+        model.addAttribute("operator", getLoginName());
+        model.addAttribute("printedAt", LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
+        return "message/print";
     }
 
     /**
