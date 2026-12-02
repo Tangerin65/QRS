@@ -1,4 +1,4 @@
-package com.ruoyi.web.controller.weather;
+﻿package com.ruoyi.web.controller.weather;
 
 import com.ruoyi.common.annotation.Log;
 import com.ruoyi.common.core.controller.BaseController;
@@ -10,6 +10,7 @@ import com.ruoyi.system.domain.WeatherCity;
 import com.ruoyi.system.domain.WeatherQuery;
 import com.ruoyi.system.domain.WeatherRecord;
 import com.ruoyi.system.service.IWeatherService;
+import com.ruoyi.system.service.collector.WeatherCollector;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -45,9 +46,11 @@ public class WeatherController extends BaseController {
     private static final String MANAGE = "weatherManage";
 
     private final IWeatherService weathers;
+    private final WeatherCollector collector;
 
-    public WeatherController(IWeatherService weathers) {
+    public WeatherController(IWeatherService weathers, WeatherCollector collector) {
         this.weathers = weathers;
+        this.collector = collector;
     }
 
     /** 页面：GET /weather/list；数据：POST /weather/list（同一路径不同方法）。 */
