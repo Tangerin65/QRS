@@ -29,6 +29,12 @@
         </div>
         <div class="col-sm-12">
             <div class="ibox float-e-margins">
+                <div class="ibox-title"><h5>各地天气与采集状态</h5></div>
+                <div class="ibox-content"><div class="row" id="weather-cards"></div></div>
+            </div>
+        </div>
+        <div class="col-sm-12">
+            <div class="ibox float-e-margins">
                 <div class="ibox-title"><h5>状态分布</h5></div>
                 <div class="ibox-content">
                     <div id="status-chart" style="height:320px;"></div>
@@ -66,6 +72,18 @@
                     ].filter(function (item) { return item.value > 0; })
                 }]
             });
+        });
+        $.get('/weather/current', function (res) {
+            if (res.code !== 0) return;
+            var html = (res.data || []).map(function (w) {
+                return '<div class="col-sm-4"><div class="well well-sm" style="margin-bottom:10px">' +
+                    '<strong>' + (w.cityName || w.cityCode) + '</strong>　' + (w.weatherText || '暂无数据') +
+                    '<br>' + (w.tempMin == null ? '-' : w.tempMin) + ' ~ ' + (w.tempMax == null ? '-' : w.tempMax) + ' ℃　' +
+                    (w.collectStatus || '') +
+                    '<br><small class="text-muted">更新时间：' + (w.lastSuccessAt || '-') + '</small>' +
+                    '</div></div>';
+            }).join('');
+            $('#weather-cards').html(html || '<p class="text-muted">暂无天气数据</p>');
         });
     });
 </script>

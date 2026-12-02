@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh" xmlns:th="http://www.thymeleaf.org" xmlns:shiro="http://www.pollix.at/thymeleaf/shiro">
 <head>
     <th:block th:include="include :: header('档案管理工作台')" />
@@ -21,7 +21,7 @@
     <div class="records-section">
         <h3>档案管理</h3>
         <div class="records-links">
-            <div class="records-link"><strong>气象信息</strong><span>TBC</span></div>
+            <a class="records-link" shiro:hasPermission="weatherQuery" th:href="@{/weather/list}"><strong>气象信息</strong><span>天气采集与预报管理</span></a>
             <div class="records-link"><strong>归档与保管</strong><span>TBC</span></div>
             <div class="records-link"><strong>统计报表</strong><span>TBC</span></div>
         </div>

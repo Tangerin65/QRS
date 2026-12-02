@@ -381,6 +381,7 @@ public class BorrowServiceImpl implements IBorrowService {
         if (mapper.markReturned(borrowId, userId, loginName) == 0) throw new ServiceException("借阅单状态已变化，请刷新后重试");
         // 归还后关闭未结的续借申请，避免归还后还能被批准
         mapper.closePendingRenew(borrowId, loginName);
+        messages.cancelTodo("borrow:overdue:" + borrowId, loginName);
         audit(record, "BORROW_RETURN", userId, loginName, "登记归还 " + record.getBorrowNo());
     }
 

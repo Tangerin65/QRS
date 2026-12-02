@@ -9,6 +9,7 @@ import com.ruoyi.common.utils.ShiroUtils;
 import com.ruoyi.system.domain.BorrowQuery;
 import com.ruoyi.system.domain.BorrowRecord;
 import com.ruoyi.system.service.IBorrowService;
+import com.ruoyi.system.service.task.OverdueReminderTask;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.LocalDate;
@@ -35,9 +36,11 @@ public class BorrowController extends BaseController {
     private static final String QUERY = "borrowQuery";
 
     private final IBorrowService borrows;
+    private final OverdueReminderTask reminders;
 
-    public BorrowController(IBorrowService borrows) {
+    public BorrowController(IBorrowService borrows, OverdueReminderTask reminders) {
         this.borrows = borrows;
+        this.reminders = reminders;
     }
 
     /** 有审批权限或管理员的用户可以看到全组借阅单；其他人只看本人。 */
@@ -168,6 +171,16 @@ public class BorrowController extends BaseController {
     @RequiresPermissions(QUERY)
     public AjaxResult depts() {
         return AjaxResult.success(borrows.selectDepts());
+    }
+
+    /** 立即执行一次逾期提醒（生成 M16 待办），供页面按钮与测试用例使用。 */
+    @PostMapping("/overdue/remind")
+    @ResponseBody
+    @RequiresPermissions("borrowApprove")
+    @Log(title = "逾期提醒", businessType = BusinessType.OTHER)
+    public AjaxResult remindOverdue() {
+        int created = reminders.remind();
+        return AjaxResult.success("已生成 " + created + " 条逾期待办");
     }
 
     /** 供 M13 权限模块调用的借阅授权查询：某档案当前是否对被查询用户开放查看。 */
