@@ -120,7 +120,7 @@ public class MessageCenterController extends BaseController {
     public AjaxResult todoDetail(@PathVariable long todoId) {
         BizTodo todo = messages.selectTodo(todoId);
         if (todo.getOwnerId() == null || !todo.getOwnerId().equals(getUserId())) {
-            return AjaxResult.error(3003, "无权查看他人待办");
+            return bizError(3003, "无权查看他人待办");
         }
         return AjaxResult.success(todo);
     }
@@ -131,7 +131,7 @@ public class MessageCenterController extends BaseController {
     public AjaxResult messageDetail(@PathVariable long messageId) {
         BizMessage message = messages.selectMessage(messageId);
         if (message.getOwnerId() == null || !message.getOwnerId().equals(getUserId())) {
-            return AjaxResult.error(3003, "无权查看他人消息");
+            return bizError(3003, "无权查看他人消息");
         }
         return AjaxResult.success(message);
     }
@@ -187,10 +187,10 @@ public class MessageCenterController extends BaseController {
     public AjaxResult receive(@RequestHeader(value = "X-App-Token", required = false) String token,
                               @RequestBody Map<String, Object> body) {
         if (receiveToken == null || receiveToken.isBlank() || !receiveToken.equals(token)) {
-            return AjaxResult.error(7003, "提醒投递令牌无效");
+            return bizError(7003, "提醒投递令牌无效");
         }
         Object owner = body.get("ownerId");
-        if (owner == null) return AjaxResult.error(1001, "缺少接收人 ownerId");
+        if (owner == null) return bizError(1001, "缺少接收人 ownerId");
         long ownerId = Long.parseLong(String.valueOf(owner));
         String businessKey = String.valueOf(body.get("businessKey"));
         String title = String.valueOf(body.get("title"));
@@ -220,6 +220,13 @@ public class MessageCenterController extends BaseController {
         message.setCreateBy(str(body.get("sender"), "system"));
         messages.sendMessage(message);
         return AjaxResult.success("消息已发送");
+    }
+
+    /** 业务码错误：若依 4.8.3 的 AjaxResult.error 只接受 String，这里补业务码。 */
+    private AjaxResult bizError(int code, String message) {
+        AjaxResult result = AjaxResult.error(message);
+        result.put("code", code);
+        return result;
     }
 
     private String str(Object value, String fallback) {
