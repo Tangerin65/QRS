@@ -98,15 +98,25 @@ public class WeatherCollector {
         List<String> cities = new ArrayList<>();
         int accepted = 0;
         int failed = 0;
+        int skipped = 0;
         if (running) {
+            result.put("busy", true);
             result.put("message", "上一次采集尚未完成");
             return result;
         }
         running = true;
         try {
-            for (WeatherCity city : mapper.selectCityList()) {
-                if (city.getEnabled() != null && city.getEnabled() == 0) continue;
-                if (city.getLatitude() == null || city.getLongitude() == null) continue;
+            List<WeatherCity> cityList = mapper.selectCityList();
+            result.put("citiesTotal", cityList.size());
+            for (WeatherCity city : cityList) {
+                if (city.getEnabled() != null && city.getEnabled() == 0) {
+                    skipped++;
+                    continue;
+                }
+                if (city.getLatitude() == null || city.getLongitude() == null) {
+                    skipped++;
+                    continue;
+                }
                 try {
                     int count = collectCity(city);
                     accepted += count;
@@ -122,6 +132,7 @@ public class WeatherCollector {
         result.put("accepted", accepted);
         result.put("cities", cities);
         result.put("failed", failed);
+        result.put("skipped", skipped);
         result.put("collectTime", LocalDateTime.now());
         return result;
     }
