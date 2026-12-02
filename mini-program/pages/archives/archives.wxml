@@ -18,7 +18,7 @@
   <block wx:else>
     <text class="archive-count">共 {{total}} 条</text>
     <view class="card archive-results">
-      <view class="archive-row" wx:for="{{rows}}" wx:key="archiveId">
+      <view class="archive-row" wx:for="{{rows}}" wx:key="archiveId" data-id="{{item.archiveId}}" bindtap="openReading">
         <text class="archive-title">{{item.title}}</text>
         <text class="archive-meta">{{item.archiveCode}} · {{item.categoryName}} · {{item.formingDate}}</text>
         <text class="archive-meta">{{item.secretName}} · {{item.statusText}}</text>

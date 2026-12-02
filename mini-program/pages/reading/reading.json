@@ -1,0 +1,4 @@
+{
+  "navigationBarTitleText": "档案阅览",
+  "usingComponents": { "request-state": "/components/request-state/request-state" }
+}

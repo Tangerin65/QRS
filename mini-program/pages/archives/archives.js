@@ -37,6 +37,9 @@ Page({
     this._closed = true;
     if (this._unsubscribe) this._unsubscribe();
   },
+  openReading(event) {
+    wx.navigateTo({ url: '/pages/reading/reading?archiveId=' + encodeURIComponent(event.currentTarget.dataset.id) });
+  },
   inputKeyword(event) {
     this.setData({ keyword: event.detail.value });
   },

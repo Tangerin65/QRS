@@ -278,7 +278,11 @@ public class ArchiveFileService {
         ArchiveFileVersion version = version(archiveId, fileId, versionNo, actor, admin);
         Path path = root.resolve(version.getStoreKey()).normalize();
         if (!path.startsWith(root) || !Files.isRegularFile(path)) throw new ServiceException("附件文件不存在");
-        return path;
+        try {
+            Path real = path.toRealPath();
+            if (!real.startsWith(root.toRealPath())) throw new ServiceException("附件路径无效");
+            return real;
+        } catch (IOException e) { throw new ServiceException("附件文件不存在"); }
     }
 
     //保存上传的文件

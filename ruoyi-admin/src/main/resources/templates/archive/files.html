@@ -9,7 +9,7 @@
         <div class="ibox-title"><h5>档案附件</h5></div>
         <div class="ibox-content">
             <p><strong th:text="${archive.archiveCode}"></strong>　<span th:text="${archive.title}"></span></p>
-            <p class="text-muted">支持 PDF、Office、文本、图片及音视频文件；单文件上限 <span id="file-size-limit"></span>。预览与打印取决于浏览器支持，Office 文件可下载后打开。</p>
+            <p class="text-muted">支持 PDF、Office、文本、图片及音视频文件；单文件上限 <span id="file-size-limit"></span>。PDF和图片按页阅览，Office提供正文阅读副本。实际可用格式和操作以预览规则为准。</p>
             <div th:if="${canUpload}" id="upload-panel">
                 <div class="btn-group-sm" style="margin-bottom:12px">
                     <button class="btn btn-success" type="button" onclick="archiveFiles.pick('single-file')"><i class="fa fa-file-o"></i> 单文件上传</button>

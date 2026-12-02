@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org">
+<head><th:block th:include="include :: header('档案阅览')" /></head>
+<body class="gray-bg"><div class="container-div"><div class="row">
+    <div class="col-sm-12 search-collapse"><form id="reading-search"><div class="select-list"><ul>
+        <li>关键词：<input name="keyword" maxlength="200" placeholder="档号、题名或摘要"></li>
+        <li><button class="btn btn-primary btn-rounded btn-sm" type="submit"><i class="fa fa-search"></i> 搜索</button>
+            <button class="btn btn-warning btn-rounded btn-sm" type="reset">重置</button></li>
+    </ul></div></form></div>
+    <div class="col-sm-12 select-table table-striped"><p class="text-muted">选择档案查看附件。预览、下载和打印分别授权，预览时检查文件内容及完整性。</p><table id="bootstrap-table"></table></div>
+    <div class="col-sm-12"><div class="ibox"><div class="ibox-title"><h5>我的阅览统计</h5></div><div class="ibox-content">
+        <form id="reading-statistics" class="form-inline">
+            <label>开始日期 <input class="form-control" type="date" name="from"></label>
+            <label>结束日期 <input class="form-control" type="date" name="to"></label>
+            <button class="btn btn-primary" type="submit">查询</button>
+        </form><div id="reading-chart" style="height:260px"></div>
+        <p class="text-muted">统计本人预览、打印和下载请求的成功及失败次数，翻页请求单独计数；打印次数代表打印请求。</p>
+        <table class="table table-bordered"><thead><tr><th>动作</th><th>成功请求</th><th>失败请求</th></tr></thead><tbody id="reading-stat-rows"></tbody></table>
+    </div></div></div>
+</div></div><th:block th:include="include :: footer" />
+<script th:src="@{/ajax/libs/report/echarts/echarts-all.min.js}"></script>
+<script th:src="@{/js/archive/reading.js}"></script>
+</body></html>

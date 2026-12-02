@@ -98,7 +98,8 @@ public class ArchiveController extends BaseController {
     }
 
     private boolean canSearchAttachments() {
-        return SecurityUtils.getSubject().isPermitted("archiveFileView") && attachmentIndex.isAvailable();
+        return SecurityUtils.getSubject().isPermitted("archiveFileView")
+            && SecurityUtils.getSubject().isPermitted("archiveFilePreview") && attachmentIndex.isAvailable();
     }
 
     @InitBinder("searchQuery")
@@ -119,6 +120,7 @@ public class ArchiveController extends BaseController {
         AccessScope scope = accessScope();
         model.addAttribute("categories", catalog.registrationChoices("", scope.categoryAllowed()));
         model.addAttribute("secretOptions", secretLevels.options());
+        model.addAttribute("canRead", subject.isPermitted("archiveFileView"));
         model.addAttribute("canView", subject.isPermitted("archiveView"));
         model.addAttribute("canSearchAttachments", canSearchAttachments());
         return "archive/search";
@@ -209,6 +211,7 @@ public class ArchiveController extends BaseController {
         model.addAttribute("canDeleteSubmitted", ShiroUtils.isAdmin(getUserId()) && subject.isPermitted("archiveDelete"));
         model.addAttribute("canImport", subject.isPermitted("archiveImport"));
         model.addAttribute("canExport", subject.isPermitted("archiveExport"));
+        model.addAttribute("canRead", subject.isPermitted("archiveFileView"));
         model.addAttribute("canView", subject.isPermitted("archiveView"));
         model.addAttribute("canFiles", subject.isPermitted("archiveFileView"));
         model.addAttribute("retentionOptions", dictTypes.selectDictDataByType("arc_retention_period"));
