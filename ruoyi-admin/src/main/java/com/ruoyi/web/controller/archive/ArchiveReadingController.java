@@ -46,10 +46,7 @@ public class ArchiveReadingController extends BaseController {
         var query = new com.ruoyi.system.domain.ArchiveQuery();
         query.setKeyword(keyword); query.setPageNum(pageNum); query.setPageSize(Math.min(50, pageSize));
         query.setOrderByColumn(orderByColumn); query.setIsAsc(isAsc);
-        query.setOwnerName(actor.name()); query.setAdmin(actor.user().isAdmin());
-        query.setAllowedCategoryIds(catalog.registrationChoices("", actor::category).stream().map(ArchiveCatalogService.Choice::id).toList());
-        query.setMaxSecretLevel(levels.maxAllowed(actor.user().isAdmin(), n -> actor.allows("archiveSecret"+n)));
-        var rows = archives.selectArchiveList(query);
+        var rows = archives.selectArchiveList(query, ArchivePermissionService.Action.VIEW);
         var table = getDataTable(rows); table.setRows(rows.stream().map(ArchiveController.SearchRow::from).toList());
         return table;
     }

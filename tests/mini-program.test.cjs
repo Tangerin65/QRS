@@ -37,7 +37,13 @@ function harness() {
     getApp: () => app
   });
   function load(relative) {
-    const filename = path.resolve(root, relative);
+    let filename = path.resolve(root, relative);
+    if (!fs.existsSync(filename)) {
+      // 本地 config/index.js 不提交仓库；缺失时回退到模板，保证全新克隆也能运行测试。
+      const template = filename.endsWith(path.join('config', 'index.js'))
+        ? path.join(path.dirname(filename), 'index.example.js') : '';
+      if (template && fs.existsSync(template)) filename = template;
+    }
     if (modules.has(filename)) return modules.get(filename).exports;
     const mod = { exports: {} };
     modules.set(filename, mod);
@@ -50,7 +56,14 @@ function harness() {
     load(relative);
     const instance = Object.assign({}, pageDefinition);
     instance.data = JSON.parse(JSON.stringify(pageDefinition.data || {}));
-    instance.setData = (data) => Object.assign(instance.data, data);
+    instance.setData = (data) => {
+      for (const [key, value] of Object.entries(data)) {
+        const parts = key.replace(/\[(\d+)\]/g, '.$1').split('.');
+        let target = instance.data;
+        for (const part of parts.slice(0, -1)) target = target[part];
+        target[parts[parts.length - 1]] = value;
+      }
+    };
     return instance;
   }
   load('app.js');
@@ -89,15 +102,23 @@ test('档案登记先保存草稿，再逐个上传，失败后只重试队列�
   h.reply(1, { rows: [], hasMore: false });
   await h.flush();
   const editor = page.newDraft();
-  h.reply(2, { categories: [], secretLevels: [], retentions: [] });
+  h.reply(2, { categories: [{ categoryId: '1', name: '测试分类' }], secretLevels: [], retentions: [] });
   await editor;
+  page.setPicker({ currentTarget: { dataset: { field: 'categoryId' } }, detail: { value: '0' } });
+  assert.equal(h.requests[3].url, h.config.baseUrl + '/api/mobile/archives/metadata-schema');
+  assert.equal(h.requests[3].data.categoryId, '1');
+  const schema = { categoryId: 1, version: 0, name: '', fields: [], bindingRequired: false };
+  h.reply(3, schema);
+  await h.flush();
   page.data.form = { ...page.data.form, title: '测试档案', formingDate: '2026-11-22',
     categoryId: '1', secretLevel: 0, retentionCode: 'Y30' };
   page.chooseFiles();
   const save = page.saveDraft();
-  assert.equal(h.requests[3].method, 'POST');
+  assert.equal(h.requests[4].method, 'POST');
+  assert.equal(h.requests[4].data.metadataTemplateVersion, 0);
   assert.equal(uploads.length, 0);
-  h.reply(3, { archiveId: '93', archiveCode: 'A-2026-000001', version: 1 }, 0);
+  h.reply(4, { archiveId: '93', archiveCode: 'A-2026-000001', version: 1,
+    metadataSchema: schema, metadataTemplateVersion: 0, metadataJson: '{}' }, 0);
   await h.flush();
   assert.equal(uploads[0].url, h.config.baseUrl + '/api/mobile/archives/drafts/93/files');
   assert.equal(uploads[0].header.Authorization, 'Bearer token-3');
@@ -112,12 +133,66 @@ test('档案登记先保存草稿，再逐个上传，失败后只重试队列�
   assert.match(page.data.error, /文件类型无效/);
   const retry = page.uploadFiles();
   assert.equal(uploads[2].formData.fileName, '乙.txt');
-  assert.equal(h.requests.length, 4);
+  assert.equal(h.requests.length, 5);
   uploads[2].success({ statusCode: 200, data: JSON.stringify({ code: 0, data: { fileId: '2' } }) });
   await retry;
   assert.equal(page.data.uploaded.length, 2);
   assert.equal(page.data.files.length, 0);
   page.onUnload();
+});
+
+test('动态字段保存使用服务端版本，必填漏填和后端字段错误显示在输入项', async () => {
+  const h = harness();
+  const identity = h.identity('3', ['archiveQuery', 'archiveAdd']);
+  const page = h.page('pages/archive-workbench/archive-workbench.js');
+  h.session.set(identity);
+  page.onLoad();
+  h.reply(0, identity);
+  await h.flush();
+  h.reply(1, { rows: [], hasMore: false });
+  await h.flush();
+  const editor = page.newDraft();
+  h.reply(2, { categories: [{ categoryId: '8', name: '采购合同' }], secretLevels: [], retentions: [] });
+  await editor;
+  page.setPicker({ currentTarget: { dataset: { field: 'categoryId' } }, detail: { value: '0' } });
+  h.reply(3, {
+    categoryId: 8, version: 2, name: '采购合同模板', bindingRequired: false,
+    fields: [{ key: 'contract_no', label: '合同编号', type: 'text', required: true }]
+  });
+  await h.flush();
+  page.data.form = { ...page.data.form, title: '采购合同', formingDate: '2026-11-28',
+    secretLevel: 0, retentionCode: 'Y30' };
+  await page.saveDraft();
+  assert.equal(h.requests.length, 4);
+  assert.match(page.data.metadataFields[0].error, /合同编号/);
+  page.setMetadata({ currentTarget: { dataset: { index: 0 } }, detail: { value: 'HT-001' } });
+  const save = page.saveDraft();
+  assert.equal(h.requests[4].data.metadataTemplateVersion, 2);
+  assert.equal(h.requests[4].data.metadataJson, '{"contract_no":"HT-001"}');
+  h.requests[4].success({ statusCode: 400, data: {
+    code: 400, msg: '字段校验未通过', data: { errors: { contract_no: '合同编号已存在' } }
+  } });
+  await save;
+  assert.match(page.data.metadataFields[0].error, /已存在/);
+  page.onUnload();
+});
+
+test('标签保留停用关联、限制20个，并禁止只读页面修改', () => {
+  const h = harness();
+  const page = h.page('pages/archive-workbench/archive-workbench.js');
+  page.setData({ loading: false, canAdd: true, form: { archiveId: '', tagIds: ['9'] } });
+  page.applyTags([{ id: 1, name: '采购', enabled: true }], [{ id: 9, name: '历史标签', enabled: false }]);
+  assert.equal(page.data.tagOptions.length, 2);
+  assert.equal(page.data.tagOptions[1].selected, true);
+  page.toggleTag({ currentTarget: { dataset: { id: 1 } } });
+  assert.deepEqual(Array.from(page.data.form.tagIds), ['9', '1']);
+  page.setData({ 'form.tagIds': Array.from({ length: 20 }, (_, i) => String(i + 1)) });
+  page.toggleTag({ currentTarget: { dataset: { id: 21 } } });
+  assert.equal(page.data.form.tagIds.length, 20);
+  assert.match(page.data.error, /20/);
+  page.setData({ canAdd: false });
+  page.toggleTag({ currentTarget: { dataset: { id: 1 } } });
+  assert.equal(page.data.form.tagIds.length, 20);
 });
 
 test('附件请求的旧 401 不会清空当前账号，非 JSON 响应可正常报错', async () => {

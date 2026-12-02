@@ -14,7 +14,8 @@ const entries = [
   { key: 'archives', label: '查档', title: '档案检索', desc: '查询授权范围内的档案',
     path: '/pages/archives/archives', permission: 'records:search:view', serverPermission: 'archiveSearch' },
   { key: 'borrow', label: '借阅', title: '我的借阅', desc: '查看借阅记录并提交申请',
-    path: '/pages/borrow/mine/mine', permission: 'borrowView', serverPermission: 'borrowView' },
+    path: '/pages/borrow/mine/mine', permission: 'borrowView', serverPermission: 'borrowView',
+    noIcon: true, shortLabel: '借' },
   {
     key: 'archive-drafts',
     label: '档案登记',
@@ -22,6 +23,16 @@ const entries = [
     icon: 'archives',
     path: '/pages/archive-workbench/archive-workbench',
     permission: draftPermissions.view,
+    workbenchOnly: true
+  },
+  {
+    key: 'archiving',
+    label: '归档',
+    title: '归档',
+    icon: 'archives',
+    path: '/pages/archive-hub/archive-hub',
+    // M10 复用 PC 权限码 archiveArchivingQuery；Batch/Location 细分权限待 mobile 接口落地后再收窄
+    permission: 'archiveArchivingQuery',
     workbenchOnly: true
   },
   { key: 'messages', label: '待办', title: '我的待办', desc: '查看个人待办与业务消息',

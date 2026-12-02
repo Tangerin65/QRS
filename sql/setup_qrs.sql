@@ -865,6 +865,10 @@ CREATE TABLE IF NOT EXISTS arc_archive (
     archive_date DATE DEFAULT NULL,
     retention_end_date DATE DEFAULT NULL,
     location_id BIGINT DEFAULT NULL,
+    storage_media VARCHAR(16) NOT NULL DEFAULT '' COMMENT '存储介质：PAPER/ELECTRONIC/MIXED，空为未登记',
+    electronic_location VARCHAR(500) NOT NULL DEFAULT '' COMMENT '电子存储位置（介质为电子/混合时填写）',
+    archived_by VARCHAR(64) NOT NULL DEFAULT '' COMMENT '归档操作人，与登记人 create_by 区分',
+    archive_batch_id BIGINT DEFAULT NULL COMMENT '归档批次 arc_archive_batch.batch_id',
     version INT NOT NULL DEFAULT 1,
     dept_id BIGINT NOT NULL,
     create_by VARCHAR(64) NOT NULL,
@@ -879,7 +883,8 @@ CREATE TABLE IF NOT EXISTS arc_archive (
     KEY idx_arc_archive_dept (dept_id, del_flag, archive_status),
     KEY idx_arc_archive_forming_date (forming_date),
     KEY idx_arc_archive_retention_end (retention_end_date),
-    KEY idx_arc_archive_location (location_id)
+    KEY idx_arc_archive_location (location_id),
+    KEY idx_arc_archive_batch (archive_batch_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='档案登记信息';
 
 CREATE TABLE IF NOT EXISTS arc_audit_event (
@@ -1007,6 +1012,64 @@ SET @idx_location_sql = IF(@has_idx_location = 0,
 PREPARE idx_location_stmt FROM @idx_location_sql;
 EXECUTE idx_location_stmt;
 DEALLOCATE PREPARE idx_location_stmt;
+
+
+-- M10阶段2归档属性迁移（存储介质、电子存储位置、归档人、归档批次）
+
+SET @has_storage_media = (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'arc_archive' AND column_name = 'storage_media'
+);
+SET @storage_media_sql = IF(@has_storage_media = 0,
+    'ALTER TABLE arc_archive ADD COLUMN storage_media VARCHAR(16) NOT NULL DEFAULT '''' COMMENT ''存储介质：PAPER/ELECTRONIC/MIXED，空为未登记'' AFTER location_id',
+    'SELECT 1');
+PREPARE storage_media_stmt FROM @storage_media_sql;
+EXECUTE storage_media_stmt;
+DEALLOCATE PREPARE storage_media_stmt;
+
+SET @has_electronic_location = (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'arc_archive' AND column_name = 'electronic_location'
+);
+SET @electronic_location_sql = IF(@has_electronic_location = 0,
+    'ALTER TABLE arc_archive ADD COLUMN electronic_location VARCHAR(500) NOT NULL DEFAULT '''' COMMENT ''电子存储位置（介质为电子/混合时填写）'' AFTER storage_media',
+    'SELECT 1');
+PREPARE electronic_location_stmt FROM @electronic_location_sql;
+EXECUTE electronic_location_stmt;
+DEALLOCATE PREPARE electronic_location_stmt;
+
+SET @has_archived_by = (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'arc_archive' AND column_name = 'archived_by'
+);
+SET @archived_by_sql = IF(@has_archived_by = 0,
+    'ALTER TABLE arc_archive ADD COLUMN archived_by VARCHAR(64) NOT NULL DEFAULT '''' COMMENT ''归档操作人，与登记人 create_by 区分'' AFTER electronic_location',
+    'SELECT 1');
+PREPARE archived_by_stmt FROM @archived_by_sql;
+EXECUTE archived_by_stmt;
+DEALLOCATE PREPARE archived_by_stmt;
+
+SET @has_archive_batch_id = (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'arc_archive' AND column_name = 'archive_batch_id'
+);
+SET @archive_batch_id_sql = IF(@has_archive_batch_id = 0,
+    'ALTER TABLE arc_archive ADD COLUMN archive_batch_id BIGINT DEFAULT NULL COMMENT ''归档批次 arc_archive_batch.batch_id'' AFTER archived_by',
+    'SELECT 1');
+PREPARE archive_batch_id_stmt FROM @archive_batch_id_sql;
+EXECUTE archive_batch_id_stmt;
+DEALLOCATE PREPARE archive_batch_id_stmt;
+
+SET @has_idx_archive_batch = (
+    SELECT COUNT(*) FROM information_schema.statistics
+    WHERE table_schema = DATABASE() AND table_name = 'arc_archive' AND index_name = 'idx_arc_archive_batch'
+);
+SET @idx_archive_batch_sql = IF(@has_idx_archive_batch = 0,
+    'ALTER TABLE arc_archive ADD KEY idx_arc_archive_batch (archive_batch_id)',
+    'SELECT 1');
+PREPARE idx_archive_batch_stmt FROM @idx_archive_batch_sql;
+EXECUTE idx_archive_batch_stmt;
+DEALLOCATE PREPARE idx_archive_batch_stmt;
 
 
 -- M01档案登记权限
@@ -1169,6 +1232,8 @@ CREATE TABLE IF NOT EXISTS arc_archive_batch (
     fail_count     INT NOT NULL DEFAULT 0,
     batch_status   VARCHAR(16) NOT NULL DEFAULT 'RUNNING',
     location_id    BIGINT DEFAULT NULL,
+    source_type    VARCHAR(16) NOT NULL DEFAULT '' COMMENT '批次来源：TRANSFER/AUTO/MANUAL/REBATCH/MOBILE，空为未登记',
+    source_ref     VARCHAR(64) NOT NULL DEFAULT '' COMMENT '来源引用，REBATCH 记原批次号',
     submit_time    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     finish_time    DATETIME DEFAULT NULL,
     remark         VARCHAR(500) NOT NULL DEFAULT '',
@@ -1188,6 +1253,90 @@ CREATE TABLE IF NOT EXISTS arc_archive_batch_item (
     PRIMARY KEY (item_id),
     KEY idx_arc_batch_item_batch (batch_id, item_result)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='归档批次明细';
+
+-- 归档校验报告：每次校验/提交复检的逐项结果，带当时档案版本，换版本即需复检
+CREATE TABLE IF NOT EXISTS arc_archive_check_report (
+    report_id       BIGINT NOT NULL AUTO_INCREMENT,
+    archive_id      BIGINT NOT NULL,
+    archive_code    VARCHAR(96) NOT NULL DEFAULT '',
+    title           VARCHAR(200) NOT NULL DEFAULT '',
+    archive_version INT NOT NULL DEFAULT 0 COMMENT '校验时的 arc_archive.version',
+    batch_id        BIGINT DEFAULT NULL COMMENT 'SUBMIT 报告所属批次，CHECK 为 NULL',
+    report_source   VARCHAR(16) NOT NULL DEFAULT 'CHECK' COMMENT 'CHECK 人工校验 / SUBMIT 归档复检',
+    report_result   VARCHAR(8) NOT NULL COMMENT 'PASS / FAIL',
+    item_total      INT NOT NULL DEFAULT 0,
+    fail_count      INT NOT NULL DEFAULT 0,
+    items_json      TEXT NOT NULL COMMENT '逐项结果：[{code,label,passed,detail}]',
+    checked_by_id   BIGINT NOT NULL DEFAULT 0,
+    checked_by      VARCHAR(64) NOT NULL DEFAULT '',
+    check_time      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (report_id),
+    KEY idx_arc_check_archive (archive_id, report_id),
+    KEY idx_arc_check_batch (batch_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='归档校验报告';
+
+
+-- M10阶段2批次来源迁移（arc_archive_batch.source_type / source_ref）
+
+SET @has_batch_table = (
+    SELECT COUNT(*) FROM information_schema.tables
+    WHERE table_schema = DATABASE() AND table_name = 'arc_archive_batch'
+);
+SET @has_source_type = (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'arc_archive_batch' AND column_name = 'source_type'
+);
+SET @source_type_sql = IF(@has_batch_table = 1 AND @has_source_type = 0,
+    'ALTER TABLE arc_archive_batch ADD COLUMN source_type VARCHAR(16) NOT NULL DEFAULT '''' COMMENT ''批次来源：TRANSFER/AUTO/MANUAL/REBATCH/MOBILE，空为未登记'' AFTER location_id',
+    'SELECT 1');
+PREPARE source_type_stmt FROM @source_type_sql;
+EXECUTE source_type_stmt;
+DEALLOCATE PREPARE source_type_stmt;
+
+SET @has_source_ref = (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'arc_archive_batch' AND column_name = 'source_ref'
+);
+SET @source_ref_sql = IF(@has_batch_table = 1 AND @has_source_ref = 0,
+    'ALTER TABLE arc_archive_batch ADD COLUMN source_ref VARCHAR(64) NOT NULL DEFAULT '''' COMMENT ''来源引用，REBATCH 记原批次号'' AFTER source_type',
+    'SELECT 1');
+PREPARE source_ref_stmt FROM @source_ref_sql;
+EXECUTE source_ref_stmt;
+DEALLOCATE PREPARE source_ref_stmt;
+
+-- 阶段2 之前只有 PC 手工勾选提交一种入口，存量批次统一按 MANUAL 记账（移动端来源 MOBILE、重新组批 REBATCH 由代码写入）
+SET @backfill_source_sql = IF(@has_batch_table = 1,
+    'UPDATE arc_archive_batch SET source_type = ''MANUAL'' WHERE source_type = ''''',
+    'SELECT 1');
+PREPARE backfill_source_stmt FROM @backfill_source_sql;
+EXECUTE backfill_source_stmt;
+DEALLOCATE PREPARE backfill_source_stmt;
+
+-- 存量已归档档案回填阶段2 属性：通用条件，不写死 id；空库无副作用，重复执行不再变更
+SET @has_archive_batch_id = (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'arc_archive' AND column_name = 'archive_batch_id'
+);
+SET @has_archived_by = (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'arc_archive' AND column_name = 'archived_by'
+);
+
+-- 批次号：取该档案在批次明细里最近一条 OK 记录所属批次
+SET @backfill_batch_id_sql = IF(@has_batch_table = 1 AND @has_archive_batch_id = 1,
+    'UPDATE arc_archive a JOIN arc_archive_batch_item i ON i.item_id = (SELECT i2.item_id FROM arc_archive_batch_item i2 WHERE i2.archive_id = a.archive_id AND i2.item_result = ''OK'' ORDER BY i2.item_id DESC LIMIT 1) SET a.archive_batch_id = i.batch_id WHERE a.archive_status = ''ARCHIVED'' AND a.del_flag = ''0'' AND a.archive_batch_id IS NULL',
+    'SELECT 1');
+PREPARE backfill_batch_id_stmt FROM @backfill_batch_id_sql;
+EXECUTE backfill_batch_id_stmt;
+DEALLOCATE PREPARE backfill_batch_id_stmt;
+
+-- 归档人：批次号已有但 archived_by 为空时，取该批次申请人（与小程序/PC 的「归档人」同义）
+SET @backfill_archived_by_sql = IF(@has_batch_table = 1 AND @has_archived_by = 1,
+    'UPDATE arc_archive a JOIN arc_archive_batch b ON b.batch_id = a.archive_batch_id SET a.archived_by = b.applicant_name WHERE a.archive_status = ''ARCHIVED'' AND a.del_flag = ''0'' AND CHAR_LENGTH(a.archived_by) = 0',
+    'SELECT 1');
+PREPARE backfill_archived_by_stmt FROM @backfill_archived_by_sql;
+EXECUTE backfill_archived_by_stmt;
+DEALLOCATE PREPARE backfill_archived_by_stmt;
 
 
 -- M10归档与库位权限
@@ -1460,3 +1609,350 @@ FROM (SELECT menu_id FROM sys_menu WHERE url='/archive/meta-template' AND perms=
 WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE parent_id=parent.menu_id AND perms='arc:meta:manage');
 
 COMMIT;
+
+-- ================= M13 BEGIN (merged m13_permission.sql) =================
+-- M13 增量升级；MySQL 8.0；不包含 DROP，不执行旧菜单到新范围的自动放权迁移。
+-- 已有库仅执行本文件；setup_qrs.sql 是空库初始化，禁止在已有库整体执行。
+-- DDL 会隐式提交。先备份；与 M13 Java/页面代码同一维护窗口发布。
+
+CREATE TABLE IF NOT EXISTS arc_user_group (
+    group_id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    group_code VARCHAR(64) NOT NULL,
+    group_name VARCHAR(100) NOT NULL,
+    status CHAR(1) NOT NULL DEFAULT '0' COMMENT '0启用 1停用',
+    sort_no INT NOT NULL DEFAULT 0,
+    remark VARCHAR(500) NOT NULL DEFAULT '',
+    create_by VARCHAR(64) NOT NULL,
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_by VARCHAR(64) NOT NULL,
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_arc_group_code (group_code),
+    KEY idx_arc_group_status (status, sort_no)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='M13用户组，不代替部门和角色';
+
+CREATE TABLE IF NOT EXISTS arc_user_group_member (
+    group_id BIGINT NOT NULL,
+    user_id BIGINT NOT NULL,
+    joined_by VARCHAR(64) NOT NULL,
+    joined_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (group_id,user_id),
+    KEY idx_arc_group_member_user (user_id,group_id),
+    CONSTRAINT fk_arc_member_group FOREIGN KEY (group_id) REFERENCES arc_user_group(group_id),
+    CONSTRAINT fk_arc_member_user FOREIGN KEY (user_id) REFERENCES sys_user(user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='M13用户组成员';
+
+CREATE TABLE IF NOT EXISTS arc_permission_grant (
+    grant_id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    subject_type VARCHAR(8) NOT NULL COMMENT 'USER ROLE GROUP',
+    subject_id BIGINT NOT NULL,
+    dept_mode VARCHAR(8) NOT NULL COMMENT 'ALL SELECT',
+    dept_rules JSON NOT NULL COMMENT '[{"id":100,"children":true}]',
+    category_mode VARCHAR(8) NOT NULL COMMENT 'ALL SELECT',
+    category_rules JSON NOT NULL,
+    max_secret_level INT NOT NULL,
+    actions JSON NOT NULL COMMENT '显式允许动作，与岗位功能权限相交',
+    title_only TINYINT NOT NULL DEFAULT 0,
+    no_download TINYINT NOT NULL DEFAULT 0,
+    no_print TINYINT NOT NULL DEFAULT 0,
+    valid_from DATETIME NULL,
+    valid_until DATETIME NULL,
+    status CHAR(1) NOT NULL DEFAULT '0' COMMENT '0启用 1停用 2已撤销且不可恢复',
+    revoke_reason VARCHAR(500) NOT NULL DEFAULT '',
+    create_by VARCHAR(64) NOT NULL,
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_by VARCHAR(64) NOT NULL,
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_arc_grant_subject (subject_type,subject_id,status),
+    KEY idx_arc_grant_time (status,valid_until),
+    CONSTRAINT ck_arc_grant_subject CHECK (subject_type IN ('USER','ROLE','GROUP')),
+    CONSTRAINT ck_arc_grant_status CHECK (status IN ('0','1','2')),
+    CONSTRAINT ck_arc_grant_secret CHECK (max_secret_level >= 0),
+    CONSTRAINT ck_arc_grant_window CHECK (valid_until IS NULL OR valid_from IS NULL OR valid_until > valid_from)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='M13档案范围授权';
+
+CREATE TABLE IF NOT EXISTS arc_permission_grant_history (
+    history_id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    grant_id BIGINT NULL COMMENT '用户组事件时为空',
+    event_type VARCHAR(32) NOT NULL,
+    before_json JSON NULL,
+    after_json JSON NULL,
+    actor_id BIGINT NOT NULL,
+    actor_name VARCHAR(64) NOT NULL,
+    reason VARCHAR(500) NOT NULL,
+    event_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_arc_grant_history (grant_id,history_id),
+    KEY idx_arc_grant_history_actor (actor_id,event_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='M13授权及组成员变更历史，应用只追加';
+
+SET @m13_ddl = (SELECT IF(COUNT(*)=0,
+    'ALTER TABLE arc_archive ADD COLUMN creator_user_id BIGINT NULL COMMENT ''M13稳定创建人，无法回填时禁止认领''',
+    'DO 0') FROM information_schema.columns
+    WHERE table_schema=DATABASE() AND table_name='arc_archive' AND column_name='creator_user_id');
+PREPARE m13_stmt FROM @m13_ddl;
+EXECUTE m13_stmt;
+DEALLOCATE PREPARE m13_stmt;
+
+-- 只回填唯一匹配的登录名；不按姓名猜测，不覆盖已经有ID的数据。
+UPDATE arc_archive a JOIN (
+    SELECT login_name, MIN(user_id) user_id FROM sys_user GROUP BY login_name HAVING COUNT(*)=1
+) u ON u.login_name COLLATE utf8mb4_general_ci=a.create_by COLLATE utf8mb4_general_ci
+SET a.creator_user_id=u.user_id WHERE a.creator_user_id IS NULL;
+
+SET @m13_ddl = (SELECT IF(COUNT(*)=0,
+    'ALTER TABLE arc_archive ADD INDEX idx_arc_creator_status (creator_user_id,archive_status,del_flag)',
+    'DO 0') FROM information_schema.statistics
+    WHERE table_schema=DATABASE() AND table_name='arc_archive' AND index_name='idx_arc_creator_status');
+PREPARE m13_stmt FROM @m13_ddl;
+EXECUTE m13_stmt;
+DEALLOCATE PREPARE m13_stmt;
+
+START TRANSACTION;
+-- 不覆盖同名旧角色，不自动给历史用户分配角色，不生成默认全范围授权。
+INSERT INTO sys_role(role_name,role_key,role_sort,data_scope,status,del_flag,create_by,create_time,remark)
+SELECT x.role_name,x.role_key,x.n,'1','0','0','admin',NOW(),'M13预设岗位；成员由受控初始化配置'
+FROM (SELECT '普通用户' role_name,'arc_user' role_key,10 n UNION ALL
+      SELECT '档案管理员','arc_archivist',11 UNION ALL
+      SELECT '系统管理员','arc_system',12 UNION ALL
+      SELECT '安全审计员','arc_auditor',13) x
+WHERE NOT EXISTS(SELECT 1 FROM sys_role r WHERE r.role_key=x.role_key);
+
+INSERT INTO sys_menu(menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT '档案权限管理',0,11,'/archive/permission','menuItem','C','0','1','arc:permission:view','fa fa-shield','admin',NOW(),'M13'
+WHERE NOT EXISTS(SELECT 1 FROM sys_menu WHERE perms='arc:permission:view');
+
+INSERT INTO sys_menu(menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT x.n,p.menu_id,x.s,'#','','F','0','1',x.perm,'#','admin',NOW(),'M13'
+FROM (SELECT '维护用户组和授权' n,1 s,'arc:permission:manage' perm UNION ALL
+      SELECT '导入授权',2,'arc:permission:import' UNION ALL
+      SELECT '导出授权',3,'arc:permission:export' UNION ALL
+      SELECT '打印授权',4,'arc:permission:print' UNION ALL
+      SELECT '授权历史与统计',5,'arc:permission:audit') x
+CROSS JOIN (SELECT MIN(menu_id) menu_id FROM sys_menu WHERE perms='arc:permission:view') p
+WHERE p.menu_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM sys_menu m WHERE m.perms=x.perm);
+
+INSERT INTO sys_menu(menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT '打印档案检索结果',p.menu_id,90,'#','','F','0','1','archivePrint','#','admin',NOW(),'M13区分打印与检索'
+FROM (SELECT MIN(menu_id) menu_id FROM sys_menu WHERE perms='archiveQuery') p
+WHERE p.menu_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM sys_menu WHERE perms='archivePrint');
+
+-- M05检索入口在当前汇总初始化脚本中未包含，补齐已实现入口。
+INSERT INTO sys_menu(menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT '档案检索',0,8,'/records/search','menuItem','C','0','1','archiveSearch','fa fa-search','admin',NOW(),'M05 检索入口，M13兜底'
+WHERE NOT EXISTS(SELECT 1 FROM sys_menu WHERE perms='archiveSearch');
+
+-- 只绑定当前已存在的菜单。未实现模块不凭空增加可执行业务入口。
+INSERT INTO sys_role_menu(role_id,menu_id)
+SELECT r.role_id,m.menu_id FROM sys_role r JOIN sys_menu m ON (
+ (r.role_key IN ('arc_user','arc_archivist') AND m.perms IN (
+ 'archiveWorkbench','archiveQuery','archiveSearch','archiveAdd','archiveEdit','archiveDelete','archiveView',
+ 'archiveImport','archiveExport','archivePrint','archiveSubmit','archiveFileView','archiveFileUpload',
+ 'archiveFileDelete','archiveFilePreview','archiveFileDownload','archiveFilePrint'))
+ OR (r.role_key='arc_archivist' AND m.perms IN ('archiveArchivingQuery','archiveArchivingSubmit',
+ 'archiveArchivingReturn','archiveBatchQuery','archiveLocationQuery','archiveLocationManage',
+ 'arc:category:view','arc:category:manage','arc:meta:view','arc:meta:manage'))
+ OR (r.role_key='arc_system' AND m.perms IN ('arc:permission:view','arc:permission:manage',
+ 'arc:permission:import','arc:permission:export','arc:permission:print','arc:permission:audit',
+ 'arc:account:view','arc:account:manage','arc:account:export',
+ 'system:dept:view','system:dept:list','system:dept:add','system:dept:edit','system:dept:remove',
+ 'system:role:view','system:role:list','system:role:add','system:role:edit',
+ 'archiveLocationQuery','archiveLocationManage','arc:category:view','arc:category:manage','arc:meta:view','arc:meta:manage'))
+ OR (r.role_key='arc_auditor' AND m.perms IN ('arc:permission:view','arc:permission:export',
+ 'arc:permission:print','arc:permission:audit','monitor:operlog:view','monitor:operlog:list',
+ 'monitor:operlog:detail','monitor:operlog:export','monitor:logininfor:view','monitor:logininfor:list','monitor:logininfor:export'))
+) WHERE NOT EXISTS(SELECT 1 FROM sys_role_menu rm WHERE rm.role_id=r.role_id AND rm.menu_id=m.menu_id);
+
+-- 不自动迁移 archiveCategory*/archiveSecret*：旧菜单的笛卡尔积不能当新授权。
+-- 空密级默认不授权；先由受控管理员核定人员密级和角色，再录入范围。
+COMMIT;
+
+-- 升级核对（只查询，不自动修复）：
+-- SELECT archive_id,archive_code,create_by FROM arc_archive WHERE creator_user_id IS NULL;
+-- SELECT role_key,COUNT(*) FROM sys_role WHERE del_flag='0' GROUP BY role_key HAVING COUNT(*)>1;
+-- 保留原有授权和角色，不以脚本自动授予超级管理员档案内容访问权。
+-- 原若依 admin 仍有通配菜单权限：必须部署M13服务端岗位/范围校验后再对外开放。
+
+-- ================= M13 END =================
+
+-- ================= M13 ACCOUNTS BEGIN =================
+-- M13四岗位演示账号初始化，MySQL 8
+-- 已有库先执行m13_permission.sql，并确保M12用户字段已就绪
+-- 空库使用setup_qrs.sql，其中已合并本脚本，无需重复执行
+-- 密码为用户名+123：user123、archivist123、system123、auditor123
+-- 只创建不存在的登录账号，不重置已有账号密码或角色，不生成档案范围授权
+-- 角色键保留arc_前缀，登录账号不带前缀
+
+START TRANSACTION;
+CREATE TEMPORARY TABLE account_seed (
+    login_name VARCHAR(30),
+    user_name VARCHAR(30),
+    user_no VARCHAR(64),
+    role_key VARCHAR(100),
+    salt VARCHAR(6),
+    clearance VARCHAR(20),
+    archivist CHAR(1)
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+INSERT INTO account_seed VALUES
+('user','普通用户','USER','arc_user','u8K2p4','0','0'),
+('archivist','档案管理员','ARCHIVIST','arc_archivist','a7H3q5','0','1'),
+('system','系统管理员','SYSTEM','arc_system','s6J4r8','','0'),
+('auditor','安全审计员','AUDITOR','arc_auditor','d5L9t2','','0');
+
+-- 缺少有效岗位或部门时不创建，已有同名账号保持原样
+DELETE s FROM account_seed s
+WHERE EXISTS (SELECT 1 FROM sys_user u
+              WHERE u.login_name COLLATE utf8mb4_general_ci=s.login_name)
+   OR NOT EXISTS (SELECT 1 FROM sys_role r
+                  WHERE r.role_key COLLATE utf8mb4_general_ci=s.role_key AND r.status='0' AND r.del_flag='0')
+   OR NOT EXISTS (SELECT 1 FROM sys_dept WHERE dept_id=100 AND status='0' AND del_flag='0');
+
+INSERT INTO sys_user (user_no,dept_id,login_name,user_name,user_type,password,salt,
+    status,del_flag,pwd_update_date,create_by,create_time,remark,arc_archivist,arc_secret_level)
+SELECT user_no,100,login_name,user_name,'00',MD5(CONCAT(login_name,login_name,'123',salt)),salt,
+    '0','0',NOW(),'account_init',NOW(),'M13四岗位演示账号',archivist,clearance
+FROM account_seed;
+
+INSERT INTO sys_user_role (user_id,role_id)
+SELECT u.user_id,r.role_id FROM account_seed s
+JOIN sys_user u ON u.login_name COLLATE utf8mb4_general_ci=s.login_name
+JOIN sys_role r ON r.role_key COLLATE utf8mb4_general_ci=s.role_key
+WHERE r.status='0' AND r.del_flag='0';
+
+INSERT INTO arc_permission_grant_history
+    (grant_id,event_type,before_json,after_json,actor_id,actor_name,reason)
+SELECT NULL,'IDENTITY_MAINTENANCE',NULL,
+    JSON_OBJECT('userId',u.user_id,'loginName',u.login_name,'roleKey',s.role_key,
+                'deptId',100,'secret',s.clearance),
+    0,'account_init','初始化四岗位演示账号'
+FROM account_seed s JOIN sys_user u ON u.login_name COLLATE utf8mb4_general_ci=s.login_name;
+
+DROP TEMPORARY TABLE account_seed;
+COMMIT;
+
+SELECT u.user_id,u.login_name,u.user_name,r.role_key
+FROM sys_user u JOIN sys_user_role ur ON ur.user_id=u.user_id
+JOIN sys_role r ON r.role_id=ur.role_id
+WHERE u.login_name IN ('user','archivist','system','auditor')
+ORDER BY u.user_id;
+
+-- ================= M13 ACCOUNTS END =================
+
+-- ================= 账号与权限二级菜单 =================
+-- 已有库升级：在 M12 账号菜单和 M13 权限菜单安装后执行，可重复执行。
+-- 保留页面菜单ID、按钮权限及角色关联；只增加无权限标识的父目录。
+START TRANSACTION;
+INSERT INTO sys_menu(menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT '档案账号管理',0,10,'#','','M','0','1','','fa fa-users','admin',NOW(),'M13_ACCOUNT_PERMISSION_ROOT'
+WHERE NOT EXISTS(SELECT 1 FROM sys_menu WHERE remark='M13_ACCOUNT_PERMISSION_ROOT');
+SET @account_permission_root = (SELECT MIN(menu_id) FROM sys_menu WHERE remark='M13_ACCOUNT_PERMISSION_ROOT');
+UPDATE sys_menu SET parent_id=@account_permission_root,menu_name='账号管理',order_num=1
+WHERE url='/archive/account' AND menu_type='C';
+UPDATE sys_menu SET parent_id=@account_permission_root,menu_name='权限管理',order_num=2
+WHERE url='/archive/permission' AND menu_type='C';
+-- 为已有子菜单的角色补父目录，不增加任何账号或授权操作权限。
+INSERT INTO sys_role_menu(role_id,menu_id)
+SELECT DISTINCT rm.role_id,@account_permission_root
+FROM sys_role_menu rm JOIN sys_menu m ON m.menu_id=rm.menu_id
+WHERE m.parent_id=@account_permission_root AND m.menu_type='C'
+AND NOT EXISTS(SELECT 1 FROM sys_role_menu old WHERE old.role_id=rm.role_id AND old.menu_id=@account_permission_root);
+COMMIT;
+-- 执行后重新登录以刷新菜单和 Shiro 授权缓存。
+-- M11 到期档案待鉴定清单与鉴定意见（仅登记处置建议，不改档案状态/期限/授权）
+CREATE TABLE IF NOT EXISTS arc_appraisal_opinion (
+    opinion_id BIGINT NOT NULL AUTO_INCREMENT,
+    archive_id BIGINT NOT NULL,
+    archive_code VARCHAR(96) NOT NULL DEFAULT '',
+    title VARCHAR(200) NOT NULL DEFAULT '',
+    retention_name VARCHAR(100) NOT NULL DEFAULT '',
+    due_date DATE NOT NULL,
+    opinion_type VARCHAR(32) NOT NULL,
+    basis VARCHAR(500) NOT NULL,
+    registrar_id BIGINT NOT NULL,
+    registrar_name VARCHAR(64) NOT NULL DEFAULT '',
+    registered_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (opinion_id),
+    UNIQUE KEY uk_arc_appraisal_due (archive_id, due_date),
+    KEY idx_arc_appraisal_registrar (registrar_id, registered_at),
+    KEY idx_arc_appraisal_type_time (opinion_type, registered_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='M11 到期档案鉴定意见（仅建议，不改档案状态）';
+
+-- M11 档案鉴定菜单与动作权限
+START TRANSACTION;
+
+INSERT INTO sys_menu(menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT '档案鉴定',0,10,'/records/appraisal','menuItem','C','0','1','archiveAppraisalQuery','fa fa-balance-scale','admin',NOW(),'M11 到期待鉴定清单与意见登记'
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE url='/records/appraisal');
+
+INSERT INTO sys_menu(menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT '登记鉴定意见',parent.menu_id,1,'#','','F','0','1','archiveAppraisalRegister','#','admin',NOW(),'M11 鉴定意见登记'
+FROM (SELECT menu_id FROM sys_menu WHERE url='/records/appraisal' ORDER BY menu_id LIMIT 1) parent
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu existing WHERE existing.parent_id=parent.menu_id AND existing.perms='archiveAppraisalRegister');
+
+COMMIT;
+
+-- 已有档案在首次保存时关联模板，保留关联前的扩展信息。
+CREATE TABLE IF NOT EXISTS arc_archive_meta_binding (
+    binding_id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    archive_id BIGINT NOT NULL,
+    category_id BIGINT NOT NULL,
+    template_id BIGINT NULL,
+    metadata_before JSON NULL,
+    create_by VARCHAR(64) NOT NULL,
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_arc_archive_meta_binding_archive (archive_id, binding_id),
+    CONSTRAINT fk_arc_archive_meta_binding_archive FOREIGN KEY (archive_id) REFERENCES arc_archive(archive_id),
+    CONSTRAINT fk_arc_archive_meta_binding_category FOREIGN KEY (category_id) REFERENCES arc_category(category_id),
+    CONSTRAINT fk_arc_archive_meta_binding_template FOREIGN KEY (template_id) REFERENCES arc_meta_template(template_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- M04 模板管理、唯一规则与档案标签。已有库可重复执行。
+SET @m04_has_unique = (SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema=DATABASE() AND table_name='arc_meta_field' AND column_name='unique_value');
+SET @m04_ddl = IF(@m04_has_unique=0,
+    'ALTER TABLE arc_meta_field ADD COLUMN unique_value TINYINT NOT NULL DEFAULT 0 AFTER required', 'SELECT 1');
+PREPARE m04_stmt FROM @m04_ddl;
+EXECUTE m04_stmt;
+DEALLOCATE PREPARE m04_stmt;
+
+CREATE TABLE IF NOT EXISTS arc_meta_config (
+    category_id BIGINT PRIMARY KEY,
+    enabled TINYINT NOT NULL DEFAULT 1,
+    revision INT NOT NULL DEFAULT 0,
+    update_by VARCHAR(64) NOT NULL,
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_arc_meta_config_category FOREIGN KEY(category_id) REFERENCES arc_category(category_id),
+    CONSTRAINT ck_arc_meta_config_enabled CHECK(enabled IN (0,1))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS arc_meta_favorite (
+    user_id BIGINT NOT NULL,
+    category_id BIGINT NOT NULL,
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY(user_id,category_id),
+    CONSTRAINT fk_arc_meta_favorite_category FOREIGN KEY(category_id) REFERENCES arc_category(category_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS arc_tag (
+    tag_id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    tag_name VARCHAR(64) NOT NULL,
+    color VARCHAR(16) NOT NULL DEFAULT 'green',
+    enabled TINYINT NOT NULL DEFAULT 1,
+    revision INT NOT NULL DEFAULT 0,
+    create_by VARCHAR(64) NOT NULL,
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_by VARCHAR(64) NOT NULL,
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_arc_tag_name(tag_name),
+    CONSTRAINT ck_arc_tag_enabled CHECK(enabled IN (0,1))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS arc_archive_tag (
+    archive_id BIGINT NOT NULL,
+    tag_id BIGINT NOT NULL,
+    create_by VARCHAR(64) NOT NULL,
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY(archive_id,tag_id),
+    KEY idx_arc_archive_tag_tag(tag_id,archive_id),
+    CONSTRAINT fk_arc_archive_tag_archive FOREIGN KEY(archive_id) REFERENCES arc_archive(archive_id),
+    CONSTRAINT fk_arc_archive_tag_tag FOREIGN KEY(tag_id) REFERENCES arc_tag(tag_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

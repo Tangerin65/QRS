@@ -16,12 +16,12 @@ public class ArchiveSearchPlans {
         this.jdbc = jdbc;
     }
 
-    record Filters(String keyword, String archiveCode, String title, String categoryId,
+    record Filters(String keyword, String archiveCode, String title, String categoryId, String tagId,
             String secretLevel, String archiveStatus, String dateFrom, String dateTo,
             String orderByColumn, String isAsc) {
         static Filters from(ArchiveQuery query) {
             return new Filters(query.getKeyword(), query.getArchiveCode(), query.getTitle(),
-                    text(query.getCategoryId()), text(query.getSecretLevel()), query.getArchiveStatus(),
+                    text(query.getCategoryId()), text(query.getTagId()), text(query.getSecretLevel()), query.getArchiveStatus(),
                     text(query.getDateFrom()), text(query.getDateTo()), query.getOrderByColumn(), query.getIsAsc());
         }
 

@@ -94,3 +94,14 @@
   color: #925415;
   line-height: 1.5;
 }
+
+.metadata-date {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.metadata-date-picker {
+  flex: 1;
+  min-width: 0;
+}

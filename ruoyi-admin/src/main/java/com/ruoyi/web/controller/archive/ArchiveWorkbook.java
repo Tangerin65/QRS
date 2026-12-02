@@ -30,7 +30,8 @@ final class ArchiveWorkbook {
             writeRow(guide, 1, List.of("分类编码须对应启用的末级分类"));
             writeRow(guide, 2, List.of("保管期限填写字典 arc_retention_period 中的编码"));
             writeRow(guide, 3, List.of("密级填写字典 arc_secret_level 中启用的数字编码"));
-            int guideRow = 4;
+            writeRow(guide, 4, List.of("扩展元数据JSON按分类模板字段键填写，例如 {\"contract_no\":\"HT-001\"}。无模板时可留空。"));
+            int guideRow = 5;
             for (var option : secretOptions.entrySet())
                 writeRow(guide, guideRow++, List.of(option.getKey() + " = " + option.getValue()));
             workbook.write(output);
@@ -42,7 +43,7 @@ final class ArchiveWorkbook {
     static void writeArchives(OutputStream output, List<ArchiveRecord> records) {
         try (var workbook = new XSSFWorkbook()) {
             Sheet sheet = workbook.createSheet("档案清单");
-            writeRow(sheet, 0, List.of("档号", "题名", "形成日期", "分类", "密级", "保管期限", "状态", "登记人"));
+            writeRow(sheet, 0, List.of("档号", "题名", "形成日期", "分类", "密级", "保管期限", "状态", "登记人", "扩展元数据JSON"));
             sheet.createFreezePane(0, 1);
             int rowNumber = 1;
             for (ArchiveRecord record : records) {
@@ -56,8 +57,9 @@ final class ArchiveWorkbook {
                 row.createCell(5).setCellValue(record.getRetentionName());
                 row.createCell(6).setCellValue(record.getArchiveStatus());
                 row.createCell(7).setCellValue(record.getCreateBy());
+                row.createCell(8).setCellValue(record.getMetadataJson() == null ? "{}" : record.getMetadataJson());
             }
-            for (int col = 0; col < 8; col++) sheet.setColumnWidth(col, col < 2 ? 9000 : 5200);
+            for (int col = 0; col < 9; col++) sheet.setColumnWidth(col, col < 2 || col == 8 ? 9000 : 5200);
             workbook.write(output);
         } catch (IOException e) {
             throw new ServiceException("导出失败");

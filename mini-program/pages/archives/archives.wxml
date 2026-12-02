@@ -7,6 +7,7 @@
       <picker range="{{categories}}" range-key="name" value="{{categoryIndex}}" bindchange="chooseCategory">
         <view class="archive-picker">{{categories[categoryIndex].name}} ▾</view>
       </picker>
+      <picker range="{{tags}}" range-key="name" value="{{tagIndex}}" bindchange="chooseTag"><view class="archive-picker">{{tags[tagIndex].name}} ▾</view></picker>
       <picker range="{{sorts}}" value="{{sortIndex}}" bindchange="chooseSort">
         <view class="archive-picker">{{sorts[sortIndex]}} ▾</view>
       </picker>

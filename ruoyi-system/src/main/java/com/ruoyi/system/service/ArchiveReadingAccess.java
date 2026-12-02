@@ -4,42 +4,43 @@ import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.system.domain.ArchiveRecord;
 import com.ruoyi.system.service.support.ArchiveCryptoUtils;
-import java.util.Set;
+import com.ruoyi.system.domain.ArchiveFile;
+import com.ruoyi.system.service.ArchivePermissionService.Action;
+import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 @Service
 public class ArchiveReadingAccess {
-    public record Actor(SysUser user, Set<String> permissions) {
+    public record Actor(SysUser user, ArchivePermissionService permissions) {
         public boolean allows(String permission) {
-            if (user.isAdmin()) return true;
-            var requested = new org.apache.shiro.authz.permission.WildcardPermission(permission);
-            return permissions.stream().anyMatch(grant -> new org.apache.shiro.authz.permission.WildcardPermission(grant).implies(requested));
+            return permissions.withUser(id(), () -> permissions.hasFunction(permission));
         }
         public String name() { return user.getLoginName(); }
         public long id() { return user.getUserId(); }
-        public boolean category(long id) { return allows("archiveCategoryAll") || allows("archiveCategory_" + id); }
+        public boolean category(long id) {
+            return permissions.withUser(id(), () -> permissions.allowedCategory(id, Action.CREATE));
+        }
         public void require(String permission) {
             if (!allows(permission)) throw new ServiceException("没有此操作权限");
         }
     }
 
     private final ISysUserService users;
-    private final ISysMenuService menus;
     private final ArchiveFileService files;
-    private final ArchiveSecretLevels levels;
+    private final ArchivePermissionService permissions;
     private final JdbcTemplate jdbc;
 
-    public ArchiveReadingAccess(ISysUserService users, ISysMenuService menus, ArchiveFileService files,
-            ArchiveSecretLevels levels, JdbcTemplate jdbc) {
-        this.users = users; this.menus = menus; this.files = files; this.levels = levels; this.jdbc = jdbc;
+    public ArchiveReadingAccess(ISysUserService users, ArchiveFileService files,
+            ArchivePermissionService permissions, JdbcTemplate jdbc) {
+        this.users = users; this.files = files; this.permissions = permissions; this.jdbc = jdbc;
     }
 
     public Actor actor(long id) {
         SysUser user = users.selectUserById(id);
         if (user == null || !"0".equals(user.getStatus()) || !"0".equals(user.getDelFlag()))
             throw new ServiceException("账号不存在或已停用");
-        return new Actor(user, Set.copyOf(menus.selectPermsByUserId(id)));
+        return new Actor(user, permissions);
     }
 
     public Actor mobile(String header) {
@@ -57,10 +58,27 @@ public class ArchiveReadingAccess {
 
     public ArchiveRecord archive(long id, Actor actor) {
         actor.require("archiveFileView");
-        ArchiveRecord record = files.requireArchive(id, actor.name(), actor.user().isAdmin());
-        int max = levels.maxAllowed(actor.user().isAdmin(), level -> actor.allows("archiveSecret" + level));
-        if (!actor.category(record.getCategoryId()) || record.getSecretLevel() > max)
-            throw new ServiceException("没有此档案的分类或密级权限");
-        return record;
+        return permissions.withUser(actor.id(), () -> files.requireArchive(id, Action.VIEW));
+    }
+
+    public List<ArchiveFile> files(long id, Actor actor) {
+        return permissions.withUser(actor.id(), () -> files.list(id, actor.name(), false, actor::category, 0));
+    }
+
+    public boolean allowed(long id, String action, Actor actor) {
+        return permissions.withUser(actor.id(), () -> permissions.allowed(id, action(action)));
+    }
+
+    public ArchiveFileService.FileAccess open(long id, long fileId, int version, String action, Actor actor) {
+        return permissions.withUser(actor.id(), () -> files.openVersion(id, fileId, version, action(action)));
+    }
+
+    private Action action(String action) {
+        return switch (action) {
+            case "preview" -> Action.PREVIEW;
+            case "download" -> Action.DOWNLOAD;
+            case "print" -> Action.PRINT;
+            default -> throw new ServiceException("利用动作无效");
+        };
     }
 }

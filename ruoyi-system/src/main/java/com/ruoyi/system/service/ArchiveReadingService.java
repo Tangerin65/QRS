@@ -54,15 +54,18 @@ public class ArchiveReadingService {
         data.put("archiveId", Long.toString(archiveId)); data.put("archiveCode", archive.getArchiveCode());
         data.put("title", archive.getTitle()); data.put("summary", archive.getSummary());
         data.put("categoryName", archive.getCategoryName()); data.put("archiveStatus", archive.getArchiveStatus());
-        data.put("files", files.list(archiveId, actor.name(), actor.user().isAdmin(), actor::category, 0).stream().map(file -> {
+        boolean canPreview = access.allowed(archiveId, "preview", actor);
+        boolean canDownload = access.allowed(archiveId, "download", actor);
+        boolean canPrint = access.allowed(archiveId, "print", actor);
+        data.put("files", access.files(archiveId, actor).stream().map(file -> {
             var row = new LinkedHashMap<String, Object>();
             row.put("fileId", file.getFileId().toString()); row.put("name", file.getDisplayName());
             row.put("extension", file.getFileType()); row.put("size", file.getFileSize()); row.put("version", file.getCurrentVersionNo());
             var matches = rules.list("", file.getFileType(), "active", "");
             var rule = matches.isEmpty() ? null : matches.get(0);
-            row.put("preview", rule != null && rule.preview() && actor.allows("archiveFilePreview"));
-            row.put("download", rule != null && rule.download() && actor.allows("archiveFileDownload"));
-            row.put("print", rule != null && rule.print() && actor.allows("archiveFilePrint"));
+            row.put("preview", rule != null && rule.preview() && canPreview);
+            row.put("download", rule != null && rule.download() && canDownload);
+            row.put("print", rule != null && rule.print() && canPrint);
             return row;
         }).toList());
         return data;
@@ -72,11 +75,12 @@ public class ArchiveReadingService {
         if (!Set.of("preview", "download", "print").contains(action)) throw new ServiceException("利用动作无效");
         actor.require(switch (action) { case "download" -> "archiveFileDownload"; case "print" -> "archiveFilePrint"; default -> "archiveFilePreview"; });
         ArchiveRecord archive = access.archive(archiveId, actor);
-        ArchiveFileVersion file = files.version(archiveId, fileId, version, actor.name(), actor.user().isAdmin());
+        var opened = access.open(archiveId, fileId, version, action, actor);
+        ArchiveFileVersion file = opened.version();
         var rule = rules.active(file.getFileType());
         if (!(switch (action) { case "download" -> rule.download(); case "print" -> rule.print(); default -> rule.preview(); }))
             throw new ServiceException("当前格式规则禁止此操作");
-        Path source = files.resolveVersion(archiveId, fileId, version, actor.name(), actor.user().isAdmin()).toRealPath();
+        Path source = opened.path();
         if (Files.size(source) != file.getFileSize() || !digest(source).equalsIgnoreCase(file.getSha256()))
             throw new ServiceException("原文件完整性校验失败，请联系管理员");
         if (!action.equals("download") && Files.size(source) > 20L * 1024 * 1024)
@@ -93,8 +97,8 @@ public class ArchiveReadingService {
             var data = new LinkedHashMap<String, Object>();
             data.put("name", doc.version().getOriginalName()); data.put("pages", info.pages());
             data.put("note", info.note()); data.put("version", version); data.put("renderer", info.renderer());
-            data.put("download", actor.allows("archiveFileDownload") && doc.rule().download());
-            data.put("print", actor.allows("archiveFilePrint") && doc.rule().print());
+            data.put("download", doc.rule().download() && access.allowed(archiveId, "download", actor));
+            data.put("print", doc.rule().print() && access.allowed(archiveId, "print", actor));
             data.put("watermark", doc.rule().watermark() || doc.archive().getSecretLevel() > 0);
             log(archiveId, fileId, version, action, actor, true, "打开阅读副本");
             return data;

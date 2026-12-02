@@ -1,0 +1,45 @@
+# ============================================================
+# M19B 单据模板定义（视觉大模型版）
+# ------------------------------------------------------------
+# 1) 2026-11-29 按老师确认的口径收敛：探伤只识别“质-CDKZ01-ZG-601”这一种版式
+#    （209P/206P 构架探伤记录）。602 摇枕、604 弹簧托梁按 OTHER 跳过。
+# 2) 识别已改成视觉大模型，字段不再需要固定坐标框（原 box 已删）：
+#    这里是“要问模型哪些字段”，label 会拼进提示词，key 用于入库。
+# 3) figures 是“初探裂纹位置图”在整页里的范围 [x0, y0, x1, y1]，相对整页 0-1，
+#    只用来裁图送模型（模型不认像素坐标，只按格子回答）。
+# 4) grid 是叠在位置图上的网格密度，模型按格号（如 C4）回标记。
+# ============================================================
+struct:
+  # 网格密度：行 × 列，格号从 A1 开始（第 1 行 A1、A2…）
+  grid:
+    rows: 8
+    cols: 12
+  templates:
+    - code: ZG-601
+      name: 209P/206P 构架探伤记录
+      part: 构架
+      figures:
+        - [0.128, 0.392, 0.885, 0.699]
+      # 构架探伤页要抽的字段：前 9 个在表头，后 3 个是初探/复探/审核签字时间
+      fields:
+        - {label: 车号, key: car_no}
+        - {label: 编号, key: part_no}
+        - {label: 型号, key: model}
+        - {label: 设备名称, key: device_name}
+        - {label: 设备型号, key: device_model}
+        - {label: 设备编号, key: device_no}
+        - {label: 磁悬液名称, key: suspension}
+        - {label: 批号, key: batch_no}
+        - {label: 有效期至, key: valid_until}
+        - {label: 初探时间, key: first_time}
+        - {label: 复探时间, key: review_time}
+        - {label: 审核时间, key: audit_time}
+  # 产品质量确认表表头字段（标签 → 字段标识），整页一次调用时一起取
+  coating-fields:
+    - {label: 产品名称, key: product_name}
+    - {label: 确认表名称|记录名称, key: record_name}
+    - {label: 记录编号, key: record_code}
+    - {label: 使用单位, key: use_unit}
+    - {label: 施工班组, key: work_team}
+    - {label: 车型车号, key: car_no}
+    - {label: 修程, key: repair_level}

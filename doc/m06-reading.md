@@ -4,11 +4,11 @@
 
 ## 部署
 
-已有数据库先确认 M01、M02 及 `sql/arc_m02_version_use.sql` 已执行，再执行 `sql/m06_reading.sql`。该增量脚本可重复运行，不清空档案、版本或既有规则；不要在已有库重跑 `setup_qrs.sql`。检索正文现在也受 M06 格式规则约束，因此升级时须一并执行 M06 脚本。
+已有数据库先确认最新 dev 的 M01、M02、M13 迁移及 `sql/arc_m02_version_use.sql` 已执行，再执行 `sql/m06_reading.sql`。该增量脚本可重复运行，不清空档案、版本或既有规则；不要在已有库重跑 `setup_qrs.sql`。检索正文现在也受 M06 格式规则约束，因此升级时须一并执行 M06 脚本。
 
 附件继续使用 `archive.file-root`。预览件使用独立的 `archive.preview-root`，默认是附件目录旁的 `archivePreviews`。两个目录均须放在私有位置，不配置为静态资源或公开下载目录。运行账号应具有相应读写权限。中文阅读副本和水印使用操作系统中文字体；Windows 使用 Microsoft YaHei，其他系统需安装可用中文字体。
 
-启动后菜单新增「档案阅览」「预览规则」。给普通角色授予 `archiveFileView` 后，按需分别授予 `archiveFilePreview`、`archiveFileDownload`、`archiveFilePrint`；同时配置 `archiveCategoryAll` 或具体分类权限及 `archiveSecretN`。规则管理需要 `archivePreviewRule`。本模块沿用现有非管理员仅访问本人档案的数据范围，不扩大访问范围。
+启动后菜单新增「档案阅览」「预览规则」。给普通角色授予 `archiveFileView` 后，按需分别授予 `archiveView`、`archiveFilePreview`、`archiveFileDownload`、`archiveFilePrint`；同时在 M13 配置 VIEW、PREVIEW、DOWNLOAD、PRINT 的档案范围和账号密级。仅题名、禁止下载、禁止打印、部门/分类范围及授权有效期均由统一的 `ArchivePermissionService` 判断。规则管理需要 `archivePreviewRule`。
 
 复制需要 `archiveReadingCopy`、`archiveAdd`、`archiveFileUpload`、`archiveFileDownload`；移动需要 `archiveReadingMove`、`archiveEdit`。普通角色默认不会因为执行脚本而自动得到这些权限。
 
@@ -40,7 +40,7 @@ Office阅读副本不保留原文版式、图表和宏，不宣称已实现保�
 
 ## 权限、预览件和记录
 
-PC、小程序、旧附件入口调用同一个 `ArchiveReadingAccess` / `ArchiveReadingService`。每次获取页面或原文件都重新读取账号状态、当前角色权限、分类、密级、档案归属和格式规则。M02已撤销附件、无效版本、已删除档案、失效或已撤销的小程序令牌不能继续读取。无预览权限时，M05不会返回原文命中摘要；被停用或禁止预览格式的附件也不参与正文命中。
+PC、小程序、旧附件入口调用同一个 `ArchiveReadingAccess` / `ArchiveReadingService`，复用 M13 的 `ArchiveFileService.openVersion`。小程序身份仅在校验 Bearer 令牌后传入 M13 的 `withUser`，请求结束清理身份。每次获取页面或原文件都重新读取账号状态、当前角色权限、档案授权范围和格式规则。M02已撤销附件、无效版本、已删除档案、失效或已撤销的小程序令牌不能继续读取。无预览权限时，M05不会返回原文命中摘要；被停用或禁止预览格式的附件也不参与正文命中。借阅审批只有在授权接入 M13 后才能赋予原文操作权限，M06 不把借阅状态直接当作下载或打印授权。
 
 原文不因预览发生修改。阅读副本以附件ID、版本、原文摘要分目录保存，`arc_preview_copy` 记录来源版本、原文摘要、预览件路径/摘要、工具和转换说明。PDF逐页渲染、图片规范化、文本/Office正文排版都产生独立PNG；更换版本不会把旧副本当成新版本使用。水印在响应时加入当前账号、日期和规则文字，非公开密级强制加水印。预览响应使用 `Cache-Control: no-store, private`。
 
