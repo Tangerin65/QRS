@@ -94,52 +94,64 @@ public class ArchiveStructController extends BaseController {
         //返回提示给前端("已提交抽取")
     }
 
+    //summary()查询抽取进度
     @GetMapping("/{archiveId}/{fileId}/summary")
-    @ResponseBody
+    @ResponseBody//返回内容作为http响应数据返回(如:已经抽取了多少..)
     @RequiresPermissions("archiveFileView")
     public AjaxResult summary(@PathVariable long archiveId, @PathVariable long fileId) {
-        //抽取进度与数量汇总
         AccessScope scope = accessScope();
+        //获取权限信息
         return AjaxResult.success(struct.summary(archiveId, fileId, getLoginName(), scope.admin(),
             scope.categoryAllowed(), scope.maxSecretLevel()));
+        //调用struct.summary(),并返回提示给前端("已经抽取了多少,还有多少")
     }
 
+    //fields:查询档案中探伤页面提取出来的字段信息
     @GetMapping("/{archiveId}/{fileId}/fields")
-    @ResponseBody
+    @ResponseBody//方法返回的数据直接转换成 JSON 响应给前端
     @RequiresPermissions("archiveFileView")
     public AjaxResult fields(@PathVariable long archiveId, @PathVariable long fileId) {
-        //探伤页字段结果
         AccessScope scope = accessScope();
+        //获取当前登录用户的数据访问范围(如"当前用户能够查看哪些档案,哪些管理权限,密级等待)
         return AjaxResult.success(struct.fields(archiveId, fileId, getLoginName(), scope.admin(),
             scope.categoryAllowed(), scope.maxSecretLevel()));
+        //传入参数,调用fields()方法,真正查询档案的探伤字段
     }
 
+    //查询档案中识别出来的标记候选结果，以及已经确认的标记结果
     @GetMapping("/{archiveId}/{fileId}/marks")
     @ResponseBody
     @RequiresPermissions("archiveFileView")
     public AjaxResult marks(@PathVariable long archiveId, @PathVariable long fileId,
                             @RequestParam(required = false) Integer pageNo) {
-        //标记候选与已确认结果
         AccessScope scope = accessScope();
+        //获取当前登录用户的数据访问范围(如"当前用户能够查看哪些档案,哪些管理权限,密级等待)
         return AjaxResult.success(struct.marks(archiveId, fileId, pageNo, getLoginName(), scope.admin(),
             scope.categoryAllowed(), scope.maxSecretLevel()));
+        //传入参数,调用marks()方法获取标记候选和已确认的标记结果
     }
 
+    //saveMark()用于把用户人工确认后的标记结果保存到数据库
     @PostMapping("/{archiveId}/{fileId}/marks/{pageNo}")
     @ResponseBody
     @RequiresPermissions("archiveFileView")
     @Log(title = "档案探伤标记确认", businessType = BusinessType.UPDATE)
     public AjaxResult saveMarks(@PathVariable long archiveId, @PathVariable long fileId, @PathVariable int pageNo,
                                 @RequestBody List<Map<String, Object>> payload) {
-        //整页覆盖保存人工确认的标记
+        //传入参数(档案id,文件id,pdf页码,保存前端提交的全部标记数据payload)
         AccessScope scope = accessScope();
+        //获取当前用户权限
         List<ArchiveOcrMark> marks = new ArrayList<>();
+        //创建一个新的集合
         if (payload != null) {
             for (Map<String, Object> item : payload) marks.add(toMark(item));
+            //把前端数据对象转成ArchiveOcrMarks对象并放入marks集合中
         }
         struct.saveMarks(archiveId, fileId, pageNo, marks, getLoginName(), getUserId(), scope.admin(),
             scope.categoryAllowed(), scope.maxSecretLevel());
+        //调用service层的saveMarks()真正进行人工标记结果的保存
         return AjaxResult.success();
+        //返回成功响应的提示(如:保存成功)
     }
 
     /**
