@@ -14,7 +14,8 @@
     "pages/archiving/location/location",
     "pages/archiving/status/status",
     "pages/borrow/detail/detail",
-    "pages/borrow/renew/renew"
+    "pages/borrow/renew/renew",
+    "pages/reading/reading"
   ],
   "window": {
     "navigationBarTitleText": "档案管理系统",

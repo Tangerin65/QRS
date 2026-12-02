@@ -105,7 +105,8 @@ public class ArchiveController extends BaseController {
     }
 
     private boolean canSearchAttachments() {
-        return permissions.hasFunction("archiveFileView") && attachmentIndex.isAvailable();
+        return permissions.hasFunction("archiveFileView") && permissions.hasFunction("archiveFilePreview")
+            && attachmentIndex.isAvailable();
     }
 
     @InitBinder("searchQuery")
@@ -126,6 +127,7 @@ public class ArchiveController extends BaseController {
         model.addAttribute("categories", catalog.registrationChoices("", categoryScope(
                 com.ruoyi.system.service.ArchivePermissionService.Action.VIEW)));
         model.addAttribute("secretOptions", secretLevels.options());
+        model.addAttribute("canRead", permissions.hasFunction("archiveFileView"));
         model.addAttribute("canView", permissions.hasFunction("archiveView"));
         model.addAttribute("canSearchAttachments", canSearchAttachments());
         model.addAttribute("tags", tags.list("", null));
@@ -222,6 +224,7 @@ public class ArchiveController extends BaseController {
         model.addAttribute("canDeleteSubmitted", false);
         model.addAttribute("canImport", permissions.hasFunction("archiveImport"));
         model.addAttribute("canExport", permissions.hasFunction("archiveExport"));
+        model.addAttribute("canRead", permissions.hasFunction("archiveFileView"));
         model.addAttribute("canView", permissions.hasFunction("archiveView"));
         model.addAttribute("canFiles", permissions.hasFunction("archiveFileView"));
         model.addAttribute("retentionOptions", dictTypes.selectDictDataByType("arc_retention_period"));

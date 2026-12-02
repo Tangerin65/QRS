@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org">
+<head><th:block th:include="include :: header('预览规则')" /></head>
+<body class="gray-bg"><div class="container-div"><div class="row">
+    <div class="col-sm-12 search-collapse"><form id="rule-search"><div class="select-list"><ul>
+        <li>规则名称：<input name="keyword" maxlength="80"></li>
+        <li>格式：<input name="extension" maxlength="16" placeholder="如pdf"></li>
+        <li>状态：<select name="status"><option value="">全部</option><option value="active">启用</option><option value="disabled">停用</option></select></li>
+        <li>排序：<select name="sort"><option value="">默认排序</option><option value="extension">文件格式</option><option value="name">规则名称</option><option value="newest">最新新增</option></select></li>
+        <li><button class="btn btn-primary btn-rounded btn-sm" type="submit"><i class="fa fa-search"></i> 搜索</button>
+            <button class="btn btn-warning btn-rounded btn-sm" type="reset">重置</button></li>
+    </ul></div></form></div>
+    <div id="toolbar" class="btn-group-sm">
+        <button class="btn btn-success" id="add-rule"><i class="fa fa-plus"></i> 新增</button>
+        <button class="btn btn-info" id="import-rules"><i class="fa fa-upload"></i> 导入</button>
+        <button class="btn btn-warning" id="export-rules"><i class="fa fa-download"></i> 导出</button>
+        <button class="btn btn-default" id="print-rules"><i class="fa fa-print"></i> 打印统计</button>
+        <a class="btn btn-default" th:href="@{/records/preview-rules/template}">导入模板</a>
+        <input id="rule-import-file" type="file" accept=".xlsx,.xls" hidden>
+    </div>
+    <div class="col-sm-12 select-table table-striped">
+        <p id="rule-summary"></p>
+        <p class="text-muted">操作权限与格式规则同时生效。停用代替删除，保留规则和审计记录。PDF、图片及正文副本均需实际解析成功才能预览。</p>
+        <table id="bootstrap-table"></table>
+    </div>
+</div></div>
+<div class="modal fade" id="rule-modal" tabindex="-1" role="dialog" aria-label="预览规则">
+<div class="modal-dialog"><div class="modal-content"><form id="rule-form">
+    <div class="modal-header"><button type="button" class="close" data-dismiss="modal">×</button><h4 id="rule-modal-title">预览规则</h4></div>
+    <div class="modal-body"><input name="id" type="hidden"><input name="revision" type="hidden">
+        <div class="form-group"><label>规则名称</label><input class="form-control" name="name" required maxlength="80"></div>
+        <div class="form-group"><label>文件格式</label><input class="form-control" name="extension" required maxlength="16" pattern="[A-Za-z0-9]{1,16}" placeholder="如pdf，不含点"></div>
+        <div class="form-group">
+            <label class="checkbox-inline"><input name="preview" type="checkbox">允许预览</label>
+            <label class="checkbox-inline"><input name="download" type="checkbox">允许下载</label>
+            <label class="checkbox-inline"><input name="print" type="checkbox">允许打印</label>
+            <label class="checkbox-inline"><input name="watermark" type="checkbox">添加水印</label>
+        </div>
+        <div class="form-group"><label>水印文字</label><input class="form-control" name="watermarkText" maxlength="80"><p class="help-block">水印同时包含当前账号和日期；非公开密级档案强制添加水印。</p></div>
+        <div class="row"><div class="col-sm-6 form-group"><label>状态</label><select class="form-control" name="status"><option value="active">启用</option><option value="disabled">停用</option></select></div>
+            <div class="col-sm-6 form-group"><label>排序</label><input class="form-control" name="sortOrder" type="number" min="0" max="999999" required value="0"></div></div>
+    </div><div class="modal-footer"><button type="submit" class="btn btn-primary" id="save-rule">保存</button><button type="button" class="btn btn-default" data-dismiss="modal">关闭</button></div>
+</form></div></div></div>
+<th:block th:include="include :: footer" /><script th:src="@{/js/archive/preview-rules.js}"></script></body></html>

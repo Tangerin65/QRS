@@ -1,0 +1,27 @@
+<view class="page reading-page">
+  <request-state wx:if="{{status !== 'success'}}" status="{{status}}" message="{{message}}" bind:retry="retry" />
+  <block wx:else>
+    <view class="card reading-header"><text class="page-title">{{archive.title}}</text><text class="reading-meta">{{archive.archiveCode}} · {{archive.categoryName}}</text><text wx:if="{{archive.summary}}" class="reading-summary">{{archive.summary}}</text></view>
+    <view class="card reading-files">
+      <view wx:for="{{archive.files}}" wx:key="fileId" class="reading-file">
+        <text class="file-name">{{item.name}}</text><text class="reading-meta">{{item.extension}} · {{item.sizeText}} · V{{item.version}}</text>
+        <view class="file-actions">
+          <button wx:if="{{item.preview}}" class="primary-button" size="mini" data-id="{{item.fileId}}" bindtap="preview" disabled="{{busy}}">预览</button>
+          <button wx:if="{{item.download}}" class="secondary-button" size="mini" data-id="{{item.fileId}}" bindtap="download" disabled="{{busy}}">下载／导出原件</button>
+          <text wx:if="{{!item.preview && !item.download}}" class="reading-meta">暂无可用操作</text>
+        </view>
+      </view>
+      <text wx:if="{{!archive.files.length}}" class="reading-empty">暂无有效附件</text>
+    </view>
+    <view wx:if="{{document}}" class="card reading-viewer">
+      <text class="file-name">{{document.name}}</text><text class="reading-meta">{{document.note}}</text>
+      <view class="reading-controls"><button size="mini" bindtap="zoomOut">缩小</button><button size="mini" bindtap="zoomIn">放大</button><button size="mini" bindtap="rotate">旋转</button><button size="mini" bindtap="closePreview">关闭</button></view>
+      <scroll-view class="reading-canvas" scroll-x scroll-y>
+        <image wx:if="{{imagePath}}" src="{{imagePath}}" mode="widthFix" style="width:{{zoom*100}}%;transform:rotate({{rotation}}deg);" show-menu-by-longpress="{{false}}" />
+        <text wx:if="{{busy}}" class="reading-empty">页面加载中…</text>
+      </scroll-view>
+      <view class="reading-pages"><button size="mini" bindtap="previous" disabled="{{busy || page<=1}}">上一页</button><text>{{page}} / {{document.pages}}</text><button size="mini" bindtap="next" disabled="{{busy || page>=document.pages}}">下一页</button></view>
+    </view>
+    <text wx:if="{{message}}" class="reading-error">{{message}}</text>
+  </block>
+</view>
