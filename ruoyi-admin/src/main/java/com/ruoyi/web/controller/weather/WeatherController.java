@@ -1,4 +1,4 @@
-﻿package com.ruoyi.web.controller.weather;
+package com.ruoyi.web.controller.weather;
 
 import com.ruoyi.common.annotation.Log;
 import com.ruoyi.common.core.controller.BaseController;

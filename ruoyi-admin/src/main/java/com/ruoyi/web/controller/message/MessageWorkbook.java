@@ -1,4 +1,4 @@
-﻿package com.ruoyi.web.controller.message;
+package com.ruoyi.web.controller.message;
 
 import com.ruoyi.system.domain.BizMessage;
 import com.ruoyi.system.domain.BizNotice;
