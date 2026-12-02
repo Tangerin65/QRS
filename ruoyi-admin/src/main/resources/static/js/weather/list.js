@@ -237,7 +237,11 @@ var weather = (function () {
             $.post(prefix + "/collect/now", {}, function (res) {
                 if (res.code !== 0) return $.modal.alertWarning(res.msg);
                 var d = res.data || {};
-                $.modal.msgSuccess("采集完成：入库 " + (d.accepted || 0) + " 条，失败城市 " + (d.failed || 0) + " 个");
+                var detail = "城市总数 " + (d.citiesTotal == null ? "-" : d.citiesTotal) +
+                    "，跳过 " + (d.skipped || 0) + "，失败 " + (d.failed || 0) +
+                    "，入库 " + (d.accepted || 0) + " 条";
+                if (d.busy) detail = "上一次采集尚未完成，请稍后再试";
+                $.modal.alertWarning("采集结果：" + detail);
                 refreshAll();
             });
         });
