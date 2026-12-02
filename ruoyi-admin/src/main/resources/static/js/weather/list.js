@@ -232,6 +232,17 @@ var weather = (function () {
         });
     }
 
+    function collectNow() {
+        $.modal.confirm("立即从 Open-Meteo 采集各城市天气并入库？", function () {
+            $.post(prefix + "/collect/now", {}, function (res) {
+                if (res.code !== 0) return $.modal.alertWarning(res.msg);
+                var d = res.data || {};
+                $.modal.msgSuccess("采集完成：入库 " + (d.accepted || 0) + " 条，失败城市 " + (d.failed || 0) + " 个");
+                refreshAll();
+            });
+        });
+    }
+
     function openStatistics() {
         $.post(prefix + "/statistics", queryParams(), function (res) {
             if (res.code !== 0) return $.modal.alertWarning(res.msg);
@@ -316,6 +327,7 @@ var weather = (function () {
         fillCity: fillCity,
         saveCity: saveCity,
         openStatistics: openStatistics,
+        collectNow: collectNow,
         exportExcel: exportExcel,
         print: print,
         openImport: openImport,

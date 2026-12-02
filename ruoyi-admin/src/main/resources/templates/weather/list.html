@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh" xmlns:th="http://www.thymeleaf.org" xmlns:shiro="http://www.pollix.at/thymeleaf/shiro">
 <head>
     <th:block th:include="include :: header('气象管理')" />
@@ -28,6 +28,7 @@
         </div>
 
         <div class="btn-group-sm" id="toolbar" role="group">
+            <a class="btn btn-success" shiro:hasPermission="weatherManage" onclick="weather.collectNow()"><i class="fa fa-refresh"></i> 立即采集</a>
             <a class="btn btn-success" shiro:hasPermission="weatherManage" onclick="weather.openAdd()"><i class="fa fa-plus"></i> 新增记录</a>
             <a class="btn btn-info" shiro:hasPermission="weatherManage" onclick="weather.openImport()"><i class="fa fa-upload"></i> Excel导入</a>
             <a class="btn btn-warning" shiro:hasPermission="weatherExport" onclick="weather.exportExcel()"><i class="fa fa-download"></i> 导出</a>
@@ -122,6 +123,6 @@
         canExport: /*[[${canExport}]]*/ false
     };
 </script>
-<script th:src="@{/js/weather/list.js(v='20261128-b')}"></script>
+<script th:src="@{/js/weather/list.js(v='20261203-b')}"></script>
 </body>
 </html>
