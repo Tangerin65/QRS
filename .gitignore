@@ -63,3 +63,8 @@ mini-program/.idea/
 ######################################################################
 # 本地数据库备份（结构+数据，不入库）
 /.backup/
+
+# Qt 采集器编译产物
+tools/qt-weather-collector/release/
+tools/qt-weather-collector/*.o
+tools/qt-weather-collector/main.moc

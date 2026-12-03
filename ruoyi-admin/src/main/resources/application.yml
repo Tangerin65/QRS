@@ -55,6 +55,10 @@ weather:
   data-source: open-meteo
   collect-token: ${QRS_WEATHER_TOKEN:qrs-weather-dev-token}
   source-url: ${QRS_WEATHER_URL:https://api.open-meteo.com/v1/forecast}
+  collect:
+    enabled: true
+    days: 7
+    cron: "0 0/30 * * * ?"
 
 # 开发环境配置
 server:
