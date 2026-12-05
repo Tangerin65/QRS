@@ -16,6 +16,7 @@
     "pages/borrow/detail/detail",
     "pages/borrow/renew/renew",
     "pages/reading/reading",
+    "pages/appraisal/hub/hub",
     "pages/appraisal/due/due",
     "pages/appraisal/extend/extend",
     "pages/appraisal/destroy/destroy"

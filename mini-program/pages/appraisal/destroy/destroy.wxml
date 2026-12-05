@@ -14,15 +14,12 @@
     <view wx:for="{{rows}}" wx:key="destroyId" class="card item">
       <view class="item-head">
         <text class="item-code">{{item.destroyNo}}</text>
-        <text class="tag tag-{{item.status === 'EXECUTED' ? 'pass' : (item.status === 'REJECTED' ? 'fail' : (item.status === 'APPROVED' ? 'info' : 'warn'))}}">{{item.statusLabel}}</text>
+        <text class="tag tag-{{item.status}}">{{item.statusLabel}}</text>
       </view>
-      <view class="kv">
-        <text class="kv-key">档案数</text>
-        <text class="kv-val">{{item.archiveCount}} 件</text>
-      </view>
-      <view class="kv">
-        <text class="kv-key">原因</text>
-        <text class="kv-val">{{item.reason}}</text>
+      <text class="item-title">{{item.reason}}</text>
+      <view class="tags">
+        <text class="tag">档案 {{item.archiveCount}} 件</text>
+        <text wx:if="{{item.executeTime}}" class="tag tag-pass">已执行</text>
       </view>
       <view class="kv">
         <text class="kv-key">申请人</text>
@@ -42,7 +39,7 @@
       </view>
     </view>
 
-    <view wx:if="{{hasMore}}" class="more-wrap">
+    <view wx:if="{{hasMore}}" class="more-button">
       <button class="secondary-button" loading="{{loadingMore}}" bindtap="loadMore">加载更多</button>
     </view>
   </block>

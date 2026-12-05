@@ -8,9 +8,9 @@
 
   <button wx:if="{{!panelOpen}}" class="primary-button m11-open" bindtap="openPanel">申请延期</button>
 
-  <view wx:if="{{panelOpen}}" class="card m11-form">
+  <view wx:if="{{panelOpen}}" class="card item">
     <view class="m11-panel-head">
-      <text class="detail-label">选择档案</text>
+      <text class="item-title">选择档案</text>
       <text class="expand" bindtap="closePanel">收起</text>
     </view>
 
@@ -40,7 +40,7 @@
     <textarea class="m11-textarea" maxlength="500" placeholder="填写延期的依据与理由"
               value="{{reason}}" bindinput="onReason" />
 
-    <text wx:if="{{candidateError}}" class="error-text">{{candidateError}}</text>
+    <text wx:if="{{candidateError}}" class="action-error">{{candidateError}}</text>
 
     <button class="primary-button m11-submit" loading="{{submitting}}" bindtap="submitApply">提交申请</button>
   </view>
@@ -53,15 +53,16 @@
     <view wx:for="{{rows}}" wx:key="extendId" class="card item">
       <view class="item-head">
         <text class="item-code">{{item.archiveCode}}</text>
-        <text class="tag tag-{{item.status === 'APPROVED' ? 'pass' : (item.status === 'REJECTED' ? 'fail' : (item.status === 'WITHDRAWN' ? 'info' : 'warn'))}}">{{item.statusLabel}}</text>
+        <text class="tag tag-{{item.status}}">{{item.statusLabel}}</text>
       </view>
       <text class="item-title">{{item.title}}</text>
-      <view class="kv">
-        <text class="kv-key">到期日</text>
-        <text class="kv-val">{{item.originalDueDate}} → {{item.newDueDate}}（{{item.extendYears}} 年）</text>
+      <view class="tags">
+        <text class="tag">原到期 {{item.originalDueDate}}</text>
+        <text class="tag tag-PENDING">延至 {{item.newDueDate}}</text>
+        <text class="tag">延期 {{item.extendYears}} 年</text>
       </view>
       <view class="kv">
-        <text class="kv-key">理由</text>
+        <text class="kv-key">延期理由</text>
         <text class="kv-val">{{item.reason}}</text>
       </view>
       <view class="kv">
@@ -74,7 +75,7 @@
       </view>
     </view>
 
-    <view wx:if="{{hasMore}}" class="more-wrap">
+    <view wx:if="{{hasMore}}" class="more-button">
       <button class="secondary-button" loading="{{loadingMore}}" bindtap="loadMore">加载更多</button>
     </view>
   </block>

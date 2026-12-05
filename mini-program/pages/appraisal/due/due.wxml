@@ -4,7 +4,7 @@
     <text class="list-sub">共 {{total}} 件已到期且尚未登记意见 · 点条目登记处置建议</text>
   </view>
 
-  <view class="m11-note">登记后该档案本次到期不再出现在清单；意见只作建议，不改变档案状态与期限。</view>
+  <view class="m11-note">登记后该档案本次到期不再出现在清单；意见只作处置建议，不改变档案状态与期限。</view>
 
   <request-state wx:if="{{status === 'loading'}}" status="loading" />
   <request-state wx:elif="{{status === 'error'}}" status="error" message="{{error}}" bind:retry="retry" />
@@ -15,11 +15,16 @@
       <view data-id="{{item.archiveId}}" bindtap="toggle">
         <view class="item-head">
           <text class="item-code">{{item.archiveCode}}</text>
-          <text class="tag tag-due">已到期</text>
+          <text class="tag tag-expired">已到期</text>
         </view>
         <text class="item-title">{{item.title}}</text>
+        <view class="tags">
+          <text class="tag">保管期限 {{item.retentionName}}</text>
+          <text class="tag">到期日 {{item.retentionEndDate}}</text>
+          <text wx:if="{{item.archiveDate}}" class="tag">归档 {{item.archiveDate}}</text>
+        </view>
         <view class="item-foot">
-          <text class="foot-note">{{item.retentionName}} · 到期 {{item.retentionEndDate}}</text>
+          <text class="foot-note">共 {{total}} 件待登记</text>
           <text class="expand">{{expandedId === '' + item.archiveId ? '收起' : '登记意见'}}</text>
         </view>
       </view>
@@ -36,7 +41,7 @@
         <textarea class="m11-textarea" maxlength="500" placeholder="填写作出该建议的事实与制度依据"
                   value="{{basis}}" bindinput="onBasis" />
 
-        <text wx:if="{{actionError}}" class="error-text">{{actionError}}</text>
+        <text wx:if="{{actionError}}" class="action-error">{{actionError}}</text>
 
         <button class="primary-button m11-submit" data-id="{{item.archiveId}}"
                 loading="{{submitting && submittingId === item.archiveId}}"
@@ -44,7 +49,7 @@
       </view>
     </view>
 
-    <view wx:if="{{hasMore}}" class="more-wrap">
+    <view wx:if="{{hasMore}}" class="more-button">
       <button class="secondary-button" loading="{{loadingMore}}" bindtap="loadMore">加载更多</button>
     </view>
   </block>

@@ -55,45 +55,4 @@ const sections = [
     hint: '含 {n} 件期限无法识别',
     hintKey: 'unknownRetention'
   },
-  {
-    key: 'appraisalDue',
-    module: 'M11',
-    title: '到期鉴定',
-    desc: '到期档案的处置建议登记与回看',
-    path: '/pages/appraisal/due/due',
-    glyph: '鉴',
-    tone: 'amber',
-    valueKey: 'dueTotal',
-    valueUnit: '件到期',
-    hint: '',
-    hintKey: ''
-  },
-  {
-    key: 'appraisalExtend',
-    module: 'M11',
-    title: '期限延期',
-    desc: '申请保管期限延期并查看审批进度',
-    path: '/pages/appraisal/extend/extend',
-    glyph: '延',
-    tone: 'violet',
-    valueKey: 'myExtend',
-    valueUnit: '条申请',
-    hint: '',
-    hintKey: ''
-  },
-  {
-    key: 'appraisalDestroy',
-    module: 'M11',
-    title: '销毁进度',
-    desc: '销毁单审批与执行进度（只读，不提供执行）',
-    path: '/pages/appraisal/destroy/destroy',
-    glyph: '销',
-    tone: 'red',
-    valueKey: 'destroyOrders',
-    valueUnit: '张',
-    hint: '',
-    hintKey: ''
-  }
 ];
-
-module.exports = sections;
