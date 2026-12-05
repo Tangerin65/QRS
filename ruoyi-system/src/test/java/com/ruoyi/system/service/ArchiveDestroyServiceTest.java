@@ -265,6 +265,12 @@ class ArchiveDestroyServiceTest {
         assertTrue(assertThrows(ServiceException.class,
             () -> service.applyExtend(extend(42L, 5, "理由"), ACTOR, SCOPE)).getMessage().contains("永久"));
 
+        //永久档案通常没有到期日：提示应为「永久保管档案不需要延期」，而不是「没有保管到期日」
+        mapper.facts.put(45L, fact(45, "ARCHIVED", "PERMANENT", "永久", null));
+        String permanentMessage = assertThrows(ServiceException.class,
+            () -> service.applyExtend(extend(45L, 5, "理由"), ACTOR, SCOPE)).getMessage();
+        assertTrue(permanentMessage.contains("永久"), "应优先提示永久无需延期，实际：" + permanentMessage);
+
         mapper.facts.put(43L, fact(43, "ARCHIVED", "X99", "长期", LocalDate.of(2026, 11, 20)));
         assertTrue(assertThrows(ServiceException.class,
             () -> service.applyExtend(extend(43L, 5, "理由"), ACTOR, SCOPE)).getMessage().contains("无法识别"));

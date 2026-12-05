@@ -431,12 +431,15 @@ public class ArchiveDestroyService {
         if (!ArchiveArchivingService.ARCHIVED.equals(fact.getArchiveStatus())) {
             throw new ServiceException("只有已归档档案可以申请延期");
         }
-        LocalDate due = fact.getRetentionEndDate();
-        if (due == null) throw new ServiceException("该档案没有保管到期日，不能申请延期");
+        //先判永久：永久档案没有到期日，直接给出「无需延期」比「没有到期日」更准确
         RetentionSpec spec = archiving.resolveRetention(fact.getRetentionCode(), fact.getRetentionName(),
             retentionDictionary());
+        if (spec.recognized() && spec.permanent()) {
+            throw new ServiceException("永久保管档案不需要延期");
+        }
+        LocalDate due = fact.getRetentionEndDate();
+        if (due == null) throw new ServiceException("该档案没有保管到期日，不能申请延期");
         if (!spec.recognized()) throw new ServiceException("保管期限无法识别，不能申请延期");
-        if (spec.permanent()) throw new ServiceException("永久保管档案不需要延期");
         if (mapper.selectOpenExtendOfArchive(command.getArchiveId()) != null) {
             throw new ServiceException("该档案已有未审的延期申请");
         }
