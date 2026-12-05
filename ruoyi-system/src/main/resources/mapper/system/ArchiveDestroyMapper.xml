@@ -1,0 +1,405 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.ArchiveDestroyMapper">
+
+    <resultMap id="DestroyResult" type="com.ruoyi.system.domain.ArchiveDestroy">
+        <id property="destroyId" column="destroy_id"/>
+        <result property="destroyNo" column="destroy_no"/>
+        <result property="reason" column="reason"/>
+        <result property="basis" column="basis"/>
+        <result property="archiveCount" column="archive_count"/>
+        <result property="status" column="status"/>
+        <result property="applicantId" column="applicant_id"/>
+        <result property="applicantName" column="applicant_name"/>
+        <result property="applyTime" column="apply_time"/>
+        <result property="firstApproverId" column="first_approver_id"/>
+        <result property="firstApproverName" column="first_approver_name"/>
+        <result property="firstApproveTime" column="first_approve_time"/>
+        <result property="firstOpinion" column="first_opinion"/>
+        <result property="secondApproverId" column="second_approver_id"/>
+        <result property="secondApproverName" column="second_approver_name"/>
+        <result property="secondApproveTime" column="second_approve_time"/>
+        <result property="secondOpinion" column="second_opinion"/>
+        <result property="rejectReason" column="reject_reason"/>
+        <result property="withdrawReason" column="withdraw_reason"/>
+        <result property="executorId" column="executor_id"/>
+        <result property="executorName" column="executor_name"/>
+        <result property="executeTime" column="execute_time"/>
+        <result property="executeScope" column="execute_scope"/>
+        <result property="reviewDetail" column="review_detail"/>
+        <result property="deptId" column="dept_id"/>
+        <result property="version" column="version"/>
+    </resultMap>
+
+    <resultMap id="DestroyItemResult" type="com.ruoyi.system.domain.ArchiveDestroyItem">
+        <id property="itemId" column="item_id"/>
+        <result property="destroyId" column="destroy_id"/>
+        <result property="archiveId" column="archive_id"/>
+        <result property="archiveCode" column="archive_code"/>
+        <result property="title" column="title"/>
+        <result property="categoryId" column="category_id"/>
+        <result property="secretLevel" column="secret_level"/>
+        <result property="retentionName" column="retention_name"/>
+        <result property="retentionCode" column="retention_code"/>
+        <result property="retentionEndDate" column="retention_end_date"/>
+        <result property="archiveDate" column="archive_date"/>
+        <result property="archiveStatus" column="archive_status"/>
+        <result property="opinionId" column="opinion_id"/>
+        <result property="itemResult" column="item_result"/>
+        <result property="skipReason" column="skip_reason"/>
+    </resultMap>
+
+    <resultMap id="ExtendResult" type="com.ruoyi.system.domain.RetentionExtend">
+        <id property="extendId" column="extend_id"/>
+        <result property="archiveId" column="archive_id"/>
+        <result property="archiveCode" column="archive_code"/>
+        <result property="title" column="title"/>
+        <result property="originalDueDate" column="original_due_date"/>
+        <result property="newDueDate" column="new_due_date"/>
+        <result property="extendYears" column="extend_years"/>
+        <result property="reason" column="reason"/>
+        <result property="status" column="status"/>
+        <result property="applicantId" column="applicant_id"/>
+        <result property="applicantName" column="applicant_name"/>
+        <result property="applyTime" column="apply_time"/>
+        <result property="approverId" column="approver_id"/>
+        <result property="approverName" column="approver_name"/>
+        <result property="approveTime" column="approve_time"/>
+        <result property="approveOpinion" column="approve_opinion"/>
+        <result property="deptId" column="dept_id"/>
+        <result property="version" column="version"/>
+    </resultMap>
+
+    <!-- ================= 销毁单 ================= -->
+
+    <sql id="destroyColumns">
+        d.destroy_id,d.destroy_no,d.reason,d.basis,d.archive_count,d.status,
+        d.applicant_id,d.applicant_name,d.apply_time,
+        d.first_approver_id,d.first_approver_name,d.first_approve_time,d.first_opinion,
+        d.second_approver_id,d.second_approver_name,d.second_approve_time,d.second_opinion,
+        d.reject_reason,d.withdraw_reason,
+        d.executor_id,d.executor_name,d.execute_time,d.execute_scope,d.review_detail,
+        d.dept_id,d.version
+    </sql>
+
+    <select id="selectDestroyList" resultMap="DestroyResult">
+        select <include refid="destroyColumns"/>
+        from arc_destroy d
+        where 1 = 1
+        <!-- 数据范围片段以档案表别名 a 生成，这里按「任一明细档案可见」收敛 -->
+        <if test="visibleScope != null and visibleScope != ''">
+            and exists (
+                select 1 from arc_destroy_item i
+                join arc_archive a on a.archive_id = i.archive_id and a.del_flag = '0'
+                where i.destroy_id = d.destroy_id and (${visibleScope})
+            )
+        </if>
+        <if test="destroyNo != null and destroyNo != ''">
+            and d.destroy_no like concat('%', #{destroyNo}, '%')
+        </if>
+        <if test="status != null and status != ''">and d.status = #{status}</if>
+        <if test="dateFrom != null and dateFrom != ''">
+            and d.apply_time &gt;= concat(#{dateFrom}, ' 00:00:00')
+        </if>
+        <if test="dateTo != null and dateTo != ''">
+            and d.apply_time &lt;= concat(#{dateTo}, ' 23:59:59')
+        </if>
+        <if test="archiveCode != null and archiveCode != '' or title != null and title != ''">
+            and exists (
+                select 1 from arc_destroy_item i
+                where i.destroy_id = d.destroy_id
+                <if test="archiveCode != null and archiveCode != ''">
+                    and i.archive_code like concat('%', #{archiveCode}, '%')
+                </if>
+                <if test="title != null and title != ''">
+                    and i.title like concat('%', #{title}, '%')
+                </if>
+            )
+        </if>
+        order by
+        <choose>
+            <when test="sortBy == 'destroyNo'">d.destroy_no</when>
+            <when test="sortBy == 'archiveCount'">d.archive_count</when>
+            <when test="sortBy == 'status'">d.status</when>
+            <otherwise>d.apply_time</otherwise>
+        </choose>
+        <choose>
+            <when test="sortOrder == 'asc'">asc</when>
+            <otherwise>desc</otherwise>
+        </choose>
+        , d.destroy_id desc
+    </select>
+
+    <select id="selectDestroyById" resultMap="DestroyResult">
+        select <include refid="destroyColumns"/>
+        from arc_destroy d
+        where d.destroy_id = #{destroyId}
+    </select>
+
+    <select id="selectDestroyItems" resultMap="DestroyItemResult">
+        select item_id,destroy_id,archive_id,archive_code,title,category_id,secret_level,retention_name,
+               retention_end_date,archive_date,opinion_id,item_result,skip_reason
+        from arc_destroy_item
+        where destroy_id = #{destroyId}
+        order by item_id asc
+    </select>
+
+    <insert id="insertDestroy" parameterType="com.ruoyi.system.domain.ArchiveDestroy"
+            useGeneratedKeys="true" keyProperty="destroyId">
+        insert into arc_destroy(
+            destroy_no,reason,basis,archive_count,status,applicant_id,applicant_name,apply_time,
+            dept_id,version,create_by,create_time)
+        values(
+            #{destroyNo},#{reason},#{basis},#{archiveCount},#{status},#{applicantId},#{applicantName},#{applyTime},
+            #{deptId},1,#{applicantName},#{applyTime})
+    </insert>
+
+    <insert id="insertDestroyItem" parameterType="com.ruoyi.system.domain.ArchiveDestroyItem"
+            useGeneratedKeys="true" keyProperty="itemId">
+        insert into arc_destroy_item(
+            destroy_id,archive_id,archive_code,title,category_id,secret_level,retention_name,
+            retention_end_date,archive_date,opinion_id,item_result,skip_reason)
+        values(
+            #{destroyId},#{archiveId},#{archiveCode},#{title},#{categoryId},#{secretLevel},#{retentionName},
+            #{retentionEndDate},#{archiveDate},#{opinionId},#{itemResult},#{skipReason})
+    </insert>
+
+    <update id="approveFirst">
+        update arc_destroy set status='APPROVING',first_approver_id=#{approverId},
+            first_approver_name=#{approverName},first_approve_time=now(),first_opinion=#{opinion},
+            version=version+1,update_by=#{approverName},update_time=now()
+        where destroy_id=#{destroyId} and version=#{version} and status='PENDING'
+    </update>
+
+    <update id="approveSecond">
+        update arc_destroy set status='APPROVED',second_approver_id=#{approverId},
+            second_approver_name=#{approverName},second_approve_time=now(),second_opinion=#{opinion},
+            version=version+1,update_by=#{approverName},update_time=now()
+        where destroy_id=#{destroyId} and version=#{version} and status='APPROVING'
+    </update>
+
+    <update id="reject">
+        update arc_destroy set status='REJECTED',reject_reason=#{rejectReason},
+            version=version+1,update_time=now()
+        where destroy_id=#{destroyId} and version=#{version} and status in ('PENDING','APPROVING')
+    </update>
+
+    <update id="withdraw">
+        update arc_destroy set status='WITHDRAWN',withdraw_reason=#{withdrawReason},
+            version=version+1,update_time=now()
+        where destroy_id=#{destroyId} and version=#{version} and status in ('PENDING','APPROVING')
+    </update>
+
+    <update id="execute">
+        update arc_destroy set status='EXECUTED',executor_id=#{executorId},executor_name=#{executorName},
+            execute_time=now(),execute_scope=#{executeScope},review_detail=#{reviewDetail},
+            version=version+1,update_by=#{executorName},update_time=now()
+        where destroy_id=#{destroyId} and version=#{version} and status='APPROVED'
+    </update>
+
+    <update id="updateItemResult">
+        update arc_destroy_item set item_result=#{itemResult},skip_reason=#{skipReason}
+        where item_id=#{itemId}
+    </update>
+
+    <!-- ================= 档案事实 ================= -->
+
+    <select id="selectArchiveFact" resultMap="DestroyItemResult">
+        select a.archive_id,a.archive_code,a.title,a.category_id,a.secret_level,a.retention_name,a.retention_code,               a.retention_end_date,a.archive_date,a.archive_status
+        from arc_archive a
+        where a.archive_id=#{archiveId} and a.del_flag='0'
+        <if test="visibleScope != null and visibleScope != ''">and (${visibleScope})</if>
+    </select>
+
+    <select id="selectArchiveFacts" resultMap="DestroyItemResult">
+        select a.archive_id,a.archive_code,a.title,a.category_id,a.secret_level,a.retention_name,a.retention_code,               a.retention_end_date,a.archive_date,a.archive_status
+        from arc_archive a
+        where a.del_flag='0' and a.archive_id in
+        <foreach collection="archiveIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
+    <!-- ================= 候选清单 ================= -->
+
+    <select id="selectDestroyCandidates" resultMap="DestroyItemResult">
+        select a.archive_id,a.archive_code,a.title,a.category_id,a.secret_level,a.retention_name,a.retention_code,               a.retention_end_date,a.archive_date,a.archive_status,
+               (select o.opinion_id from arc_appraisal_opinion o
+                where o.archive_id=a.archive_id and o.due_date=a.retention_end_date
+                  and o.opinion_type='SUGGEST_DESTROY'
+                order by o.opinion_id desc limit 1) opinion_id
+        from arc_archive a
+        where a.del_flag='0' and a.archive_status='ARCHIVED'
+          and a.retention_end_date is not null
+          and a.retention_end_date &lt;= #{today}
+        <if test="visibleScope != null and visibleScope != ''">and (${visibleScope})</if>
+        <if test="archiveCode != null and archiveCode != ''">
+            and a.archive_code like concat('%', #{archiveCode}, '%')
+        </if>
+        <if test="title != null and title != ''">
+            and a.title like concat('%', #{title}, '%')
+        </if>
+          and exists (select 1 from arc_appraisal_opinion o
+                      where o.archive_id=a.archive_id and o.due_date=a.retention_end_date
+                        and o.opinion_type='SUGGEST_DESTROY')
+          and not exists (select 1 from arc_destroy_item i
+                          join arc_destroy d on d.destroy_id=i.destroy_id
+                          where i.archive_id=a.archive_id
+                            and d.status in ('PENDING','APPROVING','APPROVED'))
+          and not exists (select 1 from arc_retention_extend e
+                          where e.archive_id=a.archive_id and e.status='PENDING')
+        order by a.retention_end_date asc, a.archive_id asc
+    </select>
+
+    <select id="selectExtendCandidates" resultMap="DestroyItemResult">
+        select a.archive_id,a.archive_code,a.title,a.category_id,a.secret_level,a.retention_name,a.retention_code,               a.retention_end_date,a.archive_date,a.archive_status
+        from arc_archive a
+        where a.del_flag='0' and a.archive_status='ARCHIVED'
+          and a.retention_end_date is not null
+          and a.retention_code in
+          <foreach collection="codes" item="code" open="(" separator="," close=")">#{code}</foreach>
+        <if test="visibleScope != null and visibleScope != ''">and (${visibleScope})</if>
+        <if test="archiveCode != null and archiveCode != ''">
+            and a.archive_code like concat('%', #{archiveCode}, '%')
+        </if>
+        <if test="title != null and title != ''">
+            and a.title like concat('%', #{title}, '%')
+        </if>
+          and not exists (select 1 from arc_retention_extend e
+                          where e.archive_id=a.archive_id and e.status='PENDING')
+          and not exists (select 1 from arc_destroy_item i
+                          join arc_destroy d on d.destroy_id=i.destroy_id
+                          where i.archive_id=a.archive_id
+                            and d.status in ('PENDING','APPROVING','APPROVED'))
+        order by a.retention_end_date asc, a.archive_id asc
+    </select>
+
+    <select id="selectOpenDestroyOfArchive" resultType="java.lang.Long">
+        select i.destroy_id
+        from arc_destroy_item i
+        join arc_destroy d on d.destroy_id = i.destroy_id
+        where i.archive_id = #{archiveId} and d.status in ('PENDING','APPROVING','APPROVED')
+        order by i.destroy_id desc limit 1
+    </select>
+
+    <select id="selectSuggestDestroyOpinion" resultType="java.lang.Long">
+        select opinion_id
+        from arc_appraisal_opinion
+        where archive_id = #{archiveId} and due_date = #{dueDate} and opinion_type = 'SUGGEST_DESTROY'
+        order by opinion_id desc limit 1
+    </select>
+
+    <update id="markArchiveDestroyed">
+        update arc_archive set archive_status='DESTROYED',update_by=#{actor},update_time=now(),
+            version=version+1
+        where archive_id=#{archiveId} and del_flag='0' and archive_status='ARCHIVED'
+    </update>
+
+    <!-- ================= 延期申请 ================= -->
+
+    <sql id="extendColumns">
+        e.extend_id,e.archive_id,e.archive_code,e.title,e.original_due_date,e.new_due_date,e.extend_years,
+        e.reason,e.status,e.applicant_id,e.applicant_name,e.apply_time,
+        e.approver_id,e.approver_name,e.approve_time,e.approve_opinion,e.dept_id,e.version
+    </sql>
+
+    <select id="selectExtendList" resultMap="ExtendResult">
+        select <include refid="extendColumns"/>
+        from arc_retention_extend e
+        where 1 = 1
+        <if test="visibleScope != null and visibleScope != ''">
+            and exists (
+                select 1 from arc_archive a
+                where a.archive_id = e.archive_id and a.del_flag = '0' and (${visibleScope})
+            )
+        </if>
+        <if test="extendStatus != null and extendStatus != ''">and e.status = #{extendStatus}</if>
+        <if test="archiveCode != null and archiveCode != ''">
+            and e.archive_code like concat('%', #{archiveCode}, '%')
+        </if>
+        <if test="title != null and title != ''">
+            and e.title like concat('%', #{title}, '%')
+        </if>
+        <if test="dateFrom != null and dateFrom != ''">
+            and e.apply_time &gt;= concat(#{dateFrom}, ' 00:00:00')
+        </if>
+        <if test="dateTo != null and dateTo != ''">
+            and e.apply_time &lt;= concat(#{dateTo}, ' 23:59:59')
+        </if>
+        order by
+        <choose>
+            <when test="sortBy == 'archiveCode'">e.archive_code</when>
+            <when test="sortBy == 'newDueDate'">e.new_due_date</when>
+            <otherwise>e.apply_time</otherwise>
+        </choose>
+        <choose>
+            <when test="sortOrder == 'asc'">asc</when>
+            <otherwise>desc</otherwise>
+        </choose>
+        , e.extend_id desc
+    </select>
+
+    <select id="selectExtendById" resultMap="ExtendResult">
+        select <include refid="extendColumns"/>
+        from arc_retention_extend e
+        where e.extend_id = #{extendId}
+    </select>
+
+    <insert id="insertExtend" parameterType="com.ruoyi.system.domain.RetentionExtend"
+            useGeneratedKeys="true" keyProperty="extendId">
+        insert into arc_retention_extend(
+            archive_id,archive_code,title,original_due_date,new_due_date,extend_years,reason,status,
+            applicant_id,applicant_name,apply_time,dept_id,version,create_by,create_time)
+        values(
+            #{archiveId},#{archiveCode},#{title},#{originalDueDate},#{newDueDate},#{extendYears},#{reason},#{status},
+            #{applicantId},#{applicantName},#{applyTime},#{deptId},1,#{applicantName},#{applyTime})
+    </insert>
+
+    <update id="approveExtend">
+        update arc_retention_extend set status='APPROVED',approver_id=#{approverId},
+            approver_name=#{approverName},approve_time=now(),approve_opinion=#{opinion},
+            version=version+1,update_by=#{approverName},update_time=now()
+        where extend_id=#{extendId} and version=#{version} and status='PENDING'
+    </update>
+
+    <update id="rejectExtend">
+        update arc_retention_extend set status='REJECTED',approver_id=#{approverId},
+            approver_name=#{approverName},approve_time=now(),approve_opinion=#{opinion},
+            version=version+1,update_by=#{approverName},update_time=now()
+        where extend_id=#{extendId} and version=#{version} and status='PENDING'
+    </update>
+
+    <update id="withdrawExtend">
+        update arc_retention_extend set status='WITHDRAWN',version=version+1,update_time=now()
+        where extend_id=#{extendId} and version=#{version} and status='PENDING'
+    </update>
+
+    <select id="selectOpenExtendOfArchive" resultType="java.lang.Long">
+        select extend_id from arc_retention_extend
+        where archive_id=#{archiveId} and status='PENDING'
+        order by extend_id desc limit 1
+    </select>
+
+    <update id="updateArchiveDueDate">
+        update arc_archive set retention_end_date=#{dueDate},version=version+1,
+            update_by=#{actor},update_time=now()
+        where archive_id=#{archiveId} and del_flag='0' and archive_status='ARCHIVED'
+    </update>
+
+    <!-- ================= 统计 ================= -->
+
+    <select id="selectDestroyStatistics" resultType="map">
+        select d.status, count(*) cnt
+        from arc_destroy d
+        where 1 = 1
+        <if test="visibleScope != null and visibleScope != ''">
+            and exists (
+                select 1 from arc_destroy_item i
+                join arc_archive a on a.archive_id = i.archive_id and a.del_flag = '0'
+                where i.destroy_id = d.destroy_id and (${visibleScope})
+            )
+        </if>
+        group by d.status
+        order by d.status
+    </select>
+</mapper>
