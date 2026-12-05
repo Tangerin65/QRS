@@ -76,7 +76,7 @@
                 <label for="submit-electronic">电子存储位置 <span class="text-danger">*</span></label>
                 <input id="submit-electronic" class="form-control" maxlength="500" placeholder="如 /data/archive/2026/QRS 或对象存储路径">
                 <p class="help-block">介质为电子或混合时必填，与小程序「加入批次」同一字段。</p></div>
-            <p class="help-block">归档前会逐条校验 7 项：状态、档号、题名、分类末级、保管期限可识别、附件、未结销毁。校验失败留在待归档并标记「待补正」，不自动退回草稿。</p>
+            <p class="help-block">归档前会逐条校验 8 项：状态、档号、题名、分类末级、模板元数据、保管期限可识别、附件、未结销毁。校验失败留在待归档并标记「待补正」，不自动退回草稿。</p>
         </div>
         <div class="modal-footer">
             <button class="btn btn-default" data-dismiss="modal">取消</button>
@@ -102,7 +102,7 @@
 <div class="modal fade" id="detail-modal" tabindex="-1" role="dialog">
     <div class="modal-dialog modal-lg" role="document"><div class="modal-content">
         <div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button><h4 class="modal-title">档案详情</h4></div>
-        <div class="modal-body"><pre id="detail-text" style="white-space:pre-wrap"></pre><h5>归档校验项</h5><ul id="detail-checks" class="m10-check-list"></ul><div id="detail-report"></div></div>
+        <div class="modal-body"><pre id="detail-text" style="white-space:pre-wrap"></pre><div id="detail-secret-editor" class="form-inline" style="display:none"><label for="detail-secret">核定密级：</label> <select id="detail-secret" class="form-control"></select> <button type="button" class="btn btn-primary" onclick="archiving.updateSecret()">保存密级</button><p class="text-muted">保存后需重新校验。</p></div><h5>归档校验项</h5><ul id="detail-checks" class="m10-check-list"></ul><div id="detail-report"></div></div>
     </div></div>
 </div>
 
@@ -118,6 +118,6 @@
 <script th:inline="javascript">
     var archivingFlags = { canReturn: /*[[${canReturn}]]*/ false };
 </script>
-<script th:src="@{/js/archive/archiving.js(v=5)}"></script>
+<script th:src="@{/js/archive/archiving.js(v=6)}"></script>
 </body>
 </html>

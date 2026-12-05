@@ -18,6 +18,7 @@
                             <option value="">全部分类</option>
                             <option th:each="item : ${categories}" th:value="${item.id()}" th:text="${item.path()}"></option>
                         </select></li>
+                        <li><label for="archive-tag-filter">标签：</label><select id="archive-tag-filter" name="tagId"><option value="">全部标签</option><option th:each="tag : ${tags}" th:value="${tag.id()}" th:text="${tag.name()}"></option></select></li>
                         <li><label for="secret-level">密级：</label><select id="secret-level" name="secretLevel">
                             <option value="">全部</option>
                             <option th:each="item : ${secretOptions}" th:value="${item.key}" th:text="${item.value}"></option>
@@ -82,7 +83,7 @@
         <div class="modal-footer"><button type="button" class="btn btn-default" data-dismiss="modal">关闭</button></div>
     </div></div>
 </div>
-<script th:inline="javascript">var canViewSearchDetail = /*[[${canView}]]*/ false;</script>
+<script th:inline="javascript">var canViewSearchDetail = /*[[${canView}]]*/ false; var canReadSearch = /*[[${canRead}]]*/ false;</script>
 <script th:src="@{/js/archive/search.js}"></script>
 </body>
 </html>

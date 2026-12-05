@@ -18,6 +18,9 @@ import com.ruoyi.system.service.ArchiveCatalogService;
 import com.ruoyi.system.service.IArchiveService;
 import com.ruoyi.system.service.ISysDictTypeService;
 import com.ruoyi.system.service.ArchiveSecretLevels;
+import com.ruoyi.system.service.ArchiveMetadataService;
+import com.ruoyi.system.service.ArchiveMetaManagementService;
+import com.ruoyi.system.service.ArchiveTagService;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.LocalDate;
@@ -25,6 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.LongPredicate;
 import org.apache.shiro.SecurityUtils;
+import org.apache.shiro.authz.annotation.Logical;
 import org.apache.shiro.authz.annotation.RequiresPermissions;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -52,20 +56,25 @@ public class ArchiveController extends BaseController {
     private final ArchiveSecretLevels secretLevels;
     private final ArchiveAttachmentIndexer attachmentIndex;
     private final ArchiveSearchPlans searchPlans;
+    private final ArchiveMetadataService metadata;
+    private final ArchiveMetaManagementService metaManagement;
+    private final ArchiveTagService tags;
     private final com.ruoyi.system.service.ArchivePermissionService permissions;
 
     private record AccessScope(LongPredicate categoryAllowed, List<Long> categoryIds, int maxSecretLevel) {}
 
     public ArchiveController(IArchiveService archives, ArchiveCatalogService catalog, ISysDictTypeService dictTypes,
                              ArchiveSecretLevels secretLevels, ArchiveAttachmentIndexer attachmentIndex,
-                             ArchiveSearchPlans searchPlans,
-                             com.ruoyi.system.service.ArchivePermissionService permissions) {
+                             ArchiveSearchPlans searchPlans, ArchiveMetadataService metadata,
+                             ArchiveMetaManagementService metaManagement, ArchiveTagService tags, com.ruoyi.system.service.ArchivePermissionService permissions) {
         this.archives = archives;
         this.catalog = catalog;
         this.dictTypes = dictTypes;
         this.secretLevels = secretLevels;
         this.attachmentIndex = attachmentIndex;
         this.searchPlans = searchPlans;
+        this.metadata = metadata;
+        this.metaManagement = metaManagement; this.tags = tags;
         this.permissions = permissions;
     }
 
@@ -96,12 +105,13 @@ public class ArchiveController extends BaseController {
     }
 
     private boolean canSearchAttachments() {
-        return permissions.hasFunction("archiveFileView") && attachmentIndex.isAvailable();
+        return permissions.hasFunction("archiveFileView") && permissions.hasFunction("archiveFilePreview")
+            && attachmentIndex.isAvailable();
     }
 
     @InitBinder("searchQuery")
     public void bindSearchQuery(WebDataBinder binder) {
-        binder.setAllowedFields("archiveCode", "title", "keyword", "categoryId", "secretLevel",
+        binder.setAllowedFields("archiveCode", "title", "keyword", "categoryId", "tagId", "secretLevel",
                 "archiveStatus", "dateFrom", "dateTo", "pageNum", "pageSize", "orderByColumn", "isAsc");
     }
 
@@ -116,9 +126,11 @@ public class ArchiveController extends BaseController {
         model.addAttribute("csrfToken", session.getAttribute(ShiroConstants.CSRF_TOKEN));
         model.addAttribute("categories", catalog.registrationChoices("", categoryScope(
                 com.ruoyi.system.service.ArchivePermissionService.Action.VIEW)));
-        model.addAttribute("secretOptions", secretLevels.options());
+        model.addAttribute("secretOptions", secretLevels.options(permissions.actor().secret()));
+        model.addAttribute("canRead", permissions.hasFunction("archiveFileView"));
         model.addAttribute("canView", permissions.hasFunction("archiveView"));
         model.addAttribute("canSearchAttachments", canSearchAttachments());
+        model.addAttribute("tags", tags.list("", null));
         return "archive/search";
     }
 
@@ -212,10 +224,11 @@ public class ArchiveController extends BaseController {
         model.addAttribute("canDeleteSubmitted", false);
         model.addAttribute("canImport", permissions.hasFunction("archiveImport"));
         model.addAttribute("canExport", permissions.hasFunction("archiveExport"));
+        model.addAttribute("canRead", permissions.hasFunction("archiveFileView"));
         model.addAttribute("canView", permissions.hasFunction("archiveView"));
         model.addAttribute("canFiles", permissions.hasFunction("archiveFileView"));
         model.addAttribute("retentionOptions", dictTypes.selectDictDataByType("arc_retention_period"));
-        model.addAttribute("secretOptions", secretLevels.options());
+        model.addAttribute("secretOptions", secretLevels.options(permissions.actor().secret()));
         return "archive/register";//返回页面
     }
 
@@ -248,6 +261,72 @@ public class ArchiveController extends BaseController {
         AccessScope scope = accessScope();
         return AjaxResult.success(archives.createDraft(record, getLoginName(), getUserId(), user.getDeptId(),
             scope.categoryAllowed(), scope.maxSecretLevel()));
+    }
+
+    @GetMapping("/metadata/schema")
+    @ResponseBody
+    @RequiresPermissions(value = {"archiveAdd", "archiveEdit"}, logical = Logical.OR)
+    public AjaxResult metadataSchema(long categoryId, @RequestParam(required = false) Long archiveId) {
+        var subject = SecurityUtils.getSubject();
+        AccessScope scope = accessScope();
+        if (archiveId == null) {
+            subject.checkPermission("archiveAdd");
+            catalog.requireRegistrationCategory(categoryId, scope.categoryAllowed());
+            return AjaxResult.success(metadata.forCreate(categoryId));
+        }
+        subject.checkPermission("archiveEdit");
+        ArchiveRecord existing = archives.selectDraftForEdit(archiveId, getLoginName(), ShiroUtils.isAdmin(getUserId()),
+            scope.categoryAllowed(), scope.maxSecretLevel());
+        catalog.requireRegistrationCategory(categoryId, id -> true);
+        permissions.target(existing.getDeptId(), categoryId, existing.getSecretLevel(), com.ruoyi.system.service.ArchivePermissionService.Action.EDIT);
+        return AjaxResult.success(metadata.forEdit(existing, categoryId));
+    }
+
+    @GetMapping("/tags") @ResponseBody @RequiresPermissions(QUERY)
+    public AjaxResult tags(@RequestParam(defaultValue = "false") boolean all) { return AjaxResult.success(tags.list("", all ? null : true)); }
+
+    @PostMapping("/metadata/batch") @ResponseBody @RequiresPermissions({QUERY, "archiveEdit"})
+    @Log(title = "扩展字段批量修改", businessType = BusinessType.UPDATE)
+    public AjaxResult metadataBatch(@RequestBody ArchiveMetaManagementService.Batch batch) {
+        AccessScope scope = accessScope();
+        return AjaxResult.success(metaManagement.batch(batch, getLoginName(), getUserId(), ShiroUtils.isAdmin(getUserId()),
+            scope.categoryAllowed(), scope.maxSecretLevel()));
+    }
+
+    @GetMapping("/metadata/quality") @ResponseBody @RequiresPermissions(QUERY)
+    public AjaxResult metadataQuality(ArchiveQuery query) {
+        return AjaxResult.success(qualityRows(query, com.ruoyi.system.service.ArchivePermissionService.Action.VIEW, false));
+    }
+
+    @GetMapping("/metadata/quality/export") @RequiresPermissions({QUERY, "archiveExport"})
+    @Log(title = "元数据缺项清单", businessType = BusinessType.EXPORT)
+    public void exportMetadataQuality(ArchiveQuery query, HttpServletResponse response) throws IOException {
+        var rows = qualityRows(query, com.ruoyi.system.service.ArchivePermissionService.Action.EXPORT, true);
+        response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        response.setHeader("Content-Disposition", "attachment; filename=metadata-quality.xlsx");
+        ArchiveMetaWorkbook.write(response.getOutputStream(), "缺项档案", List.of("档号", "题名", "状态", "待补充项目"),
+            rows.stream().map(row -> List.of(row.get("archiveCode").toString(), row.get("title").toString(),
+                switch (row.get("status").toString()) { case "DRAFT" -> "草稿"; case "SUBMITTED" -> "已提交"; case "ARCHIVED" -> "已归档"; default -> row.get("status").toString(); },
+                String.join("、", (List<String>) row.get("missing")))).toList(), List.of());
+    }
+
+    @GetMapping("/metadata/quality/print") @ResponseBody @RequiresPermissions({QUERY, "archivePrint"})
+    public AjaxResult printMetadataQuality(ArchiveQuery query) {
+        return AjaxResult.success(qualityRows(query, com.ruoyi.system.service.ArchivePermissionService.Action.PRINT, true));
+    }
+
+    private List<java.util.Map<String,Object>> qualityRows(ArchiveQuery query, com.ruoyi.system.service.ArchivePermissionService.Action action, boolean export) {
+        query.setMaxRows(10000);
+        List<java.util.Map<String,Object>> rows = new ArrayList<>();
+        var allowedIds = export ? metaManagement.reportIds(action) : null;
+        if (allowedIds != null && allowedIds.isEmpty()) return rows;
+        for (var record : archives.selectArchiveList(scopedQuery(query), com.ruoyi.system.service.ArchivePermissionService.Action.VIEW)) {
+            if (allowedIds != null && !allowedIds.contains(record.getArchiveId())) continue;
+            var missing = metadata.missing(record);
+            if (!missing.isEmpty()) rows.add(java.util.Map.of("archiveId", record.getArchiveId(), "archiveCode", record.getArchiveCode(),
+                "title", record.getTitle(), "status", record.getArchiveStatus(), "missing", missing));
+        }
+        return rows;
     }
 
     @GetMapping("/edit/{archiveId}")

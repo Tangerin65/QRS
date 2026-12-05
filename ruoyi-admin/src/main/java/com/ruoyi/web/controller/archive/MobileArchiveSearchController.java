@@ -5,12 +5,15 @@ import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.common.exception.MetadataValidationException;
 import com.ruoyi.system.domain.ArchiveFile;
 import com.ruoyi.system.domain.ArchiveQuery;
 import com.ruoyi.system.domain.ArchiveRecord;
 import com.ruoyi.system.service.ArchiveAttachmentIndexer;
 import com.ruoyi.system.service.ArchiveCatalogService;
 import com.ruoyi.system.service.ArchiveFileService;
+import com.ruoyi.system.service.ArchiveMetadataService;
+import com.ruoyi.system.service.ArchiveTagService;
 import com.ruoyi.system.service.ArchiveSecretLevels;
 import com.ruoyi.system.service.ArchivePermissionService;
 import com.ruoyi.system.service.ArchivePermissionService.Action;
@@ -67,12 +70,14 @@ public class MobileArchiveSearchController extends BaseController {
     private final ArchiveAttachmentIndexer attachmentIndex;
     private final ISysDictTypeService dictTypes;
     private final ArchiveFileService archiveFiles;
+    private final ArchiveMetadataService metadata;
+    private final ArchiveTagService tags;
     private final ArchivePermissionService m13;
 
     public MobileArchiveSearchController(JdbcTemplate jdbc, ISysUserService users, ISysMenuService menus,
             IArchiveService archives, ArchiveCatalogService catalog, ArchiveSecretLevels secretLevels,
             ArchiveAttachmentIndexer attachmentIndex, ISysDictTypeService dictTypes, ArchiveFileService archiveFiles,
-            ArchivePermissionService m13) {
+            ArchiveMetadataService metadata, ArchiveTagService tags, ArchivePermissionService m13) {
         this.jdbc = jdbc;
         this.users = users;
         this.menus = menus;
@@ -82,12 +87,14 @@ public class MobileArchiveSearchController extends BaseController {
         this.attachmentIndex = attachmentIndex;
         this.dictTypes = dictTypes;
         this.archiveFiles = archiveFiles;
+        this.metadata = metadata;
+        this.tags = tags;
         this.m13 = m13;
     }
 
     @InitBinder("mobileSearch")
     public void bindSearch(WebDataBinder binder) {
-        binder.setAllowedFields("keyword", "categoryId", "secretLevel", "dateFrom", "dateTo",
+        binder.setAllowedFields("keyword", "categoryId", "tagId", "secretLevel", "dateFrom", "dateTo",
                 "pageNum", "pageSize", "orderByColumn", "isAsc");
     }
 
@@ -122,7 +129,7 @@ public class MobileArchiveSearchController extends BaseController {
         if (query.getKeyword() != null && query.getKeyword().length() > 200) {
             return rejected(400, "关键词最长为200个字符");
         }
-        boolean attachmentSearch = allowed.test("archiveFileView") && attachmentIndex.isAvailable();
+        boolean attachmentSearch = allowed.test("archiveFileView") && allowed.test("archiveFilePreview") && attachmentIndex.isAvailable();
         query.setSearchAttachments(attachmentSearch && query.getKeyword() != null && !query.getKeyword().isBlank());
         query.setPageSize(query.getPageSize() == null ? 20 : Math.min(50, query.getPageSize()));
         var rows = m13.withUser(user.getUserId(), () -> archives.selectArchiveList(query, Action.TITLE));
@@ -130,6 +137,7 @@ public class MobileArchiveSearchController extends BaseController {
                 "total", getDataTable(rows).getTotal(),
                 "rows", rows.stream().map(ArchiveController.SearchRow::from).toList(),
                 "categories", categories.stream().map(item -> Map.of("id", Long.toString(item.id()), "name", item.path())).toList(),
+                "tags", tags.list("", null),
                 "attachmentSearch", attachmentSearch)));
     }
 
@@ -211,14 +219,30 @@ public class MobileArchiveSearchController extends BaseController {
         var scope = draftScope(header);
         var categories = catalog.registrationChoices("", scope.categories()).stream()
                 .map(item -> Map.of("categoryId", Long.toString(item.id()), "name", item.path())).toList();
-        var levels = secretLevels.options().entrySet().stream()
-                .filter(item -> item.getKey() <= scope.maxSecret())
+        var levels = secretLevels.options(scope.maxSecret()).entrySet().stream()
                 .map(item -> Map.of("value", item.getKey(), "label", item.getValue())).toList();
         var items = dictTypes.selectDictDataByType("arc_retention_period");
         var retentions = items == null ? List.of() : items.stream()
                 .filter(item -> "0".equals(item.getStatus()))
                 .map(item -> Map.of("code", item.getDictValue(), "label", item.getDictLabel())).toList();
-        return draftOk(Map.of("categories", categories, "secretLevels", levels, "retentions", retentions));
+        return draftOk(Map.of("categories", categories, "secretLevels", levels, "retentions", retentions, "tags", tags.list("", true)));
+    }
+
+    @GetMapping("/metadata-schema")
+    public ResponseEntity<AjaxResult> metadataSchema(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String header,
+            @RequestParam long categoryId, @RequestParam(required = false) Long archiveId) {
+        var scope = draftScope(header, archiveId == null ? "archiveAdd" : "archiveEdit");
+        return m13.withUser(scope.user().getUserId(), () -> {
+            if (archiveId == null) {
+                catalog.requireRegistrationCategory(categoryId, scope.categories());
+                return draftOk(metadata.forCreate(categoryId));
+            }
+            var existing = archives.selectDraftForEdit(archiveId, scope.actor(), false, scope.categories(), scope.maxSecret());
+            catalog.requireRegistrationCategory(categoryId, id -> true);
+            m13.target(existing.getDeptId(), categoryId, existing.getSecretLevel(), Action.EDIT);
+            return draftOk(metadata.forEdit(existing, categoryId));
+        });
     }
 
     // 读取草稿和附件。
@@ -306,7 +330,8 @@ public class MobileArchiveSearchController extends BaseController {
     }
 
     public record DraftInput(String title, LocalDate formingDate, Long categoryId, Integer secretLevel,
-                             String retentionCode, String summary, String metadataJson, Integer version) {
+                             String retentionCode, String summary, String metadataJson, Integer version,
+                             Integer metadataTemplateVersion, List<Long> tagIds) {
         ArchiveRecord toRecord() {
             var record = new ArchiveRecord();
             record.setTitle(title == null ? null : title.strip());
@@ -316,6 +341,8 @@ public class MobileArchiveSearchController extends BaseController {
             record.setRetentionCode(retentionCode);
             record.setSummary(summary);
             record.setMetadataJson(metadataJson);
+            record.setMetadataTemplateVersion(metadataTemplateVersion);
+            record.setTagIds(tagIds);
             return record;
         }
     }
@@ -326,8 +353,16 @@ public class MobileArchiveSearchController extends BaseController {
     }
 
     private Map<String, Object> savedDraft(ArchiveRecord record) {
-        return Map.of("archiveId", record.getArchiveId().toString(),
-                "archiveCode", record.getArchiveCode(), "version", record.getVersion());
+        var data = new LinkedHashMap<String, Object>();
+        data.put("archiveId", record.getArchiveId().toString());
+        data.put("archiveCode", record.getArchiveCode());
+        data.put("version", record.getVersion());
+        data.put("metadataJson", record.getMetadataJson());
+        data.put("metadataTemplateVersion", record.getMetadataTemplateVersion());
+        data.put("metadataSchema", record.getMetadataSchema());
+        data.put("tagIds", record.getTagIds());
+        data.put("tags", record.getTags());
+        return data;
     }
 
     private Map<String, Object> fileView(ArchiveFile file) {
@@ -361,6 +396,13 @@ public class MobileArchiveSearchController extends BaseController {
     @ExceptionHandler(ServiceException.class)
     public ResponseEntity<AjaxResult> invalidQuery(ServiceException error) {
         return rejected(400, error.getMessage());
+    }
+
+    @ExceptionHandler(MetadataValidationException.class)
+    public ResponseEntity<AjaxResult> invalidMetadata(MetadataValidationException error) {
+        AjaxResult result = AjaxResult.error(error.getMessage());
+        result.put("data", Map.of("errors", error.getErrors()));
+        return ResponseEntity.badRequest().body(result);
     }
 
     private ResponseEntity<AjaxResult> rejected(int status, String message) {

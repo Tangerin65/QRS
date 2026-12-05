@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <th:block th:include="include :: header('识读结果复核')" />
+</head>
+<body class="gray-bg">
+<div class="wrapper wrapper-content">
+    <div class="ibox float-e-margins">
+        <div class="ibox-title"><h5>识读结果复核</h5></div>
+        <div class="ibox-content">
+            <p><strong th:text="${archive.archiveCode}"></strong>　<span th:text="${archive.title}"></span>
+                　<span class="text-muted">附件 #<span th:text="${fileId}"></span></span></p>
+            <p class="text-muted">页面分类、探伤字段、涂装日期、位置图标记全部由视觉大模型识别；结果只做提取，是否正确由人确认。</p>
+            <div class="btn-group-sm" style="margin-bottom:12px">
+                <button class="btn btn-primary" type="button" th:if="${canSubmit}" onclick="structReview.start()"><i class="fa fa-cogs"></i> 开始抽取</button>
+                <button class="btn btn-default" type="button" onclick="structReview.refreshAll()"><i class="fa fa-refresh"></i> 刷新</button>
+                <a class="btn btn-info" th:if="${canExport}" id="export-dates" target="_blank"><i class="fa fa-download"></i> 导出日期 CSV</a>
+            </div>
+            <p id="struct-status" class="text-muted">尚未抽取</p>
+            <div th:unless="${structAvailable}" class="alert alert-warning">
+                未配置视觉识别服务（application.yml 里的 vision.ocr），抽取按钮暂不可用。
+            </div>
+            <div th:unless="${markAutoAvailable}" class="alert alert-info">
+                未配置视觉模型（vision.ocr），位置图标记不会自动给候选，直接在图上点选即可。
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-3">
+            <div class="ibox float-e-margins">
+                <div class="ibox-title"><h5>页清单</h5></div>
+                <div class="ibox-content" style="max-height:70vh;overflow:auto">
+                    <p class="text-muted" style="margin-bottom:6px">探伤记录页</p>
+                    <div id="probe-pages" class="list-group"></div>
+                    <p class="text-muted" style="margin:10px 0 6px">涂装质量确认表</p>
+                    <div id="coating-pages" class="list-group"></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-9">
+            <div class="ibox float-e-margins">
+                <div class="ibox-content">
+                    <ul class="nav nav-tabs">
+                        <li class="active"><a data-toggle="tab" href="#tab-marks">探伤标记</a></li>
+                        <li><a data-toggle="tab" href="#tab-fields">探伤字段</a></li>
+                        <li><a data-toggle="tab" href="#tab-dates">涂装日期</a></li>
+                    </ul>
+                    <div class="tab-content" style="padding-top:12px">
+                        <div id="tab-marks" class="tab-pane active">
+                            <div class="form-inline" style="margin-bottom:8px">
+                                <label style="font-weight:normal">位置图</label>
+                                <select id="figure-select" class="form-control input-sm" onchange="structReview.loadFigure()"></select>
+                                <label style="font-weight:normal;margin-left:10px">新增标记符号</label>
+                                <select id="symbol-select" class="form-control input-sm">
+                                    <option value="CIRCLE">○ 圆圈</option>
+                                    <option value="ARROW">→ 箭头</option>
+                                    <option value="DASH">— 短横</option>
+                                </select>
+                                <button class="btn btn-success btn-sm" type="button" th:if="${canCorrect}" onclick="structReview.saveMarks()">
+                                    <i class="fa fa-save"></i> 保存本页
+                                </button>
+                            </div>
+                            <p class="text-muted" style="font-size:12px">
+                                在图上单击新增标记；单击已有框切换符号（○→→→—→○），右键删除。格号 = 行字母 A–H（自上往下）+ 列数字 1–12（自左往右），图上已叠加网格。
+                            </p>
+                            <div id="mark-stage" style="position:relative;display:inline-block;max-width:100%">
+                                <img id="figure-image" alt="位置图" style="max-width:100%;display:block" />
+                                <div id="grid-layer" style="position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none"></div>
+                                <div id="cell-hi" style="position:absolute;display:none;border:2px solid #1ab394;background:rgba(26,179,148,.20);pointer-events:none;z-index:1"></div>
+                                <div id="mark-layer" style="position:absolute;left:0;top:0;width:100%;height:100%"></div>
+                            </div>
+                            <p id="cell-tip" class="text-info" style="font-size:12px;margin-top:6px">点击图上任意位置或表格里的格号，可看到对应格子位置</p>
+                            <div class="table-responsive" style="margin-top:12px;max-height:280px;overflow:auto">
+                                <table class="table table-bordered table-condensed">
+                                    <thead><tr><th>格号</th><th>符号</th><th>含义</th><th>置信度</th><th>来源</th><th>状态</th><th>操作</th></tr></thead>
+                                    <tbody id="mark-rows"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <div id="tab-fields" class="tab-pane">
+                            <div class="table-responsive" style="max-height:60vh;overflow:auto">
+                                <table class="table table-bordered table-condensed">
+                                    <thead><tr><th>页</th><th>字段</th><th>识别原文</th><th>归一化</th><th>置信度</th></tr></thead>
+                                    <tbody id="field-rows"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <div id="tab-dates" class="tab-pane">
+                            <p class="text-muted" style="font-size:12px">
+                                一行 = 涂装质量确认表的一个检查项；“列”指三列签署栏：自检 / 互检 / 专检人员及日期。
+                                手写格里常写成“起始~结束”，能拆成两个就填在开始、结束两栏，只剩一个日期就只填开始、状态记为"缺结束"。
+                                直接改开始/结束再点保存即可，原文列留着便于对照。
+                                <label style="font-weight:normal;margin-left:10px">
+                                    <input type="checkbox" id="dates-only-page" checked onchange="structReview.loadDates()" /> 只看当前页
+                                </label>
+                            </p>
+                            <div class="table-responsive" style="max-height:60vh;overflow:auto">
+                                <table class="table table-bordered table-condensed">
+                                    <thead><tr><th>页</th><th>记录编号</th><th>表名</th><th>行</th><th>检查项目</th><th>列</th>
+                                        <th>手写原文</th><th>开始</th><th>结束</th><th>状态</th><th>操作</th></tr></thead>
+                                    <tbody id="date-rows"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<th:block th:include="include :: footer" />
+<script th:inline="javascript">
+    var structOptions = {
+        archiveId: /*[[${archive.archiveId}]]*/ 0,
+        fileId: /*[[${fileId}]]*/ 0,
+        available: /*[[${structAvailable}]]*/ false,
+        markAuto: /*[[${markAutoAvailable}]]*/ false,
+        canCorrect: /*[[${canCorrect}]]*/ false
+    };
+</script>
+<script th:src="@{/js/archive/review.js(v='20261205-permissions')}"></script>
+</body>
+</html>

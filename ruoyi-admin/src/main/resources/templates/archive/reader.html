@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org">
+<head><th:block th:include="include :: header('在线阅览')" /><link th:href="@{/css/archive/reader.css}" rel="stylesheet"></head>
+<body class="gray-bg" th:classappend="${action=='print' ? 'print-mode' : 'preview-mode'}">
+<div id="reader-toolbar" class="reader-toolbar">
+    <strong th:text="${document.name}"></strong><span th:text="${'V'+version}"></span>
+    <div class="reader-controls" th:unless="${action=='print'}">
+        <button class="btn btn-default btn-sm" id="previous-page">上一页</button>
+        <label><input id="page-number" type="number" min="1" th:max="${document.pages}" value="1" aria-label="页码"> / <span th:text="${document.pages}"></span></label>
+        <button class="btn btn-default btn-sm" id="next-page">下一页</button>
+        <button class="btn btn-default btn-sm" id="zoom-out" aria-label="缩小"><i class="fa fa-search-minus"></i></button>
+        <span id="zoom-label">100%</span><button class="btn btn-default btn-sm" id="zoom-in" aria-label="放大"><i class="fa fa-search-plus"></i></button>
+        <button class="btn btn-default btn-sm" id="rotate"><i class="fa fa-rotate-right"></i> 旋转</button>
+        <button class="btn btn-default btn-sm" id="fullscreen"><i class="fa fa-expand"></i> 全屏</button>
+    </div>
+    <a th:if="${document.download}" class="btn btn-default btn-sm" th:href="@{/records/reading/{a}/file/{f}/version/{v}/download(a=${archiveId},f=${fileId},v=${version})}">下载原件</a>
+    <a th:if="${document.print and action!='print'}" class="btn btn-primary btn-sm" target="_blank" rel="noopener"
+       th:href="@{/records/reading/{a}/file/{f}/version/{v}/viewer(a=${archiveId},f=${fileId},v=${version},action='print')}">打印预览</a>
+    <button th:if="${action=='print'}" class="btn btn-primary btn-sm" id="print-document" disabled>正在加载打印页面</button>
+</div>
+<p class="reader-note" th:text="${document.note}"></p>
+<div id="reader-error" class="text-danger text-center" role="alert"></div>
+<main id="reader-stage" class="reader-stage"><img th:unless="${action=='print'}" id="reader-image" alt="档案阅读页面" draggable="false"></main>
+<th:block th:include="include :: footer" />
+<script th:inline="javascript">
+var readerOptions = {archiveId: /*[[${archiveId}]]*/ 0, fileId: /*[[${fileId}]]*/ 0,
+    version: /*[[${version}]]*/ 0, pages: /*[[${document.pages}]]*/ 1, action: /*[[${action}]]*/ 'preview'};
+</script><script th:src="@{/js/archive/reader.js}"></script></body></html>

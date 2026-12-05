@@ -48,15 +48,20 @@ dt,small,.hint { color:var(--muted); } dd { margin:0; white-space:pre-wrap; over
 .role-boxes { display:flex; flex-wrap:wrap; gap:8px; }
 .role-chip { display:flex; align-items:center; gap:6px; padding:5px 10px; border:1px solid #c5d4dd; border-radius:20px; font-weight:400; background:#fff; cursor:pointer; }
 .role-chip input { margin:0; }
-.charts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; padding:14px 18px 18px; }
-.charts figure { display:grid; gap:8px; }
-.charts figcaption { color:var(--muted); font-size:13px; }
-.chart { width:100%; height:220px; }
+/* 新增/编辑账号：编号行（输入框 + 重新取号），以及不嵌套 label 的“角色”分组 */
+.field-group { display:grid; gap:4px; font-weight:600; }
+.field-label { font-weight:600; }
+.number-row { display:flex; align-items:center; gap:8px; }
+.number-row input { flex:1 1 auto; min-width:0; }
+.conflict-hint { color:#832525; }
+.role-chip:has(input:checked) { border-color:var(--accent); background:var(--wash); color:#125948; }
+.button.danger { color:#832525; border-color:#e6b8b2; }
+.button.danger:hover { background:#fff0ee; }
 .qr-holder { display:flex; align-items:center; justify-content:center; min-height:180px; color:var(--muted); }
 .qr-holder img { width:240px; height:240px; image-rendering:pixelated; border:1px solid var(--line); border-radius:8px; background:#fff; }
 #permission-dialog { width:min(1180px,calc(100vw - 22px)); }
 #permission-frame { display:block; width:100%; height:min(760px,calc(100vh - 100px)); border:0; }
 .print-view { display:none; }
-@media(max-width:1080px) { .metrics { grid-template-columns:repeat(3,minmax(0,1fr)); } .charts { grid-template-columns:1fr; } }
+@media(max-width:1080px) { .metrics { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 @media(max-width:610px) { .workspace { padding-top:18px; } .metrics { gap:6px; grid-template-columns:repeat(2,minmax(0,1fr)); } .metrics article { padding:8px 10px; } .filters label { flex:1 1 130px; } }
 @media print { body { background:#fff; } .workspace,dialog { display:none !important; } .print-view { display:block; } .print-view table { margin-top:12px; } tr { break-inside:avoid; } }

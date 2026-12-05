@@ -4,26 +4,16 @@ import com.ruoyi.common.annotation.Log;
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.enums.BusinessType;
-import com.ruoyi.system.domain.ArchiveFileVersion;
 import com.ruoyi.system.service.ArchiveFileService;
 import com.ruoyi.system.service.ArchivePermissionService;
 import com.ruoyi.system.service.ArchivePermissionService.Action;
 import java.io.IOException;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.apache.shiro.SecurityUtils;
 import org.apache.shiro.authz.annotation.RequiresPermissions;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.io.FileSystemResource;
-import org.springframework.core.io.Resource;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.util.unit.DataSize;
@@ -41,11 +31,17 @@ public class ArchiveFileController extends BaseController {
     private final ArchiveFileService files;
     private final ArchivePermissionService permissions;
     private final long maxFileSize;
+    private final com.ruoyi.system.service.ArchiveReadingService reading;
+    private final com.ruoyi.system.service.ArchiveReadingAccess readingAccess;
 
     public ArchiveFileController(ArchiveFileService files, ArchivePermissionService permissions,
+                                 com.ruoyi.system.service.ArchiveReadingService reading,
+                                 com.ruoyi.system.service.ArchiveReadingAccess readingAccess,
                                  @Value("${spring.servlet.multipart.max-file-size}") String maxFileSize) {
         this.files = files;
         this.permissions = permissions;
+        this.reading = reading;
+        this.readingAccess = readingAccess;
         this.maxFileSize = DataSize.parse(maxFileSize).toBytes();
     }
 
@@ -59,6 +55,7 @@ public class ArchiveFileController extends BaseController {
             && permissions.hasFunction("archiveFileUpload") && permissions.allowed(archiveId, Action.EDIT));
         model.addAttribute("canDeleteFiles", "DRAFT".equals(archive.getArchiveStatus())
             && permissions.hasFunction("archiveFileDelete") && permissions.allowed(archiveId, Action.EDIT));
+        model.addAttribute("canOcrRead", permissions.allowed(archiveId, Action.OCR_READ));
         model.addAttribute("canPreview", permissions.allowed(archiveId, Action.PREVIEW));
         model.addAttribute("canDownload", permissions.allowed(archiveId, Action.DOWNLOAD));
         model.addAttribute("canPrint", permissions.allowed(archiveId, Action.PRINT));
@@ -119,6 +116,7 @@ public class ArchiveFileController extends BaseController {
         var subject = SecurityUtils.getSubject();
         model.addAttribute("canRollback", "DRAFT".equals(archive.getArchiveStatus())
             && permissions.hasFunction("archiveFileUpload") && permissions.allowed(archiveId, Action.EDIT));
+        model.addAttribute("canOcrRead", permissions.allowed(archiveId, Action.OCR_READ));
         model.addAttribute("canPreview", permissions.allowed(archiveId, Action.PREVIEW));
         model.addAttribute("canDownload", permissions.allowed(archiveId, Action.DOWNLOAD));
         model.addAttribute("canPrint", permissions.allowed(archiveId, Action.PRINT));
@@ -185,50 +183,22 @@ public class ArchiveFileController extends BaseController {
     }
 
     @GetMapping("/{archiveId}/file/{fileId}/version/{versionNo}/preview")
-    @RequiresPermissions({"archiveFileView", "archiveFilePreview"})
-    public ResponseEntity<Resource> preview(@PathVariable long archiveId,
-        @PathVariable long fileId, @PathVariable int versionNo) throws IOException {
-        return fileResponse(archiveId, fileId, versionNo, false, "FILE_PREVIEW");
-    }
-
-    @GetMapping("/{archiveId}/file/{fileId}/version/{versionNo}/download")
-    @RequiresPermissions({"archiveFileView", "archiveFileDownload"})
-    public ResponseEntity<Resource> download(@PathVariable long archiveId,
-        @PathVariable long fileId, @PathVariable int versionNo) throws IOException {
-        return fileResponse(archiveId, fileId, versionNo, true, "FILE_DOWNLOAD");
+    public String preview(@PathVariable long archiveId, @PathVariable long fileId, @PathVariable int versionNo) {
+        return viewer(archiveId, fileId, versionNo, "preview");
     }
 
     @GetMapping("/{archiveId}/file/{fileId}/version/{versionNo}/print")
-    @RequiresPermissions({"archiveFileView", "archiveFilePrint"})
-    public ResponseEntity<Resource> print(@PathVariable long archiveId,
-        @PathVariable long fileId, @PathVariable int versionNo) throws IOException {
-        return fileResponse(archiveId, fileId, versionNo, false, "FILE_PRINT");
+    public String print(@PathVariable long archiveId, @PathVariable long fileId, @PathVariable int versionNo) {
+        return viewer(archiveId, fileId, versionNo, "print");
     }
 
-    private ResponseEntity<Resource> fileResponse(long archiveId, long fileId,
-        int versionNo, boolean attachment, String eventType) throws IOException {
-        Action action = switch (eventType) {
-            case "FILE_PREVIEW" -> Action.PREVIEW;
-            case "FILE_DOWNLOAD" -> Action.DOWNLOAD;
-            default -> Action.PRINT;
-        };
-        var access = files.openVersion(archiveId, fileId, versionNo, action);
-        Path path = access.path();
-        ArchiveFileVersion version = access.version();
-        String filename = URLEncoder.encode(version.getOriginalName(), StandardCharsets.UTF_8)
-            .replace("+", "%20");
-        String contentType = Files.probeContentType(path);
-        MediaType type = contentType == null ? MediaType.APPLICATION_OCTET_STREAM
-            : MediaType.parseMediaType(contentType);
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(type);
-        headers.setContentLength(Files.size(path));
-        headers.set(HttpHeaders.CONTENT_DISPOSITION, (attachment ? "attachment" : "inline")
-            + "; filename*=UTF-8''" + filename);
-        headers.set("X-Content-Type-Options", "nosniff");
-        headers.setCacheControl("no-store");
-        // 记录本次利用请求
-        files.recordUse(archiveId, fileId, versionNo, eventType, getLoginName(), getUserId(), false);
-        return ResponseEntity.ok().headers(headers).body(new FileSystemResource(path));
+    @GetMapping("/{archiveId}/file/{fileId}/version/{versionNo}/download")
+    public void download(@PathVariable long archiveId, @PathVariable long fileId, @PathVariable int versionNo,
+            jakarta.servlet.http.HttpServletResponse response) throws IOException {
+        ArchiveReadingController.download(reading, archiveId, fileId, versionNo, readingAccess.actor(getUserId()), response);
+    }
+
+    private String viewer(long archiveId, long fileId, int versionNo, String action) {
+        return "redirect:/records/reading/" + archiveId + "/file/" + fileId + "/version/" + versionNo + "/viewer?action=" + action;
     }
 }

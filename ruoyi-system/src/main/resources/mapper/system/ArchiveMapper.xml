@@ -76,6 +76,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             left join arc_file hit on hit.file_id=(
                 select min(f.file_id)
                 from arc_file f join arc_file_text t on t.file_id=f.file_id and t.source_sha256=f.sha256
+                join arc_preview_rule r on r.extension=f.file_type and r.status='active' and r.allow_preview=1
                 where f.archive_id=a.archive_id and f.revoked=0
                   and <include refid="fullScope"/> and <include refid="previewScope"/>
                   and locate(#{keyword},t.content) &gt; 0
@@ -101,6 +102,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="archiveDateFrom != null">and <include refid="fullScope"/> and a.archive_date &gt;=#{archiveDateFrom}</if>
             <if test="archiveDateTo != null">and <include refid="fullScope"/> and a.archive_date &lt;=#{archiveDateTo}</if>
 
+            <if test="tagId != null">and <include refid="fullScope"/> and exists(select 1 from arc_archive_tag atg where atg.archive_id=a.archive_id and atg.tag_id=#{tagId})</if>
         </where>
         <choose>
             <when test="sortBy == 'archiveCode'">order by case when <include refid="fullScope"/> then a.archive_code else null end</when>
@@ -121,6 +123,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectAuditEvents" resultType="map">
         select event_type eventType,actor_name actorName,event_time eventTime,detail
         from arc_audit_event where archive_id=#{archiveId} order by event_time desc,event_id desc
+    </select>
+
+    <select id="selectArchiveForUpdate" resultMap="ArchiveResult" flushCache="true">
+        select <include refid="archiveColumns"/>
+        from arc_archive a left join arc_category c on c.category_id=a.category_id
+        where a.archive_id=#{archiveId} and a.del_flag='0'
+        <if test="!admin">and a.create_by=#{ownerName}</if>
+        for update
     </select>
 
     <insert id="insertArchive" parameterType="com.ruoyi.system.domain.ArchiveRecord" useGeneratedKeys="true" keyProperty="archiveId">
@@ -214,6 +224,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                     <if test="searchAttachments">
                         or exists (
                             select 1 from arc_file f join arc_file_text t on t.file_id=f.file_id and t.source_sha256=f.sha256
+                join arc_preview_rule r on r.extension=f.file_type and r.status='active' and r.allow_preview=1
                             where f.archive_id=a.archive_id and f.revoked=0
                               and <include refid="previewScope"/> and locate(#{keyword},t.content) &gt; 0
                         )
@@ -227,6 +238,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="archiveDateFrom != null">and <include refid="fullScope"/> and a.archive_date &gt;=#{archiveDateFrom}</if>
             <if test="archiveDateTo != null">and <include refid="fullScope"/> and a.archive_date &lt;=#{archiveDateTo}</if>
 
+            <if test="tagId != null">and <include refid="fullScope"/> and exists(select 1 from arc_archive_tag atg where atg.archive_id=a.archive_id and atg.tag_id=#{tagId})</if>
         </where>
         <choose>
             <when test="statisticBy == 'secretLevel'">group by a.secret_level order by a.secret_level</when>

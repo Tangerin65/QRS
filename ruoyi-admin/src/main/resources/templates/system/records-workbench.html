@@ -13,14 +13,16 @@
         <h3>登记与利用</h3>
         <div class="records-links">
             <a class="records-link" shiro:hasPermission="archiveQuery" th:href="@{/records/register}"><strong>档案登记</strong><span>档案上传入库</span></a>
-            <div class="records-link"><strong>档案检索</strong><span>TBC</span></div>
-            <a class="records-link" shiro:hasPermission="borrowQuery" th:href="@{/borrow/list}"><strong>阅览与借阅</strong><span>借阅申请、审批与归还</span></a>
+            <a class="records-link" shiro:hasPermission="archiveSearch" th:href="@{/records/search}"><strong>档案检索</strong><span>条件检索、正文搜索与结果导出</span></a>
+            <a class="records-link" shiro:hasPermission="archiveFileView" th:href="@{/records/reading}"><strong>档案阅览</strong><span>附件预览、下载与打印</span></a>
+            <a class="records-link" shiro:hasPermission="borrowQuery" th:href="@{/borrow/list}"><strong>借阅管理</strong><span>借阅申请、审批与归还</span></a>
         </div>
     </div>
 
     <div class="records-section">
         <h3>档案管理</h3>
         <div class="records-links">
+            <a class="records-link" shiro:hasPermission="archivePreviewRule" th:href="@{/records/preview-rules}"><strong>预览规则</strong><span>格式、操作权限与水印设置</span></a>
             <div class="records-link"><strong>气象信息</strong><span>TBC</span></div>
             <div class="records-link"><strong>归档与保管</strong><span>TBC</span></div>
             <div class="records-link"><strong>统计报表</strong><span>TBC</span></div>

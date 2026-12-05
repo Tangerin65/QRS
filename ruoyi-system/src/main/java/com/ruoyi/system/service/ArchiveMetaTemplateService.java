@@ -17,6 +17,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 
 @Service
 public class ArchiveMetaTemplateService {
@@ -27,7 +28,9 @@ public class ArchiveMetaTemplateService {
 
     private record Version(long id, int number, String name) {}
 
-    public record Field(String key, String label, String type, boolean required) {}
+    public record Field(String key, String label, String type, boolean required, boolean unique) {
+        public Field(String key, String label, String type, boolean required) { this(key, label, type, required, false); }
+    }
     public record Template(long categoryId, int version, String name, List<Field> fields) {}
     public record Change(Integer expectedVersion, String name, List<Field> fields) {}
     public record Preview(List<Field> fields, Map<String, String> values) {}
@@ -36,7 +39,7 @@ public class ArchiveMetaTemplateService {
         new Version(row.getLong("template_id"), row.getInt("version_no"), row.getString("template_name"));
     private static final RowMapper<Field> FIELD = (row, index) ->
         new Field(row.getString("field_key"), row.getString("field_name"), row.getString("field_type"),
-            row.getBoolean("required"));
+            row.getBoolean("required"), row.getBoolean("unique_value"));
 
     private final JdbcTemplate jdbc;
     private final ArchiveCatalogService catalog;
@@ -47,24 +50,38 @@ public class ArchiveMetaTemplateService {
     }
 
     public Template get(long categoryId, Integer version) {
+        return get(categoryId, version, false);
+    }
+
+    public Template getForRegistration(long categoryId, Integer version) {
+        return get(categoryId, version, true);
+    }
+
+    private Template get(long categoryId, Integer version, boolean locking) {
         if (version != null && version < 1) throw new ServiceException("版本号无效");
-        Version selected = version == null ? latestVersion(categoryId) : jdbc.query("""
+        String selection = version == null ? """
+            select template_id, version_no, template_name from arc_meta_template
+            where category_id=? order by version_no desc limit 1
+            """ : """
             select template_id, version_no, template_name from arc_meta_template
             where category_id=? and version_no=?
-            """, VERSION, categoryId, version).stream().findFirst().orElse(null);
+            """;
+        Object[] parameters = version == null ? new Object[]{categoryId} : new Object[]{categoryId, version};
+        Version selected = jdbc.query(selection + (locking ? " for update" : ""), VERSION, parameters)
+            .stream().findFirst().orElse(null);
         if (selected == null) {
             if (version != null) throw new ServiceException("模板版本不存在");
             // 版本 0 表示尚未配置，首次保存时用它校验客户端读到的版本。
             return new Template(categoryId, 0, "", List.of());
         }
         List<Field> fields = jdbc.query("""
-            select field_key, field_name, field_type, required from arc_meta_field
+            select field_key, field_name, field_type, required, unique_value from arc_meta_field
             where template_id=? order by sort_no, field_id
-            """, FIELD, selected.id());
+            """ + (locking ? " for update" : ""), FIELD, selected.id());
         return new Template(categoryId, selected.number(), selected.name(), fields);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Template save(long categoryId, Change change, String actor, LongPredicate allowed) {
         if (change.expectedVersion() == null || change.expectedVersion() < 0) {
             throw new ServiceException("请重新读取当前模板");
@@ -79,11 +96,13 @@ public class ArchiveMetaTemplateService {
         // 模板尚未创建时也有分类行可锁，用它串行化同一分类的保存。
         jdbc.queryForList("select category_id from arc_category where category_id=? for update", Long.class, categoryId);
         catalog.requireRegistrationCategory(categoryId, allowed);
+        validateUniqueFields(categoryId, fields, null, null);
         Version latest = latestVersion(categoryId);
         int currentVersion = latest == null ? 0 : latest.number();
         if (change.expectedVersion() != currentVersion) {
             throw new ServiceException("模板已被修改，请重新读取后再保存");
         }
+        // 每次保存都创建新的模板记录，旧版字段仍关联原来的 template_id。
         int nextVersion = currentVersion + 1;
         jdbc.update("""
             insert into arc_meta_template(category_id,version_no,template_name,create_by)
@@ -93,12 +112,12 @@ public class ArchiveMetaTemplateService {
         List<Object[]> parameters = new ArrayList<>();
         for (int i = 0; i < fields.size(); i++) {
             Field field = fields.get(i);
-            parameters.add(new Object[]{templateId, field.key(), field.label(), field.type(), field.required(), i + 1});
+            parameters.add(new Object[]{templateId, field.key(), field.label(), field.type(), field.required(), field.unique(), i + 1});
         }
         if (!parameters.isEmpty()) {
             jdbc.batchUpdate("""
-                insert into arc_meta_field(template_id,field_key,field_name,field_type,required,sort_no)
-                values(?,?,?,?,?,?)
+                insert into arc_meta_field(template_id,field_key,field_name,field_type,required,unique_value,sort_no)
+                values(?,?,?,?,?,?,?)
                 """, parameters);
         }
         return new Template(categoryId, nextVersion, name, fields);
@@ -111,6 +130,7 @@ public class ArchiveMetaTemplateService {
         for (Field field : fields) keys.add(field.key());
         if (!keys.containsAll(values.keySet())) throw new ServiceException("存在未配置的字段");
 
+        // 错误按字段键返回，前端用同一个键定位对应的输入框。
         Map<String, String> errors = new LinkedHashMap<>();
         for (Field field : fields) {
             String value = clean(values.get(field.key()));
@@ -123,7 +143,7 @@ public class ArchiveMetaTemplateService {
                     if (value.length() > MAX_TEXT_LENGTH) errors.put(field.key(), "最多 1000 个字符");
                 }
                 case "number" -> {
-                    if (!isNumber(value)) errors.put(field.key(), "请输入有效数字");
+                    if (!isNumber(value)) errors.put(field.key(), "请输入有效数字（最多15位有效数字，小数最多12位）");
                 }
                 case "date" -> {
                     if (!isDate(value)) errors.put(field.key(), "请输入有效日期");
@@ -161,7 +181,7 @@ public class ArchiveMetaTemplateService {
                 throw new ServiceException(position + "的名称须为 1 至 120 个字符");
             }
             if (!FIELD_TYPES.contains(type)) throw new ServiceException(position + "的类型无效");
-            normalized.add(new Field(key, label, type, field.required()));
+            normalized.add(new Field(key, label, type, field.required(), field.unique()));
         }
         return normalized;
     }
@@ -169,11 +189,54 @@ public class ArchiveMetaTemplateService {
     private static boolean isNumber(String value) {
         if (value.length() > 64) return false;
         try {
-            new BigDecimal(value);
-            return true;
+            BigDecimal number = new BigDecimal(value).stripTrailingZeros();
+            return number.precision() <= 15 && number.scale() <= 12 && (long) number.precision() - number.scale() <= 15;
         } catch (NumberFormatException e) {
             return false;
         }
+    }
+
+    public void requireEnabled(long categoryId) {
+        if (!jdbc.query("select enabled from arc_meta_config where category_id=?",
+                (row, index) -> row.getBoolean(1), categoryId).stream().findFirst().orElse(true)) {
+            throw new ServiceException("该分类模板已停用，请联系档案管理员");
+        }
+    }
+
+    // 分类行锁串行化同一分类的保存，唯一值不受查询者的数据范围限制。
+    public Map<String, String> validateUniqueFields(long categoryId, List<Field> fields, Long archiveId,
+                                                   Map<String, Object> values) {
+        List<Field> uniqueFields = fields.stream().filter(Field::unique).toList();
+        Map<String, String> errors = new LinkedHashMap<>();
+        if (uniqueFields.isEmpty()) return errors;
+        List<Map<String, Object>> existing = jdbc.query("""
+            select metadata_json from arc_archive
+            where category_id=? and del_flag='0' and (? is null or archive_id<>?)
+            """, (row, index) -> com.alibaba.fastjson2.JSON.<String,Object>parseObject(row.getString("metadata_json")),
+            categoryId, archiveId, archiveId);
+        for (Field field : uniqueFields) {
+            Set<String> seen = new HashSet<>();
+            for (Map<String, Object> item : existing) {
+                String value = uniqueKey(item.get(field.key()), field.type());
+                if (value.isEmpty()) continue;
+                if (values == null && !seen.add(value)) throw new ServiceException(field.label() + "已有重复数据，请处理后再启用唯一规则");
+                if (values != null && value.equals(uniqueKey(values.get(field.key()), field.type()))) {
+                    errors.put(field.key(), field.label() + "在该分类中已存在");
+                    break;
+                }
+            }
+        }
+        return errors;
+    }
+
+    private static String uniqueKey(Object value, String type) {
+        if (value == null) return "";
+        String text = value.toString().strip();
+        if ("number".equals(type) && !text.isEmpty()) {
+            try { return new BigDecimal(text).stripTrailingZeros().toEngineeringString(); }
+            catch (NumberFormatException ignored) { return text; }
+        }
+        return text;
     }
 
     private static boolean isDate(String value) {

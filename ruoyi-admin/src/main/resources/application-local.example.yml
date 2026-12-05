@@ -17,3 +17,15 @@ spring:
       statViewServlet:
         enabled: false
 # profile 对应公开资源映射；正式档案附件不要存放在上述目录。
+
+# M19 附件结构化抽取（视觉大模型）。真实密钥只填本地副本或环境变量。
+# 走 OpenAI 兼容协议；免费模型限流时会自动改用 fallback-model。
+vision:
+  ocr:
+    enabled: ${QRS_VISION_ENABLED:true}
+    base-url: ${QRS_VISION_BASE_URL:https://open.bigmodel.cn/api/paas/v4}
+    api-key: ${QRS_VISION_API_KEY:}
+    model: ${QRS_VISION_MODEL:glm-4.6v-flash}
+    fallback-model: ${QRS_VISION_FALLBACK_MODEL:glm-4.6v}
+    timeout-seconds: ${QRS_VISION_TIMEOUT:120}
+    retries: ${QRS_VISION_RETRIES:3}

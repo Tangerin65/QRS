@@ -58,12 +58,13 @@ function retention(code, label, state, years, message) {
   };
 }
 
-// 契约 §3：检查项只有这 7 个 code，label 由后端给
+// 正式检查结果使用后端返回的 label。
 const CHECK_LABELS = {
   STATUS: '档案处于待归档状态',
   CODE: '档号已生成',
   TITLE: '题名完整',
   CATEGORY: '分类为启用末级',
+  TEMPLATE: '模板元数据完整',
   RETENTION: '保管期限可识别',
   FILE: '至少一个附件',
   DESTROY: '无未结销毁申请'

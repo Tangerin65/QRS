@@ -35,7 +35,7 @@ class ArchiveAppraisalServiceTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 11, 29);
 
     private static ArchiveAppraisalService service(FakeMapper mapper, Map<String, String> dict) {
-        ArchiveArchivingService archiving = new ArchiveArchivingService(null, null, null, null);
+        ArchiveArchivingService archiving = new ArchiveArchivingService(null, null, null, null, null);
         return new ArchiveAppraisalService(mapper, archiving) {
             @Override
             protected LocalDate businessDate() {
@@ -312,79 +312,6 @@ class ArchiveAppraisalServiceTest {
         assertTrue(error.getMessage().contains("类别"));
     }
 
-    @Test
-    @DisplayName("普通身份没有 @DataScope 结果时清单/回看/登记都拒绝")
-    void rejectsOrdinaryIdentityWithoutDataScope() {
-        FakeMapper mapper = new FakeMapper();
-        mapper.archive = archived(20, "Y30", "30年", LocalDate.of(2026, 11, 20));
-        ArchiveAppraisalService service = service(mapper, SETUP_DICT);
-        Scope scope = new Scope(false, List.of(10L), 1);
-
-        assertTrue(assertThrows(ServiceException.class,
-            () -> service.selectDue(new AppraisalQuery(), scope, List.of("Y30")))
-            .getMessage().contains("数据范围无法确定"));
-        assertTrue(assertThrows(ServiceException.class,
-            () -> service.selectOpinions(new AppraisalQuery(), scope))
-            .getMessage().contains("数据范围无法确定"));
-        assertTrue(assertThrows(ServiceException.class,
-            () -> service.register(new RegisterCommand(20, "SUGGEST_CONTINUE", "依据"), 101L, "tester", scope))
-            .getMessage().contains("数据范围无法确定"));
-    }
-
-    @Test
-    @DisplayName("@DataScope 未生效（标记仍在）时普通身份拒绝")
-    void rejectsPendingScopeMarker() {
-        FakeMapper mapper = new FakeMapper();
-        ArchiveAppraisalService service = service(mapper, SETUP_DICT);
-        AppraisalQuery query = new AppraisalQuery();
-        query.getParams().put(ArchiveAppraisalService.DATA_SCOPE_KEY, ArchiveAppraisalService.DATA_SCOPE_MARKER);
-
-        assertTrue(assertThrows(ServiceException.class,
-            () -> service.selectDue(query, new Scope(false, List.of(10L), 1), List.of("Y30")))
-            .getMessage().contains("数据范围无法确定"));
-    }
-
-    @Test
-    @DisplayName("切面判定全部数据权限（空串）时普通身份可继续，仍受分类/密级限制")
-    void acceptsAllDataScope() {
-        FakeMapper mapper = new FakeMapper();
-        ArchiveAppraisalService service = service(mapper, SETUP_DICT);
-
-        assertTrue(service.selectDue(query(""), new Scope(false, List.of(10L), 1), List.of("Y30")).isEmpty());
-        assertEquals("", mapper.lastDataScope);
-
-        mapper.archive = archived(21, "Y30", "30年", LocalDate.of(2026, 11, 20));
-        AppraisalOpinion opinion = service.register(
-            command(21, "SUGGEST_CONTINUE", "全部数据权限范围内的登记", ""),
-            101L, "tester", new Scope(false, List.of(10L), 1));
-        assertNotNull(opinion.getOpinionId());
-        assertEquals("", mapper.lastDataScope);
-    }
-
-    @Test
-    @DisplayName("部门片段原样传给 Mapper，管理员不拼接")
-    void passesDeptScopeToMapper() {
-        FakeMapper mapper = new FakeMapper();
-        ArchiveAppraisalService service = service(mapper, SETUP_DICT);
-
-        service.selectDue(query(" AND (a.dept_id = 10)"), new Scope(false, List.of(10L), 1), List.of("Y30"));
-        assertEquals(" AND (a.dept_id = 10)", mapper.lastDataScope);
-
-        service.selectDue(new AppraisalQuery(), new Scope(true, List.of(), 99), List.of("Y30"));
-        assertEquals("", mapper.lastDataScope);
-    }
-
-    @Test
-    @DisplayName("非法部门片段拒绝，避免拼入非 dept_id 条件")
-    void rejectsMalformedScope() {
-        FakeMapper mapper = new FakeMapper();
-        ArchiveAppraisalService service = service(mapper, SETUP_DICT);
-
-        assertTrue(assertThrows(ServiceException.class,
-            () -> service.selectDue(query(" OR 1=1"), new Scope(false, List.of(10L), 1), List.of("Y30")))
-            .getMessage().contains("数据范围无法确定"));
-    }
-
     private static AppraisalQuery query(String dataScope) {
         AppraisalQuery query = new AppraisalQuery();
         if (dataScope != null) {
@@ -418,7 +345,6 @@ class ArchiveAppraisalServiceTest {
         private LocalDate lastToday;
         private String lastSortBy;
         private String lastSortOrder;
-        private String lastDataScope;
 
         @Override
         public List<Map<String, Object>> selectArchivedRetentionPairs() {
@@ -427,28 +353,25 @@ class ArchiveAppraisalServiceTest {
 
         @Override
         public List<AppraisalDue> selectDueList(List<String> codes, LocalDate today, boolean admin,
-                                                List<Long> categoryIds, int maxSecretLevel, String archiveCode,
-                                                String title, String sortBy, String sortOrder, String dataScope) {
+                                                List<Long> categoryIds, int maxSecretLevel, String visibleScope, String archiveCode,
+                                                String title, String sortBy, String sortOrder) {
             lastCodes = codes;
             lastToday = today;
             lastSortBy = sortBy;
             lastSortOrder = sortOrder;
-            lastDataScope = dataScope;
             return new ArrayList<>();
         }
 
         @Override
-        public List<AppraisalOpinion> selectOpinionList(boolean admin, List<Long> categoryIds, int maxSecretLevel,
+        public List<AppraisalOpinion> selectOpinionList(boolean admin, List<Long> categoryIds, int maxSecretLevel, String visibleScope,
                                                         String archiveCode, String title, String opinionType,
                                                         String dateFrom, String dateTo, String sortBy,
-                                                        String sortOrder, String dataScope) {
-            lastDataScope = dataScope;
+                                                        String sortOrder) {
             return opinions;
         }
 
         @Override
-        public AppraisalDue selectArchiveForAppraisal(long archiveId, String dataScope) {
-            lastDataScope = dataScope;
+        public AppraisalDue selectArchiveForAppraisal(long archiveId) {
             return archive;
         }
 

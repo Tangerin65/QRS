@@ -103,7 +103,8 @@ function collectFields() {
         key: row.querySelector('[name="key"]').value.trim(),
         label: row.querySelector('[name="label"]').value.trim(),
         type: row.querySelector('[name="type"]').value,
-        required: row.querySelector('[name="required"]').checked
+        required: row.querySelector('[name="required"]').checked,
+        unique: row.querySelector('[name="unique"]').checked
     }));
 }
 
@@ -132,8 +133,10 @@ function buildField(field) {
     required.name = "required";
     required.type = "checkbox";
     required.checked = field.required;
-    controls.append(label("字段键", key), label("显示名称", fieldLabel), label("类型", type),
-        label("必填", required, "template-required"));
+    const unique = node("input"); unique.name = "unique"; unique.type = "checkbox"; unique.checked = !!field.unique;
+    const rules = node("div", "", "template-field-rules");
+    rules.append(label("必填", required, "template-required"), label("唯一", unique, "template-required"));
+    controls.append(label("字段键", key), label("显示名称", fieldLabel), label("类型", type), rules);
     heading.append(node("strong", "", "template-field-number"));
     if (canManage) {
         const actions = node("div", "", "actions template-field-actions");
@@ -158,6 +161,7 @@ function buildField(field) {
 }
 
 function renderPreview() {
+    // 使用编辑区当前的字段配置生成预览，未保存的调整也会立即显示。
     const fields = collectFields();
     previewFields.replaceChildren();
     for (const [index, field] of fields.entries()) {
@@ -177,6 +181,7 @@ function renderPreview() {
         const title = label("", input);
         const caption = node("span", field.label || "字段 " + (index + 1));
         if (field.required) caption.append(" ", node("span", "必填", "preview-required"));
+        if (field.unique) caption.append(" ", node("span", "唯一", "template-note"));
         title.prepend(caption);
         const error = node("p", "", "preview-error");
         error.id = "field-error-" + index;
@@ -199,6 +204,7 @@ function markEdited(event) {
 
 function show(template, newest) {
     categoryId = String(template.categoryId);
+    // 查看旧版时保留最新版本号，用于版本下拉和可编辑状态判断。
     latestVersion = newest;
     shownVersion = template.version;
     version.replaceChildren();
@@ -212,6 +218,7 @@ function show(template, newest) {
     byId("template-empty").hidden = true;
     dirty = false;
     renderPreview();
+    window.dispatchEvent(new CustomEvent("meta-selected", {detail: template}));
 }
 
 function discardChanges() {
@@ -229,6 +236,7 @@ function loadLatest(selected) {
             version.replaceChildren(new Option("未保存", "0"));
             return;
         }
+        // 下拉项的值是分类 ID，未指定版本时后端返回该分类的最新模板。
         const template = await request("categories/" + selected);
         show(template, template.version);
     });
@@ -267,6 +275,7 @@ if (canManage) {
         event.preventDefault();
         if (shownVersion !== latestVersion) return;
         void perform(async () => {
+            // 保存请求只提交模板配置，右侧试填值交给预览校验。
             const template = await request("categories/" + categoryId, {
                 expectedVersion: latestVersion,
                 name: templateName.value,
@@ -274,6 +283,7 @@ if (canManage) {
             });
             show(template, template.version);
             feedback("template-feedback", "已保存第 " + template.version + " 版");
+            window.dispatchEvent(new Event("meta-saved"));
         });
     });
 }
