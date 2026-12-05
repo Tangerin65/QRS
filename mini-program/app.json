@@ -15,7 +15,11 @@
     "pages/archiving/status/status",
     "pages/borrow/detail/detail",
     "pages/borrow/renew/renew",
-    "pages/reading/reading"
+    "pages/reading/reading",
+    "pages/appraisal/hub/hub",
+    "pages/appraisal/due/due",
+    "pages/appraisal/extend/extend",
+    "pages/appraisal/destroy/destroy"
   ],
   "window": {
     "navigationBarTitleText": "档案管理系统",

@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "期限延期",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "request-state": "/components/request-state/request-state"
+  }
+}

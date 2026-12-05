@@ -54,7 +54,5 @@ const sections = [
     valueUnit: '件在流程中',
     hint: '含 {n} 件期限无法识别',
     hintKey: 'unknownRetention'
-  }
+  },
 ];
-
-module.exports = sections;

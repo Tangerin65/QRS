@@ -1,0 +1,106 @@
+/* M11 鉴定与处置三个子页共用样式。
+   卡片/胶囊/标签/展开区直接复用归档子页的同一套视觉规范，保证与「待归档」「归档批次」一致；
+   本文件只追加 M11 特有的输入区、候选选择与状态标签。 */
+
+@import "../archiving/common.wxss";
+
+/* 说明条 */
+.m11-note {
+  margin: 0 0 18rpx;
+  padding: 16rpx 20rpx;
+  border-radius: 6rpx;
+  border-left: 4rpx solid #2e65af;
+  background: #f3f7fd;
+  font-size: 22rpx;
+  line-height: 1.6;
+  color: #6b7a8c;
+}
+
+/* 到期状态（M11 待鉴定） */
+.tag-expired { background: #fdeeee; color: #c04040; }
+
+/* 销毁单与延期申请状态 */
+.tag-PENDING { background: #fff4e6; color: #c07a12; }
+.tag-APPROVING { background: #eef4fd; color: #2e65af; }
+.tag-APPROVED { background: #eaf3ff; color: #2e65af; }
+.tag-EXECUTED { background: #eaf7ee; color: #2f8f4e; }
+.tag-REJECTED { background: #fdeeee; color: #c04040; }
+.tag-WITHDRAWN { background: #eef1f5; color: #8794a6; }
+
+/* 表单输入 */
+.m11-textarea {
+  width: 100%;
+  min-height: 150rpx;
+  padding: 16rpx 18rpx;
+  box-sizing: border-box;
+  border: 1rpx solid #e1e4e8;
+  border-radius: 6rpx;
+  background: #fff;
+  font-size: 25rpx;
+  line-height: 1.6;
+  color: #28374d;
+}
+
+.m11-submit {
+  margin-top: 20rpx;
+}
+
+.m11-open {
+  margin-bottom: 18rpx;
+}
+
+/* 候选选择 */
+.candidate {
+  margin-top: 12rpx;
+  padding: 18rpx 20rpx;
+  border: 1rpx solid #e1e4e8;
+  border-radius: 6rpx;
+  background: #fff;
+}
+
+.candidate-on {
+  border-color: #2e65af;
+  background: #eef4fd;
+}
+
+.candidate-code {
+  display: block;
+  font-size: 22rpx;
+  color: #8794a6;
+  letter-spacing: .5rpx;
+}
+
+.candidate-title {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #28374d;
+  line-height: 1.45;
+}
+
+.candidate-meta {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: #7a8999;
+  line-height: 1.5;
+}
+
+.m11-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.empty-text {
+  padding: 40rpx 8rpx;
+  font-size: 24rpx;
+  color: #9aa6b5;
+  text-align: center;
+}
+
+/* 展开区里的胶囊沿用归档页 .chips/.chip，这里只收紧上间距 */
+.detail .chips {
+  margin: 0 0 4rpx;
+}

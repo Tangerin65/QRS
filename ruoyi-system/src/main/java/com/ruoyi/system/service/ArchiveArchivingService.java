@@ -912,10 +912,15 @@ public class ArchiveArchivingService {
             scoped.setSecretLevel(query.getSecretLevel());
         }
         scoped.setArchiveStatus(status);
-        scoped.setMaxRows(1);
+        //统计依赖 PageHelper 的总数：不能设 maxRows，否则分页插件关闭 count，total 会返回 -1
+        scoped.setMaxRows(0);
+        scoped.setPageNum(1);
+        scoped.setPageSize(1);
         List<ArchiveRecord> rows = archives.selectArchiveList(scoped,
                 "ARCHIVED".equals(status) ? ArchivePermissionService.Action.VIEW : ArchivePermissionService.Action.REVIEW);
-        return rows instanceof com.github.pagehelper.Page<?> page ? page.getTotal() : rows.size();
+        long total = rows instanceof com.github.pagehelper.Page<?> page ? page.getTotal() : rows.size();
+        //兜底：极端情况下插件未统计总数时按返回行数计算，避免页面显示 -1
+        return total >= 0 ? total : rows.size();
     }
 
     private long countFiles(long archiveId) {
