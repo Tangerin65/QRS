@@ -55,6 +55,7 @@ public class ArchiveFileController extends BaseController {
             && permissions.hasFunction("archiveFileUpload") && permissions.allowed(archiveId, Action.EDIT));
         model.addAttribute("canDeleteFiles", "DRAFT".equals(archive.getArchiveStatus())
             && permissions.hasFunction("archiveFileDelete") && permissions.allowed(archiveId, Action.EDIT));
+        model.addAttribute("canOcrRead", permissions.allowed(archiveId, Action.OCR_READ));
         model.addAttribute("canPreview", permissions.allowed(archiveId, Action.PREVIEW));
         model.addAttribute("canDownload", permissions.allowed(archiveId, Action.DOWNLOAD));
         model.addAttribute("canPrint", permissions.allowed(archiveId, Action.PRINT));
@@ -115,6 +116,7 @@ public class ArchiveFileController extends BaseController {
         var subject = SecurityUtils.getSubject();
         model.addAttribute("canRollback", "DRAFT".equals(archive.getArchiveStatus())
             && permissions.hasFunction("archiveFileUpload") && permissions.allowed(archiveId, Action.EDIT));
+        model.addAttribute("canOcrRead", permissions.allowed(archiveId, Action.OCR_READ));
         model.addAttribute("canPreview", permissions.allowed(archiveId, Action.PREVIEW));
         model.addAttribute("canDownload", permissions.allowed(archiveId, Action.DOWNLOAD));
         model.addAttribute("canPrint", permissions.allowed(archiveId, Action.PRINT));

@@ -7,7 +7,8 @@ import com.ruoyi.common.enums.BusinessType;
 import com.ruoyi.common.utils.ShiroUtils;
 import com.ruoyi.system.domain.ArchiveOcrMark;
 import com.ruoyi.system.service.ArchiveFileService;
-import com.ruoyi.system.service.ArchiveSecretLevels;
+import com.ruoyi.system.service.ArchivePermissionService;
+import com.ruoyi.system.service.ArchivePermissionService.Action;
 import com.ruoyi.system.service.struct.StructOcrService;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,43 +37,36 @@ public class ArchiveStructController extends BaseController {
     //files档案文件业务服务对象(如:查询档案,检查档案是否存在,用户是否有权访问档案...)
     private final StructOcrService struct;
     //结构化ocr业务服务对象(如:检查视觉大模型是否可用,判断自动探伤标记识别功能是否可用...)
-    private final ArchiveSecretLevels secretLevels;
-    //档案密级相关的权限对象(如:辅助判断用户最多可以访问哪个密级的...)
+    private final ArchivePermissionService permissions;
     private record AccessScope(boolean admin, LongPredicate categoryAllowed, int maxSecretLevel) {}
-    //定义一个权限信息对象(是否管理员,是否有权访问这个档案分类,允许访问的最高密级)返回boolean
 
+    //接入统一档案权限服务
     public ArchiveStructController(ArchiveFileService files, StructOcrService struct,
-                                   ArchiveSecretLevels secretLevels) {
+                                   ArchivePermissionService permissions) {
         this.files = files;
         this.struct = struct;
-        this.secretLevels = secretLevels;
+        this.permissions = permissions;
     }
 
-    //获取当前登录用户的身份和档案访问权限,并把这些信息封装成AccessScope对象
+    //兼容服务参数，实际数据权限由服务端按操作校验
     private AccessScope accessScope() {
-        var subject = SecurityUtils.getSubject();
-        //获取当前登录用户
-        boolean admin = ShiroUtils.isAdmin(getUserId());
-        //判断当前用户是不是管理员
-        int maxSecretLevel = secretLevels.maxAllowed(admin, level -> subject.isPermitted("archiveSecret" + level));
-        //获取用户允许访问的最高密级
-        return new AccessScope(admin, id -> admin || subject.isPermitted("archiveCategoryAll")
-            || subject.isPermitted("archiveCategory_" + id), maxSecretLevel);
-        //返回AccessScope对象,三个条件一个为true就整个为true
-        //是管理员,拥有所有档案分类的访问权限,拥有当前分类的访问权限
+        var actor = permissions.actor();
+        return new AccessScope(actor.isAdmin(), id -> true, actor.secret());
     }
 
     @GetMapping("/{archiveId}/{fileId}")
-    @RequiresPermissions("archiveFileView")
+    @RequiresPermissions("archiveOcrRead")
     //打开档案复核页面
     public String page(@PathVariable long archiveId, @PathVariable long fileId, Model model) {
         AccessScope scope = accessScope();
         //获取当前用户权限信息(包含是不是管理员scope.admin()=false,最高密级scope.maxSecretLevel()=2)
-        var archive = files.requireArchive(archiveId, getLoginName(), scope.admin(),
-            scope.categoryAllowed(), scope.maxSecretLevel());
+        var archive = files.requireArchive(archiveId, Action.OCR_READ);
         //检查档案是否允许访问(档案id,当前登录账号,是否管理员,分类权限密级,最高密级)
         model.addAttribute("archive", archive);
         model.addAttribute("fileId", fileId);
+        model.addAttribute("canSubmit", permissions.allowed(archiveId, Action.OCR_SUBMIT));
+        model.addAttribute("canCorrect", permissions.allowed(archiveId, Action.OCR_CORRECT));
+        model.addAttribute("canExport", permissions.allowed(archiveId, Action.OCR_EXPORT));
         model.addAttribute("structAvailable", struct.isAvailable());
         model.addAttribute("markAutoAvailable", struct.isMarkAutoAvailable());
         //model用于把后端数据传递给前端页面,前端根据model获取信息
@@ -82,7 +76,7 @@ public class ArchiveStructController extends BaseController {
     //start()启动结构化抽取
     @PostMapping("/{archiveId}/{fileId}/start")
     @ResponseBody//返回内容作为http响应数据返回(如:正在抽取)
-    @RequiresPermissions("archiveFileView")
+    @RequiresPermissions({"archiveOcrRead", "archiveOcrSubmit"})
     @Log(title = "档案结构化抽取", businessType = BusinessType.OTHER)
     public AjaxResult start(@PathVariable long archiveId, @PathVariable long fileId) {
         AccessScope scope = accessScope();
@@ -94,64 +88,52 @@ public class ArchiveStructController extends BaseController {
         //返回提示给前端("已提交抽取")
     }
 
-    //summary()查询抽取进度
     @GetMapping("/{archiveId}/{fileId}/summary")
-    @ResponseBody//返回内容作为http响应数据返回(如:已经抽取了多少..)
-    @RequiresPermissions("archiveFileView")
+    @ResponseBody
+    @RequiresPermissions("archiveOcrRead")
     public AjaxResult summary(@PathVariable long archiveId, @PathVariable long fileId) {
+        //抽取进度与数量汇总
         AccessScope scope = accessScope();
-        //获取权限信息
         return AjaxResult.success(struct.summary(archiveId, fileId, getLoginName(), scope.admin(),
             scope.categoryAllowed(), scope.maxSecretLevel()));
-        //调用struct.summary(),并返回提示给前端("已经抽取了多少,还有多少")
     }
 
-    //fields:查询档案中探伤页面提取出来的字段信息
     @GetMapping("/{archiveId}/{fileId}/fields")
-    @ResponseBody//方法返回的数据直接转换成 JSON 响应给前端
-    @RequiresPermissions("archiveFileView")
+    @ResponseBody
+    @RequiresPermissions("archiveOcrRead")
     public AjaxResult fields(@PathVariable long archiveId, @PathVariable long fileId) {
+        //探伤页字段结果
         AccessScope scope = accessScope();
-        //获取当前登录用户的数据访问范围(如"当前用户能够查看哪些档案,哪些管理权限,密级等待)
         return AjaxResult.success(struct.fields(archiveId, fileId, getLoginName(), scope.admin(),
             scope.categoryAllowed(), scope.maxSecretLevel()));
-        //传入参数,调用fields()方法,真正查询档案的探伤字段
     }
 
-    //查询档案中识别出来的标记候选结果，以及已经确认的标记结果
     @GetMapping("/{archiveId}/{fileId}/marks")
     @ResponseBody
-    @RequiresPermissions("archiveFileView")
+    @RequiresPermissions("archiveOcrRead")
     public AjaxResult marks(@PathVariable long archiveId, @PathVariable long fileId,
                             @RequestParam(required = false) Integer pageNo) {
+        //标记候选与已确认结果
         AccessScope scope = accessScope();
-        //获取当前登录用户的数据访问范围(如"当前用户能够查看哪些档案,哪些管理权限,密级等待)
         return AjaxResult.success(struct.marks(archiveId, fileId, pageNo, getLoginName(), scope.admin(),
             scope.categoryAllowed(), scope.maxSecretLevel()));
-        //传入参数,调用marks()方法获取标记候选和已确认的标记结果
     }
 
-    //saveMark()用于把用户人工确认后的标记结果保存到数据库
     @PostMapping("/{archiveId}/{fileId}/marks/{pageNo}")
     @ResponseBody
-    @RequiresPermissions("archiveFileView")
+    @RequiresPermissions({"archiveOcrRead", "archiveOcrCorrect"})
     @Log(title = "档案探伤标记确认", businessType = BusinessType.UPDATE)
     public AjaxResult saveMarks(@PathVariable long archiveId, @PathVariable long fileId, @PathVariable int pageNo,
                                 @RequestBody List<Map<String, Object>> payload) {
-        //传入参数(档案id,文件id,pdf页码,保存前端提交的全部标记数据payload)
+        //整页覆盖保存人工确认的标记
         AccessScope scope = accessScope();
-        //获取当前用户权限
         List<ArchiveOcrMark> marks = new ArrayList<>();
-        //创建一个新的集合
         if (payload != null) {
             for (Map<String, Object> item : payload) marks.add(toMark(item));
-            //把前端数据对象转成ArchiveOcrMarks对象并放入marks集合中
         }
         struct.saveMarks(archiveId, fileId, pageNo, marks, getLoginName(), getUserId(), scope.admin(),
             scope.categoryAllowed(), scope.maxSecretLevel());
-        //调用service层的saveMarks()真正进行人工标记结果的保存
         return AjaxResult.success();
-        //返回成功响应的提示(如:保存成功)
     }
 
     /**
@@ -210,7 +192,7 @@ public class ArchiveStructController extends BaseController {
 
     @GetMapping("/{archiveId}/{fileId}/dates")
     @ResponseBody
-    @RequiresPermissions("archiveFileView")
+    @RequiresPermissions("archiveOcrRead")
     public AjaxResult dates(@PathVariable long archiveId, @PathVariable long fileId,
                             @RequestParam(required = false) String status) {
         //涂装日期结果，可按解析状态过滤
@@ -221,7 +203,7 @@ public class ArchiveStructController extends BaseController {
 
     @PutMapping("/{archiveId}/{fileId}/dates/{id}")
     @ResponseBody
-    @RequiresPermissions("archiveFileView")
+    @RequiresPermissions({"archiveOcrRead", "archiveOcrCorrect"})
     @Log(title = "档案涂装日期修订", businessType = BusinessType.UPDATE)
     public AjaxResult updateDate(@PathVariable long archiveId, @PathVariable long fileId, @PathVariable long id,
                                  @RequestParam(required = false) String rawText,
@@ -237,7 +219,7 @@ public class ArchiveStructController extends BaseController {
 
     @GetMapping(value = "/{archiveId}/{fileId}/dates/export", produces = "text/csv;charset=UTF-8")
     @ResponseBody
-    @RequiresPermissions("archiveFileView")
+    @RequiresPermissions({"archiveOcrRead", "archiveOcrExport"})
     public String exportDates(@PathVariable long archiveId, @PathVariable long fileId, HttpServletResponse response) {
         //导出日期明细 CSV，Excel 可直接打开
         AccessScope scope = accessScope();
@@ -248,7 +230,7 @@ public class ArchiveStructController extends BaseController {
 
     @GetMapping(value = "/{archiveId}/{fileId}/image/{pageNo}", produces = MediaType.IMAGE_JPEG_VALUE)
     @ResponseBody
-    @RequiresPermissions("archiveFileView")
+    @RequiresPermissions("archiveOcrRead")
     public byte[] pageImage(@PathVariable long archiveId, @PathVariable long fileId, @PathVariable int pageNo) {
         //复核用页面图，叠加标记框在浏览器里完成
         AccessScope scope = accessScope();
@@ -257,7 +239,7 @@ public class ArchiveStructController extends BaseController {
     }
     @GetMapping(value = "/{archiveId}/{fileId}/figure/{pageNo}/{figureNo}", produces = MediaType.IMAGE_JPEG_VALUE)
     @ResponseBody
-    @RequiresPermissions("archiveFileView")
+    @RequiresPermissions("archiveOcrRead")
     public byte[] figureImage(@PathVariable long archiveId, @PathVariable long fileId, @PathVariable int pageNo,
                               @PathVariable int figureNo) {
         //复核用位置图：已按模板裁切，坐标以裁切图为基准

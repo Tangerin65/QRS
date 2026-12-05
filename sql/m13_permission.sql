@@ -136,6 +136,7 @@ SELECT r.role_id,m.menu_id FROM sys_role r JOIN sys_menu m ON (
  'archiveFileDelete','archiveFilePreview','archiveFileDownload','archiveFilePrint'))
  OR (r.role_key='arc_archivist' AND m.perms IN ('archiveArchivingQuery','archiveArchivingSubmit',
  'archiveArchivingReturn','archiveBatchQuery','archiveLocationQuery','archiveLocationManage',
+  'archiveOcrRead','archiveOcrSubmit','archiveOcrCorrect','archiveOcrExport',
  'arc:category:view','arc:category:manage','arc:meta:view','arc:meta:manage'))
  OR (r.role_key='arc_system' AND m.perms IN ('arc:permission:view','arc:permission:manage',
  'arc:permission:import','arc:permission:export','arc:permission:print','arc:permission:audit',

@@ -77,10 +77,17 @@ public class ArchiveServiceImpl implements IArchiveService {
     @Override
     public ArchiveRecord selectArchiveDetail(long archiveId, String ownerName, long actorId, boolean admin,
                                              java.util.function.LongPredicate allowedCategory, int maxSecretLevel) {
-        permissions.require(archiveId, Action.VIEW);
+        return selectArchiveDetail(archiveId, Action.VIEW);
+    }
+
+    //归档详情使用归档校验权限，日常详情仍使用查看权限
+    @Override
+    public ArchiveRecord selectArchiveDetail(long archiveId, Action action) {
+        if (action != Action.VIEW && action != Action.REVIEW) throw new ServiceException("不支持的详情操作");
+        permissions.require(archiveId, action);
         ArchivePermissionService.Actor current = permissions.actor();
-        actorId = current.id();
-        ownerName = current.name();
+        long actorId = current.id();
+        String ownerName = current.name();
         ArchiveRecord record = requireVisible(archiveId, ownerName, true);
         record.setSecretName(displaySecretName(record.getSecretLevel()));
         record.setAuditEvents(mapper.selectAuditEvents(archiveId));

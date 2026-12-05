@@ -384,6 +384,26 @@ public class ArchiveAccountServiceImpl implements IArchiveAccountService
         {
             deptService.checkDeptDataScope(change.getDeptId());
         }
+        // 账号管理不提供超级管理员分配入口，超级管理员本人操作也不能绕过。
+        if (change.getRoleIds() != null)
+        {
+            for (Long roleId : change.getRoleIds())
+            {
+                SysRole role = roleId == null ? null : roleService.selectRoleById(roleId);
+                if (role == null || !"0".equals(role.getStatus()))
+                {
+                    throw new ServiceException("请选择有效角色");
+                }
+                if (Long.valueOf(1L).equals(roleId) || "admin".equals(role.getRoleKey()))
+                {
+                    throw new ServiceException("账号管理不允许分配超级管理员角色");
+                }
+                if ("common".equals(role.getRoleKey()))
+                {
+                    throw new ServiceException("普通角色已停用，请选择普通用户");
+                }
+            }
+        }
         archivePermissions.protectUserChange(change.getUserId(), change.getRoleIds());
         if (change.getRoleIds() != null && change.getRoleIds().length > 0)
         {

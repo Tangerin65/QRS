@@ -1,79 +1,42 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const vm = require('node:vm');
 const path = require('node:path');
-const source = fs.readFileSync(path.join(__dirname, '../ruoyi-admin/src/main/resources/static/js/archive/permission.js'), 'utf8');
+const root = path.join(__dirname, '..');
+const js = fs.readFileSync(path.join(root, 'ruoyi-admin/src/main/resources/static/js/archive/permission.js'), 'utf8');
+const html = fs.readFileSync(path.join(root, 'ruoyi-admin/src/main/resources/templates/archive/permission.html'), 'utf8');
+const printHtml = fs.readFileSync(path.join(root, 'ruoyi-admin/src/main/resources/templates/archive/permission-print.html'), 'utf8');
+const controller = fs.readFileSync(path.join(root, 'ruoyi-admin/src/main/java/com/ruoyi/web/controller/archive/ArchivePermissionController.java'), 'utf8');
+const service = fs.readFileSync(path.join(root, 'ruoyi-system/src/main/java/com/ruoyi/system/service/ArchivePermissionService.java'), 'utf8');
 
-function page({ userId = 3, readOnly = false, sourceFilter = 'USER', status = '' } = {}) {
-    const calls = [], tables = [], nodes = new Map();
-    const grants = [
-        { id: 1, subjectType: 'USER', subjectId: 3, status: '0' },
-        { id: 2, subjectType: 'ROLE', subjectId: 8, status: '0' },
-        { id: 3, subjectType: 'GROUP', subjectId: 6, status: '1' },
-    ];
-    function $(selector) {
-        if (typeof selector === 'function') return;
-        if (!nodes.has(selector)) nodes.set(selector, {
-            value: selector === '#grantSource' ? sourceFilter : selector === '#grantSearch [name=status]' ? status : '',
-            val() { return this.value; }, text(value) { this.textValue = value; return this; },
-            toggle(value) { this.visible = value; return this; },
-            bootstrapTable(...args) { this.tableCall = args; return this; },
-        });
-        return nodes.get(selector);
-    }
-    $.ajax = options => {
-        calls.push(options);
-        return { then() { return { done(fn) {
-            fn({ data: { user: { login_name: 'user', arc_secret_level: '' }, rows: grants } });
-            return { fail() {} };
-        } }; } };
-    };
-    $.table = { init(options) { tables.push(options); } };
-    const context = { jQuery: $, window: { permissionApi: { base: '/archive/permission', userId, readOnly } } };
-    vm.runInNewContext(source.replace('})(jQuery);', 'window.testApi = {loadGrants, initTables};\n})(jQuery);'), context);
-    return { api: context.window.testApi, calls, tables, nodes };
-}
-
-test('personal permissions load the exact account and separate direct/inherited grants', () => {
-    for (const [sourceFilter, status, expected] of [['USER', '', [1]], ['INHERITED', '', [2, 3]], ['INHERITED', '0', [2]]]) {
-        const p = page({ sourceFilter, status });
-        p.api.loadGrants();
-        assert.equal(p.calls[0].url, '/archive/permission/users/3/overview');
-        const rows = p.nodes.get('#grantTable').tableCall[1];
-        assert.deepEqual(Array.from(rows, row => row.id), expected);
-        assert.equal(p.nodes.get('#newGrant').visible, sourceFilter === 'USER');
-        assert.match(p.nodes.get('#permissionClearance').textValue, /尚未核定/);
-    }
+test('permission page contains only matrix and print control', () => {
+    assert.match(html, /id="permissionMatrix"/);
+    assert.match(html, /id="printMatrix"/);
+    assert.doesNotMatch(html, /用户组|统计|CSV|授权清单|grantModal|groupModal/);
+    assert.match(js, /request\('\/matrix'\)/);
+    assert.match(js, /request\('\/matrix\/' \+ roleId, 'POST'/);
+    assert.match(printHtml, /档案角色权限矩阵/);
 });
 
-test('personal page does not initialize global grant or group requests', () => {
-    const p = page();
-    p.api.initTables();
-    assert.equal(p.tables.length, 1);
-    assert.equal(p.tables[0].url, undefined);
-    assert.equal(p.tables[0].sidePagination, 'client');
+test('matrix shows every non-admin role and all 17 archive actions', () => {
+    assert.match(service, /role_key<>'admin'/);
+    assert.match(service, /for \(Action action : Action\.values\(\)\)/);
+    assert.match(service, /"editableRoleIds"\s*,\s*editableRoles/);
+    assert.equal((service.match(/^\s{8}[A-Z_]+\("archive/gm) || []).length, 17);
 });
 
-test('inherited and read-only grants have no modify/revoke action', () => {
-    for (const readOnly of [false, true]) {
-        const p = page({ readOnly });
-        p.api.initTables();
-        const format = p.tables[0].columns.find(column => column.title === '操作').formatter;
-        for (const subjectType of ['ROLE', 'GROUP']) {
-            const html = format(null, { id: 2, subjectType, status: '0' });
-            assert.match(html, /详情/);
-            assert.doesNotMatch(html, /revoke-grant|修改/);
-        }
-        const direct = format(null, { id: 1, subjectType: 'USER', status: '0' });
-        assert.equal(direct.includes('revoke-grant'), !readOnly);
-    }
+test('system admin may edit only user and archivist roles; auditors are read only', () => {
+    assert.match(service, /USER\.equals\(roleKey\)\s*\|\|\s*ARCHIVIST\.equals\(roleKey\)/);
+    assert.match(service, /current\.has\(SYSTEM\) && !current\.has\(AUDITOR\)/);
+    assert.match(service, /desk\(true\)/);
+    assert.match(controller, /@PostMapping\("\/matrix\/\{roleId\}"\)/);
+    assert.match(controller, /@RequiresPermissions\(MANAGE\)/);
 });
 
-test('global permission page retains server pagination and group management', () => {
-    const p = page({ userId: null });
-    p.api.initTables();
-    assert.equal(p.tables.length, 2);
-    assert.equal(p.tables[0].url, '/archive/permission/grants');
-    assert.equal(p.tables[0].sidePagination, 'server');
+test('matrix update changes only action menu links, preserves range grants and records history', () => {
+    assert.match(service, /delete from sys_role_menu where role_id=\? and menu_id=\?/);
+    assert.match(service, /insert into sys_role_menu\(role_id,menu_id\)/);
+    assert.match(service, /ROLE_PERMISSION_MATRIX/);
+    assert.match(controller, /clearAllCachedAuthorizationInfo\(\)/);
+    assert.match(service, /updateRolePermissionMatrix/);
 });

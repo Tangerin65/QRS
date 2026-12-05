@@ -120,9 +120,7 @@ public class ArchiveMetaTemplateController extends BaseController {
 
     @GetMapping("/statistics") @ResponseBody @RequiresPermissions(VIEW)
     public AjaxResult statistics(Filter filter) {
-        var subject = SecurityUtils.getSubject();
-        return AjaxResult.success(management.statistics(filter, getUserId(), categoryScope(),
-            secretLevels.maxAllowed(ShiroUtils.isAdmin(getUserId()), level -> subject.isPermitted("archiveSecret" + level))));
+        return AjaxResult.success(management.statistics(filter, getUserId(), categoryScope(), permissions.actor().secret()));
     }
 
     @GetMapping("/categories/{categoryId}/detail") @ResponseBody @RequiresPermissions(VIEW)

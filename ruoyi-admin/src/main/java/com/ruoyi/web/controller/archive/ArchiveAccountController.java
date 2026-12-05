@@ -103,6 +103,7 @@ public class ArchiveAccountController extends BaseController
         model.addAttribute("canManage", subject.isPermitted(MANAGE));
         model.addAttribute("canViewPermissions", subject.isPermitted("arc:permission:view")
                 && (getSysUser().isAdmin() || subject.hasRole("arc_system") || subject.hasRole("arc_auditor")));
+
         return "archive/account";
     }
 
@@ -354,13 +355,11 @@ public class ArchiveAccountController extends BaseController
     @RequiresPermissions(VIEW)
     public AjaxResult roles()
     {
-        // M12：角色白名单——只开放“普通角色(common)”与“档案管理员(arc_admin)”
-        // 超级管理员（role_id=1）只属于系统内置 1 号账号，不作为可分配角色下发
-        List<SysRole> roles = roleService.selectRoleAll().stream()
-                .filter(role -> role != null && role.getRoleKey() != null
-                        && ("common".equals(role.getRoleKey()) || "arc_admin".equals(role.getRoleKey())))
-                .toList();
-        return AjaxResult.success(roles);
+        return AjaxResult.success(roleService.selectRoleAll().stream()
+                .filter(role -> role != null && "0".equals(role.getStatus()))
+                .filter(role -> !Long.valueOf(1L).equals(role.getRoleId()))
+                .filter(role -> !"admin".equals(role.getRoleKey()) && !"common".equals(role.getRoleKey()))
+                .toList());
     }
 
     /**

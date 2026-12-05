@@ -219,8 +219,7 @@ public class MobileArchiveSearchController extends BaseController {
         var scope = draftScope(header);
         var categories = catalog.registrationChoices("", scope.categories()).stream()
                 .map(item -> Map.of("categoryId", Long.toString(item.id()), "name", item.path())).toList();
-        var levels = secretLevels.options().entrySet().stream()
-                .filter(item -> item.getKey() <= scope.maxSecret())
+        var levels = secretLevels.options(scope.maxSecret()).entrySet().stream()
                 .map(item -> Map.of("value", item.getKey(), "label", item.getValue())).toList();
         var items = dictTypes.selectDictDataByType("arc_retention_period");
         var retentions = items == null ? List.of() : items.stream()

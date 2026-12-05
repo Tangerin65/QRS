@@ -209,6 +209,7 @@ var structReview = (function () {
     }
 
     function addMark(event) {
+        if (!opts.canCorrect) return;
         //点击空白处新增一个标记，坐标为点击点
         var layer = $("#mark-layer");
         var offset = layer.offset();
@@ -248,6 +249,7 @@ var structReview = (function () {
     }
 
     function cycleSymbol(id) {
+        if (!opts.canCorrect) return;
         //单击已有框循环切换符号
         var mark = state.marks.filter(function (m) { return String(m.id) === String(id); })[0];
         if (!mark) return;
@@ -260,6 +262,7 @@ var structReview = (function () {
     }
 
     function removeMark(id) {
+        if (!opts.canCorrect) return;
         //右键删除标记
         state.marks = state.marks.filter(function (m) { return String(m.id) !== String(id); });
         renderBoxes();
@@ -291,6 +294,7 @@ var structReview = (function () {
     }
 
     function saveMarks() {
+        if (!opts.canCorrect) return;
         //整页覆盖保存：先确认再提交
         if (!state.pageNo) return $.modal.alertWarning("请先选择要复核的页");
         var payload = state.marks.map(function (mark) {
@@ -350,7 +354,7 @@ var structReview = (function () {
                     + '<td><input class="form-control input-sm start-' + key + '" value="' + escape(date.startTime) + '"></td>'
                     + '<td><input class="form-control input-sm end-' + key + '" value="' + escape(date.endTime) + '"></td>'
                     + "<td>" + badge(date.parseStatus) + "</td>"
-                    + '<td><button class="btn btn-primary btn-xs" onclick="structReview.saveDate(' + key + ')">'
+                    + '<td><button ' + (opts.canCorrect ? '' : 'disabled ') + 'class="btn btn-primary btn-xs" onclick="structReview.saveDate(' + key + ')">'
                     + '<i class="fa fa-save"></i> 保存</button></td></tr>';
             }).join("");
             $("#date-rows").html(html || '<tr><td colspan="11" class="text-center text-muted">'
@@ -365,6 +369,7 @@ var structReview = (function () {
     }
 
     function saveDate(id) {
+        if (!opts.canCorrect) return;
         //保存人工修订的起止时间
         var start = $(".start-" + id).val();
         var end = $(".end-" + id).val();

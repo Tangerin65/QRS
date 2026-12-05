@@ -76,10 +76,12 @@ public class MobileArchivingController extends BaseController {
     private final ArchiveSecretLevels secretLevels;
     private final ArchiveArchivingService archiving;
     private final ArchiveLocationService locations;
+    private final com.ruoyi.system.service.ArchivePermissionService unified;
 
     public MobileArchivingController(JdbcTemplate jdbc, ISysUserService users, ISysMenuService menus,
             ArchiveCatalogService catalog, ArchiveSecretLevels secretLevels, ArchiveArchivingService archiving,
-            ArchiveLocationService locations) {
+            ArchiveLocationService locations, com.ruoyi.system.service.ArchivePermissionService unified) {
+        this.unified = unified;
         this.jdbc = jdbc;
         this.users = users;
         this.menus = menus;
@@ -113,7 +115,7 @@ public class MobileArchivingController extends BaseController {
     public ResponseEntity<AjaxResult> hubSummary(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String header) {
         Scope scope = scope(header, QUERY);
-        return ok(archiving.hubSummary(scopedQuery(scope)));
+        return ok(unified.withUser(scope.user().getUserId(), () -> archiving.hubSummary(scopedQuery(scope))));
     }
 
     // ---------------------------------------------------------------- 2. 待归档列表
@@ -137,7 +139,7 @@ public class MobileArchivingController extends BaseController {
             query.setCategoryId(input.categoryId());
             query.setPageNum(page);
             query.setPageSize(size);
-            List<ArchiveRecord> rows = archiving.list(query);
+            List<ArchiveRecord> rows = unified.withUser(scope.user().getUserId(), () -> archiving.list(query));
             long total = getDataTable(rows).getTotal();
             return ok(paged(rows, total, page, size, dict));
         }
@@ -149,7 +151,7 @@ public class MobileArchivingController extends BaseController {
         scan.setMaxRows(ArchiveArchivingService.HUB_SCAN);
         scan.setPageNum(1);
         scan.setPageSize(ArchiveArchivingService.HUB_SCAN);
-        List<ArchiveRecord> scanned = archiving.list(scan);
+        List<ArchiveRecord> scanned = unified.withUser(scope.user().getUserId(), () -> archiving.list(scan));
         Map<Long, CheckReportRow> reports = archiving.latestReports(ids(scanned));
         List<ArchiveRecord> filtered = scanned.stream().filter(record -> {
             boolean unknown = "UNKNOWN".equals(archiving.retentionView(record, dict).get("state"));
@@ -217,8 +219,8 @@ public class MobileArchivingController extends BaseController {
                 "档案当前状态为" + statusLabel(record.getArchiveStatus()) + "，只有「待归档」档案可以归档");
         }
         Storage storage = new Storage(input.storageMedia(), input.electronicLocation());
-        SubmitResult result = archiving.submit(List.of(record.getArchiveId()), input.locationId(), storage, "MOBILE", "",
-            scope.actor(), scope.user().getUserId(), scope.user().isAdmin(), scope.categories(), scope.maxSecret());
+        SubmitResult result = unified.withUser(scope.user().getUserId(), () -> archiving.submit(List.of(record.getArchiveId()), input.locationId(), storage, "MOBILE", "",
+            scope.actor(), scope.user().getUserId(), scope.user().isAdmin(), scope.categories(), scope.maxSecret()));
         SubmitItem item = result.items().isEmpty()
             ? new SubmitItem(record.getArchiveId(), record.getArchiveCode(), record.getTitle(), "FAIL", "DENIED",
                 "归档未完成", List.of())
@@ -256,14 +258,14 @@ public class MobileArchivingController extends BaseController {
         if ("ALL".equals(filter)) {
             query.setPageNum(page);
             query.setPageSize(size);
-            List<ArchiveRecord> rows = archiving.anyStatus(query);
+            List<ArchiveRecord> rows = unified.withUser(scope.user().getUserId(), () -> archiving.anyStatus(query));
             return ok(paged(rows, getDataTable(rows).getTotal(), page, size, dict));
         }
         // 期限筛选要按字典标签判定，SQL 无法等价表达：上限扫描后再内存分页。
         query.setMaxRows(ArchiveArchivingService.HUB_SCAN);
         query.setPageNum(1);
         query.setPageSize(ArchiveArchivingService.HUB_SCAN);
-        List<ArchiveRecord> scanned = archiving.anyStatus(query);
+        List<ArchiveRecord> scanned = unified.withUser(scope.user().getUserId(), () -> archiving.anyStatus(query));
         List<ArchiveRecord> filtered = scanned.stream()
             .filter(record -> "ALL".equals(filter)
                 || filter.equals(archiving.retentionView(record, dict).get("state")))
@@ -278,14 +280,14 @@ public class MobileArchivingController extends BaseController {
     public ResponseEntity<AjaxResult> batchList(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String header,
             @RequestBody(required = false) BatchQuery body) {
-        scope(header, BATCH);
+        Scope scope = scope(header, BATCH);
         BatchQuery input = body == null ? new BatchQuery(null, null, null, null, null, null) : body;
         String filter = oneOf(input.filter(), "ALL", "ALL", "OPEN", "RETURNED");
         String keyword = keyword(input.keyword());
         String from = date(input.from());
         String to = date(input.to());
-        return ok(archiving.mobileBatches(keyword, filter, from, to, pageNum(input.pageNum()),
-            pageSize(input.pageSize())));
+        return ok(unified.withUser(scope.user().getUserId(), () -> archiving.mobileBatches(keyword, filter, from, to, pageNum(input.pageNum()),
+            pageSize(input.pageSize()))));
     }
 
     // ---------------------------------------------------------------- 7. 批次详情
@@ -295,11 +297,11 @@ public class MobileArchivingController extends BaseController {
     public ResponseEntity<AjaxResult> batchDetail(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String header,
             @RequestParam(value = "batchNo", required = false) String batchNo) {
-        scope(header, BATCH);
+        Scope scope = scope(header, BATCH);
         if (batchNo == null || batchNo.isBlank()) {
             throw new ArchivingException("PARAM_INVALID", "参数不合法：batchNo", Map.of("field", "batchNo"));
         }
-        return ok(archiving.mobileBatchDetail(batchNo.trim()));
+        return ok(unified.withUser(scope.user().getUserId(), () -> archiving.mobileBatchDetail(batchNo.trim())));
     }
 
     // ---------------------------------------------------------------- 8. 重新组批
@@ -314,8 +316,8 @@ public class MobileArchivingController extends BaseController {
         if (batchNo.isEmpty()) {
             throw new ArchivingException("PARAM_INVALID", "参数不合法：batchNo", Map.of("field", "batchNo"));
         }
-        RetryResult retry = archiving.retryBatch(batchNo, scope.actor(), scope.user().getUserId(),
-            scope.user().isAdmin(), scope.categories(), scope.maxSecret());
+        RetryResult retry = unified.withUser(scope.user().getUserId(), () -> archiving.retryBatch(batchNo, scope.actor(), scope.user().getUserId(),
+            scope.user().isAdmin(), scope.categories(), scope.maxSecret()));
         SubmitResult batch = retry.batch();
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("sourceBatchNo", retry.sourceBatchNo());
@@ -346,7 +348,7 @@ public class MobileArchivingController extends BaseController {
     public ResponseEntity<AjaxResult> locationList(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String header,
             @RequestBody(required = false) LocationQuery body) {
-        scope(header, LOCATION);
+        Scope scope = scope(header, LOCATION);
         LocationQuery input = body == null ? new LocationQuery(null, null, null, null, null) : body;
         String filter = oneOf(input.filter(), "ALL", "ALL", "PAPER", "ELECTRONIC", "MIXED");
         String keyword = keyword(input.keyword());
@@ -381,7 +383,7 @@ public class MobileArchivingController extends BaseController {
             rows.add(view);
         }
         List<Map<String, Object>> pageRows = page(rows, page, size);
-        Map<Long, List<Map<String, String>>> shelved = shelvedArchives(idsOf(pageRows));
+        Map<Long, List<Map<String, String>>> shelved = unified.withUser(scope.user().getUserId(), () -> shelvedArchives(idsOf(pageRows)));
         pageRows.forEach(view -> view.put("archives",
             shelved.getOrDefault(Long.parseLong((String) view.get("locationId")), List.of())));
         Map<String, Object> data = new LinkedHashMap<>();
@@ -402,7 +404,7 @@ public class MobileArchivingController extends BaseController {
 
     }
 
-    /** 数据范围沿用 M01：本人登记（管理员不限）+ 分类授权 + 密级上限。 */
+    //实际查询由统一权限服务按移动端登录用户过滤
     private ArchiveQuery scopedQuery(Scope scope) {
         ArchiveQuery query = new ArchiveQuery();
         query.setOwnerName(scope.actor());
@@ -428,8 +430,8 @@ public class MobileArchivingController extends BaseController {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "当前账号没有执行此操作的权限");
             }
         }
-        LongPredicate categories = id -> allowed.test("archiveCategoryAll") || allowed.test("archiveCategory_" + id);
-        int maxSecret = secretLevels.maxAllowed(user.isAdmin(), level -> allowed.test("archiveSecret" + level));
+        LongPredicate categories = id -> true;
+        int maxSecret = unified.withUser(user.getUserId(), () -> unified.actor().secret());
         return new Scope(user, allowed, categories, maxSecret);
     }
 
@@ -472,8 +474,8 @@ public class MobileArchivingController extends BaseController {
             id = ids.get(0);
         }
         try {
-            return archiving.requireArchive(id, scope.actor(), scope.user().getUserId(), scope.user().isAdmin(),
-                scope.categories(), scope.maxSecret());
+            return unified.withUser(scope.user().getUserId(), () -> archiving.requireArchive(id, scope.actor(), scope.user().getUserId(), scope.user().isAdmin(),
+                scope.categories(), scope.maxSecret()));
         } catch (ServiceException e) {
             // 越权、已删除、不存在合并为一个错误码，避免被用来探测档号。
             throw new ArchivingException("ARCHIVE_NOT_FOUND", ARCHIVE_NOT_FOUND);
@@ -512,7 +514,10 @@ public class MobileArchivingController extends BaseController {
         if (locationIds.isEmpty()) return Collections.emptyMap();
         String placeholders = locationIds.stream().map(id -> "?").collect(java.util.stream.Collectors.joining(","));
         Map<Long, List<Map<String, String>>> shelved = new LinkedHashMap<>();
-        jdbc.query("select location_id,archive_code,title from arc_archive where del_flag='0' "
+        ArchiveQuery query = new ArchiveQuery();
+        unified.query(query, com.ruoyi.system.service.ArchivePermissionService.Action.VIEW);
+        jdbc.query("select location_id,archive_code,title from arc_archive a where del_flag='0' and ("
+                + query.getParams().get("fullScope") + ") "
                 + "and archive_status='ARCHIVED' and location_id in (" + placeholders + ") order by archive_code",
             rs -> {
                 long locationId = rs.getLong("location_id");

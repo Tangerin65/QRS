@@ -37,7 +37,7 @@ public class ArchiveReadingTransfer {
         actor.require(operation.equals("copy") ? "archiveReadingCopy" : "archiveReadingMove");
         fileMapper.lockArchive(id);
         ArchiveRecord source = access.archive(id, actor);
-        int max = levels.maxAllowed(actor.user().isAdmin(), level -> actor.allows("archiveSecret" + level));
+        int max = actor.permissions().withUser(actor.id(), () -> actor.permissions().actor().secret());
         ArchiveRecord target = new ArchiveRecord();
         target.setTitle(source.getTitle()); target.setFormingDate(source.getFormingDate());
         target.setCategoryId(categoryId); target.setSecretLevel(source.getSecretLevel());

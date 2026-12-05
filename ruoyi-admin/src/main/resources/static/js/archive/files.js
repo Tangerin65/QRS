@@ -48,7 +48,7 @@ var archiveFiles = (function () {
 
     function ocrCell(file) {
         //识读入口：PDF 才显示，点击进入探伤/涂装复核页
-        if (file.fileType !== "pdf") return '<span class="text-muted">—</span>';
+        if (file.fileType !== "pdf" || !archiveFileOptions.canOcrRead) return '<span class="text-muted">—</span>';
         var pages = file.structPages || 0;
         var badge = pages > 0
             ? '<span class="label label-success">已识读 ' + pages + ' 页</span>'
