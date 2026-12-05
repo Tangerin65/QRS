@@ -138,6 +138,7 @@ public class StructOcrService {
         return vision.isConfigured();
     }
 
+    //start()方法的实现
     //启动pdf附件结构化抽取任务,用户点击开始抽取,系统先检查权限,是否为pdf,视觉识别是否配置好
     //然后把抽取任务交给后台线程执行,前端不需要一直等待
     public void start(long archiveId, long fileId, String actor, long actorId, boolean admin,
@@ -162,85 +163,110 @@ public class StructOcrService {
         structMapper.deleteFields(fileId);//删除之前抽取的结构化字段
         structMapper.deleteAutoMarks(fileId);//删除之前自动生成的标记
         structMapper.deleteDates(fileId);//删除之前抽取的日期
-
         String storeKey = String.valueOf(file.get("storeKey"));
+        //获取文件存储路径(如"/upload/a.pdf")
         String archiveCode = record.getArchiveCode();
+        //获取档案编号
+
+        //使用线程池异步执行任务
         executor.execute(() -> {
             try {
                 runJob(archiveId, fileId, storeKey, archiveCode, actor, actorId);
+                //执行真正的结构化抽取工作
             } finally {
                 running.remove(fileId);
+                //无论抽取是否正常运行,finally中代码都会执行,就是结束"正在抽取"这个状态
             }
         });
     }
 
-    /** 汇总：各类页数、待确认标记数、日期失败数 */
+
+    //summary()方法的实现
+    //查询pdf的结构化抽取情况,并把统计结构返回给前端(如"识别出了多少页,还有多少页没有识别")
+    //返回值就是一个map集合(如:probePages:3,markspending:5...)
     public Map<String, Object> summary(long archiveId, long fileId, String actor, boolean admin,
                                        LongPredicate categoryAllowed, int maxSecretLevel) {
         requireFile(archiveId, fileId, actor, admin, categoryAllowed, maxSecretLevel);
+        //检查当前用户是否有权访问指定档案下的指定附件
         Map<String, Object> result = new LinkedHashMap<>();
-        int probe = 0;
-        int coating = 0;
+        //创建一个map用来保存统计结果
+        int probe = 0;//记录已经识别的探伤报告页数
+        int coating = 0;//记录已经识别的涂装记录页数
         for (Map<String, Object> row : structMapper.selectPageMeta(fileId)) {
+            //遍历pdf每一页的识别信息(如:pageno:1,pagekind:probe,pageno:2,pagekind:coating)
             String kind = row.get("pageKind") == null ? "" : String.valueOf(row.get("pageKind"));
-            if (KIND_PROBE.equals(kind)) probe++;
-            if (KIND_COATING.equals(kind)) coating++;
+            if (KIND_PROBE.equals(kind)) probe++;//当前页面为探伤,那么探伤页数++
+            if (KIND_COATING.equals(kind)) coating++;//当前页面为涂装,那么涂装页数++
         }
-        result.put("probePages", probe);
-        result.put("coatingPages", coating);
-        result.put("marksPending", structMapper.countMarks(fileId, ArchiveOcrMark.STATUS_PENDING));
-        result.put("marksConfirmed", structMapper.countMarks(fileId, ArchiveOcrMark.STATUS_CONFIRMED));
-        result.put("datesTotal", structMapper.countDates(fileId, null));
-        result.put("datesFailed", structMapper.countDates(fileId, ArchiveOcrDate.STATUS_FAILED));
-        result.put("running", running.contains(fileId));
-        result.put("pages", structMapper.selectPageMeta(fileId));
-        return result;
+        //将统计结果放入map
+        result.put("probePages", probe);//探伤页数
+        result.put("coatingPages", coating);//涂装页数
+        result.put("marksPending", structMapper.countMarks(fileId, ArchiveOcrMark.STATUS_PENDING));//探伤标记待确认数量
+        result.put("marksConfirmed", structMapper.countMarks(fileId, ArchiveOcrMark.STATUS_CONFIRMED));//确认标记数量
+        result.put("datesTotal", structMapper.countDates(fileId, null));//统计附件所有日期信息
+        result.put("datesFailed", structMapper.countDates(fileId, ArchiveOcrDate.STATUS_FAILED));//统计识别失败的日期记录
+        result.put("running", running.contains(fileId));//判断是否正在抽取
+        result.put("pages", structMapper.selectPageMeta(fileId));//获取每一页的详细信息
+        return result;//返回结果集合
     }
 
+    //fields()查询探伤字段
     public List<ArchiveOcrField> fields(long archiveId, long fileId, String actor, boolean admin,
                                         LongPredicate categoryAllowed, int maxSecretLevel) {
         requireFile(archiveId, fileId, actor, admin, categoryAllowed, maxSecretLevel);
+        //检查当前用户是否有权限访问指定档案文件
         return structMapper.selectFields(fileId);
+        //进行数据库查询,把查询结果返回给调用者
     }
 
+    //marks()查询标记结果
     public List<ArchiveOcrMark> marks(long archiveId, long fileId, Integer pageNo, String actor, boolean admin,
                                       LongPredicate categoryAllowed, int maxSecretLevel) {
         requireFile(archiveId, fileId, actor, admin, categoryAllowed, maxSecretLevel);
+        //检查当前用户是否有权限访问指定档案文件
         return structMapper.selectMarks(fileId, pageNo);
+        //进行数据库查询,把查询结果返回给调用者
     }
 
-    /** 保存人工确认的标记：按页整页覆盖，来源标记为 MANUAL */
+    //saveMark()负责探伤标记人工确认与保存功能的核心业务逻辑
+    //这个函数其实不是在进行人工标记的过程,而是在进行人工标记完成之后的标记保存过程
+    //前端点击保存->控制层调用saveMarks()->服务处调用saveMarks()->执行数据库操作
     public void saveMarks(long archiveId, long fileId, int pageNo, List<ArchiveOcrMark> marks,
                           String actor, long actorId, boolean admin,
                           LongPredicate categoryAllowed, int maxSecretLevel) {
         permissions.require(archiveId, com.ruoyi.system.service.ArchivePermissionService.Action.OCR_CORRECT);
+        //坐标缺失时按格号回填，保存时按最终坐标重算格号
         requireFile(archiveId, fileId, actor, admin, categoryAllowed, maxSecretLevel);
+        //检查用户权限
         String templateCode = null;
+        //pdf页面模板编号(如:A类探伤报告,B类探伤报告...)
         for (Map<String, Object> row : structMapper.selectPageMeta(fileId)) {
             if (Integer.valueOf(pageNo).equals(row.get("pageNo")) && row.get("templateCode") != null) {
                 templateCode = String.valueOf(row.get("templateCode"));
             }
+            //从数据库中找到当前要保存这一页的模板编号,赋值给templateCode
         }
         structMapper.deleteMarksByPage(fileId, pageNo);
+        //删除当前页面的旧标记
         if (marks == null) return;
-        for (ArchiveOcrMark mark : marks) {
+        for (ArchiveOcrMark mark : marks) {//遍历每一个人工确认的标记
             if (mark == null || mark.getSymbol() == null) continue;
-            mark.setId(null);
-            mark.setFileId(fileId);
-            mark.setPageNo(pageNo);
-            mark.setSource(ArchiveOcrMark.SOURCE_MANUAL);
-            mark.setStatus(ArchiveOcrMark.STATUS_CONFIRMED);
-            mark.setConfidence(1.0);
-            mark.setReviewerId(actorId);
-            mark.setReviewerName(actor);
-            mark.setReviewTime(new Date());
-            if (mark.getFigureNo() == null) mark.setFigureNo(1);
-            if (mark.getTemplateCode() == null) mark.setTemplateCode(templateCode);
-            // 坐标没传上来（前端异常/版本旧）时，按格号回填该格中心，不能再全落成 A1
+            mark.setId(null);//设置标记id为空(ocr识别的时候会有id,人工的话id自动取)
+            mark.setFileId(fileId);//设置当前标记属于的文件id
+            mark.setPageNo(pageNo);//当前标记所属页码
+            mark.setSource(ArchiveOcrMark.SOURCE_MANUAL);//设置来源为人工操作
+            mark.setStatus(ArchiveOcrMark.STATUS_CONFIRMED);//设置状态为已确认
+            mark.setConfidence(1.0);//置信度设为100%
+            mark.setReviewerId(actorId);//设置审核人id
+            mark.setReviewerName(actor);//设置审核人账号
+            mark.setReviewTime(new Date());//设置审核时间
+            if (mark.getFigureNo() == null) mark.setFigureNo(1);//设置图号(一份探伤报告有多张图)
+            if (mark.getTemplateCode() == null) mark.setTemplateCode(templateCode);//设置模板编号
+           //x和y表示标记在页面中的相对位置,不是图片上的绝对像素坐标
             Double x = mark.getxPct();
             Double y = mark.getyPct();
             if (x == null || y == null || x < 0 || x > 1 || y < 0 || y > 1) {
-                double[] center = cellCenter(mark.getCell());
+                double[] center = cellCenter(mark.getCell());//x和y缺失,输入格号,输出x和y
                 if (center != null) {
                     x = center[0];
                     y = center[1];
@@ -250,13 +276,12 @@ public class StructOcrService {
                     y = 0.5;
                 }
             }
-            mark.setxPct(round(x));
-            mark.setyPct(round(y));
-            if (mark.getwPct() == null) mark.setwPct(0.03);
-            if (mark.gethPct() == null) mark.sethPct(0.03);
-            // 格号一律以最终坐标为准，避免坐标和格号对不上
-            mark.setCell(cell(mark.getxPct(), mark.getyPct()));
-            structMapper.insertMark(mark);
+            mark.setxPct(round(x));//把x重新设置到标记对象中
+            mark.setyPct(round(y));//把y重新设置到标记对象中
+            if (mark.getwPct() == null) mark.setwPct(0.03);//设置标记框的宽度
+            if (mark.gethPct() == null) mark.sethPct(0.03);//设置标记框的高度
+            mark.setCell(cell(mark.getxPct(), mark.getyPct()));//重新计算格号
+            structMapper.insertMark(mark);//将处理好的标记插入数据库
         }
     }
 
