@@ -111,7 +111,6 @@ PENDING --withdraw-> WITHDRAWN
 执行事件的 `detail` 固定写明范围：目录保留，附件、历史版本与备份副本不做物理清除，派生数据按联动契约处理。
 
 ## 七、联动待办（外部依赖）
-
 | 依赖 | 模块 | 需要的行为 | 当前降级 |
 | --- | --- | --- | --- |
 | 检索索引 | M05（成员3） | 已销毁档案不再命中检索结果 | 审计留痕；检索侧尚未过滤 `DESTROYED` |
@@ -119,7 +118,41 @@ PENDING --withdraw-> WITHDRAWN
 | 到期提醒 | M16（成员4） | 到期进入待鉴定清单并推送待办 | 站内待鉴定清单已可用；消息投递未接入 |
 | 期限配置 | M15（成员2） | 期限三态与年限档位集中配置 | 复用 `arc_dictionary arc_retention_period` |
 
-## 八、验证证据
+
+## 八、小程序端
+
+范围按台账 M11-08：**到期提醒、鉴定/延期申请与进度；不提供销毁执行**。
+
+### 接口（`/api/mobile/appraisal`，@Anonymous + Bearer 令牌手工校验）
+
+| 方法 | 路径 | 权限点 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/hub` | `archiveAppraisalQuery` | 汇总：到期数、我的延期数、销毁单数 |
+| POST | `/due/list` | `archiveAppraisalQuery` | 到期待鉴定清单 |
+| POST | `/opinions/list` | `archiveAppraisalQuery` | 鉴定意见回看 |
+| POST | `/opinion` | `archiveAppraisalRegister` | 登记鉴定意见 |
+| POST | `/extend/candidates` | `archiveRetentionExtendApply` | 可延期候选 |
+| POST | `/extend/list` | `archiveAppraisalQuery` | 我的延期申请与进度 |
+| POST | `/extend/apply` | `archiveRetentionExtendApply` | 提交延期申请 |
+| POST | `/destroy/list` | `archiveDestroyQuery` | 销毁单进度（只读） |
+
+鉴权与 M10 小程序接口一致：`wx_token` + `wx_binding` 校验，数据范围由 M13 统一权限在移动端身份下生成；
+无权限账号访问返回 403，hub 入口自动隐藏。
+
+### 页面
+
+| 页面 | 功能 |
+| --- | --- |
+| `pages/appraisal/due/due` | 到期待鉴定清单，展开登记处置建议与依据 |
+| `pages/appraisal/extend/extend` | 我的延期申请与审批进度；选候选档案 + 年限 + 理由提交申请 |
+| `pages/appraisal/destroy/destroy` | 销毁单审批与执行进度（只读） |
+| `pages/archive-hub` | 追加 M11 三个入口，仅在有权限时展示 |
+
+### 验证
+
+`wechatide` 编译后在模拟器实测（2026-12-05）：hub 显示 M11 三项（到期鉴定 1 / 延期 4 / 销毁 3）；
+三个子页均正常渲染；到期鉴定页展开表单、填写依据、提交后清单从 1 件变 0 件，闭环通过。
+## 九、验证证据
 
 - 单测：`ArchiveDestroyServiceTest`，**11 例全通过**（申请/状态机/执行复核/延期/范围/筛选校验）
 - 独立库全链路：`M11DestroyFlowCheck`，**passed=28**，只连接 `qrs_m11_destroy_test`，验证后已删除该库
@@ -128,7 +161,7 @@ PENDING --withdraw-> WITHDRAWN
 - 覆盖：申请成立与四类拒绝、两级审批、执行置为 `DESTROYED`、重复执行拒绝、延期回写、驳回不改原值、永久拒绝延期、撤回/驳回状态、列表与统计
 - 未覆盖：真实 HTTP/Shiro 拒绝、Thymeleaf 渲染与页面截图（8080 未运行）
 
-## 九、已知边界
+## 十、已知边界
 
 1. 逻辑销毁只改状态；`arc_file` 附件、`arc_file_version`、备份副本均保留
 2. 已销毁档案的详情仍可按目录权限查看（符合「保留必要目录」）

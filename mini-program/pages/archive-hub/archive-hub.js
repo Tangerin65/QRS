@@ -1,4 +1,5 @@
 const api = require('../archiving/api');
+const appraisalApi = require('../../utils/appraisal-api');
 const sections = require('./sections');
 
 function render(list, summary) {
@@ -50,12 +51,25 @@ Page({
 
   load() {
     this.setData({ status: 'loading', error: '' });
-    return api.hub().then((summary) => {
+    // M11 的汇总与 M10 分开取：没有鉴定处置权限的账号拿不到 M11 数据，此时不显示 M11 入口
+    return Promise.all([
+      api.hub().catch(() => ({})),
+      appraisalApi.hub().catch(() => null)
+    ]).then(([summary, appraisal]) => {
       if (this._closed) return;
+      const hasM11 = Boolean(appraisal);
+      const merged = hasM11
+        ? Object.assign({}, summary, {
+          dueTotal: Number(appraisal.dueTotal || 0),
+          myExtend: Number(appraisal.myExtend || 0),
+          destroyOrders: Number(appraisal.destroyOrders || 0)
+        })
+        : summary;
+      const visible = sections.filter((section) => section.module !== 'M11' || hasM11);
       this.setData({
         status: 'ready',
-        summary,
-        sections: render(sections, summary)
+        summary: merged,
+        sections: render(visible, merged)
       });
     }).catch((error) => {
       if (this._closed) return;
