@@ -1,6 +1,5 @@
 package com.ruoyi.system.service;
 
-import com.ruoyi.common.annotation.DataScope;
 import com.ruoyi.common.core.domain.BaseEntity;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.system.domain.AppraisalDue;
@@ -38,10 +37,9 @@ public class ArchiveAppraisalService {
 
     private static final int BASIS_MAX_LENGTH = 500;
     private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-    /** 与若依 DataScopeAspect 约定的参数键一致。 */
     public static final String DATA_SCOPE_KEY = "dataScope";
-    /** 控制器写入的待处理标记；@DataScope 切面会先清空该键。切面未生效时它仍存在，用于从严拒绝。 */
     public static final String DATA_SCOPE_MARKER = "__M11_DATA_SCOPE_PENDING__";
+    /** 与若依 DataScopeAspect 约定的参数键一致。 */
     private static final Map<String, String> OPINION_TYPES;
 
     static {
@@ -61,12 +59,12 @@ public class ArchiveAppraisalService {
         this.archiving = archiving;
     }
 
-    /**
-     * 当前请求的档案数据范围。口径与 M10 现有实现一致：
-     * admin 或 archiveCategoryAll / archiveCategory_{id} 决定分类，archiveSecret{n} 决定密级上限。
-     * M13 统一权限判断未合入前先复用该口径，不另造授权模型。
-     */
-    public record Scope(boolean admin, List<Long> categoryIds, int maxSecretLevel) {
+    //生产请求使用统一档案权限生成的范围，保留三参数构造兼容独立校验
+    public record Scope(boolean admin, List<Long> categoryIds, int maxSecretLevel, String visibleScope) {
+        //兼容现有独立鉴定校验
+        public Scope(boolean admin, List<Long> categoryIds, int maxSecretLevel) {
+            this(admin, categoryIds, maxSecretLevel, null);
+        }
         public boolean available() {
             if (admin) return true;
             return maxSecretLevel >= 0 && categoryIds != null && !categoryIds.isEmpty();
@@ -79,7 +77,7 @@ public class ArchiveAppraisalService {
         }
     }
 
-    /** 登记命令；继承 BaseEntity 以承接 @DataScope 的部门范围片段。 */
+    /** 登记命令。 */
     public static class RegisterCommand extends BaseEntity {
         private long archiveId;
         private String opinionType;
@@ -135,9 +133,7 @@ public class ArchiveAppraisalService {
     }
 
     /** 到期未登记清单。调用方需先按分页参数 startPage()，本方法只做范围与期限过滤。 */
-    @DataScope(deptAlias = "a", deptField = "dept_id", permission = "archiveAppraisalQuery")
     public List<AppraisalDue> selectDue(AppraisalQuery query, Scope scope, List<String> fixedCodes) {
-        String dataScope = resolveDataScope(query, scope.admin());
         if (!scope.available() || fixedCodes == null || fixedCodes.isEmpty()) return Collections.emptyList();
         String sortBy = switch (text(query.getSortBy())) {
             case "archiveCode" -> "archiveCode";
@@ -146,14 +142,12 @@ public class ArchiveAppraisalService {
         };
         String sortOrder = "desc".equalsIgnoreCase(query.getSortOrder()) ? "desc" : "asc";
         return mapper.selectDueList(fixedCodes, businessDate(), scope.admin(), scope.categoryIds(),
-            scope.maxSecretLevel(), trimToNull(query.getArchiveCode()), trimToNull(query.getTitle()),
-            sortBy, sortOrder, dataScope);
+            scope.maxSecretLevel(), scope.visibleScope(), trimToNull(query.getArchiveCode()), trimToNull(query.getTitle()),
+            sortBy, sortOrder);
     }
 
     /** 鉴定意见回看。范围与清单一致，按档案当前分类、密级与部门过滤。 */
-    @DataScope(deptAlias = "a", deptField = "dept_id", permission = "archiveAppraisalQuery")
     public List<AppraisalOpinion> selectOpinions(AppraisalQuery query, Scope scope) {
-        String dataScope = resolveDataScope(query, scope.admin());
         if (!scope.available()) return Collections.emptyList();
         String opinionType = trimToNull(query.getOpinionType());
         if (opinionType != null && !OPINION_TYPES.containsKey(opinionType)) {
@@ -171,8 +165,8 @@ public class ArchiveAppraisalService {
         };
         String sortOrder = "asc".equalsIgnoreCase(query.getSortOrder()) ? "asc" : "desc";
         List<AppraisalOpinion> rows = mapper.selectOpinionList(scope.admin(), scope.categoryIds(),
-            scope.maxSecretLevel(), trimToNull(query.getArchiveCode()), trimToNull(query.getTitle()),
-            opinionType, dateFrom, dateTo, sortBy, sortOrder, dataScope);
+            scope.maxSecretLevel(), scope.visibleScope(), trimToNull(query.getArchiveCode()), trimToNull(query.getTitle()),
+            opinionType, dateFrom, dateTo, sortBy, sortOrder);
         if (rows == null || rows.isEmpty()) return Collections.emptyList();
         rows.forEach(row -> {
             row.setOpinionLabel(label(row.getOpinionType()));
@@ -185,11 +179,9 @@ public class ArchiveAppraisalService {
      * 登记一条到期鉴定意见。事务内重新核对档案状态、数据范围、到期日与期限三态；
      * 同一档案同一到期日只允许一条，并发冲突由唯一键兜底。
      */
-    @DataScope(deptAlias = "a", deptField = "dept_id", permission = "archiveAppraisalRegister")
     @Transactional
     public AppraisalOpinion register(RegisterCommand command, long registrarId, String registrarName, Scope scope) {
         if (command == null) throw new ServiceException("请求不能为空");
-        String dataScope = resolveDataScope(command, scope.admin());
         String opinionType = text(command.getOpinionType());
         if (!OPINION_TYPES.containsKey(opinionType)) throw new ServiceException("鉴定意见类别不正确");
         String basis = command.getBasis() == null ? "" : command.getBasis().trim();
@@ -198,7 +190,7 @@ public class ArchiveAppraisalService {
             throw new ServiceException("鉴定依据最多 " + BASIS_MAX_LENGTH + " 字");
         }
 
-        AppraisalDue archive = mapper.selectArchiveForAppraisal(command.getArchiveId(), dataScope);
+        AppraisalDue archive = mapper.selectArchiveForAppraisal(command.getArchiveId());
         if (archive == null) throw new ServiceException("档案不存在或已删除");
         if (!ArchiveArchivingService.ARCHIVED.equals(archive.getArchiveStatus())) {
             throw new ServiceException("只有已归档档案可以登记到期鉴定意见");
@@ -234,25 +226,6 @@ public class ArchiveAppraisalService {
             throw new ServiceException("该档案本次到期已登记鉴定意见，请勿重复提交");
         }
         return opinion;
-    }
-
-    /**
-     * 读取若依 @DataScope 切面写入的部门范围片段（params.dataScope）。
-     * 管理员保持既有超管语义；普通身份必须看到切面处理后的结果：
-     * 标记仍在或为空值说明切面未生效，直接拒绝；空串代表切面判定「全部数据权限」；
-     * 非空串必须是 a.dept_id 片段，避免把其他来源的 SQL 拼进来。
-     */
-    private String resolveDataScope(BaseEntity entity, boolean admin) {
-        if (admin) return "";
-        Object value = entity.getParams().get(DATA_SCOPE_KEY);
-        if (value == null) throw new ServiceException("数据范围无法确定，拒绝访问");
-        String sql = value.toString();
-        if (DATA_SCOPE_MARKER.equals(sql)) throw new ServiceException("数据范围无法确定，拒绝访问");
-        if (sql.isEmpty()) return "";
-        if (!sql.startsWith(" AND (") || !sql.contains("a.dept_id")) {
-            throw new ServiceException("数据范围无法确定，拒绝访问");
-        }
-        return sql;
     }
 
     private String label(String opinionType) {

@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" th:content="${session.csrf_token}">
     <title>档案账号管理</title>
-    <link rel="stylesheet" th:href="@{/css/archive/account.css(v='20261129-merge1')}">
+    <link rel="stylesheet" th:href="@{/css/archive/account.css(v='20261201-matrix2')}">
     <script src="/ajax/libs/report/echarts/echarts-all.min.js" th:src="@{/ajax/libs/report/echarts/echarts-all.min.js}"></script>
-    <script defer th:src="@{/js/archive/account.js(v='20261129-merge1')}"></script>
+    <script defer th:src="@{/js/archive/account.js(v='20261201-matrix2')}"></script>
 </head>
 <body th:attr="data-base=@{/archive/account/},data-manage=${canManage},data-permissions=${canViewPermissions},data-permission-url=@{/archive/permission}">
 <main class="workspace">

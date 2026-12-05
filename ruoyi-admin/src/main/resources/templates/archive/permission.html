@@ -3,118 +3,29 @@
 <head>
   <th:block th:include="include :: header('档案权限管理')" />
   <style>
-    .permission-page { height: auto; padding-top: 10px; }
-    .permission-page > .row { height: auto; }
-    .permission-page .search-collapse { margin-top: 0; margin-bottom: 10px; }
-    .permission-page .select-list ul { margin-bottom: 0; }
-    .permission-page .select-list ul::after { content: ""; display: table; clear: both; }
-    .permission-page .select-table { clear: both; }
-    .permission-page .fixed-table-toolbar .bs-bars .btn { margin-bottom: 5px; }
+    .matrix-page { padding-top: 12px; }
+    .matrix-toolbar { margin-bottom: 12px; text-align: right; }
+    .matrix-wrap { overflow: auto; max-height: calc(100vh - 130px); }
+    .matrix-table { min-width: 900px; }
+    .matrix-table th, .matrix-table td { text-align: center; vertical-align: middle !important; }
+    .matrix-table th:first-child, .matrix-table td:first-child { min-width: 150px; text-align: left; position: sticky; left: 0; background: #fff; z-index: 1; }
+    .matrix-table thead th { position: sticky; top: 0; background: #f5f5f5; z-index: 2; }
+    .matrix-table thead th:first-child { z-index: 3; }
+    .matrix-check { width: 18px; height: 18px; cursor: pointer; }
+    .matrix-check:disabled { cursor: not-allowed; }
+    @media print { .matrix-toolbar { display:none; } .matrix-wrap { max-height:none; overflow:visible; } .matrix-table { min-width:0; font-size:9px; } }
   </style>
 </head>
 <body class="gray-bg">
 <input type="hidden" id="csrfToken" th:value="${csrfToken}">
-<div class="container-div permission-page"><div class="row">
-  <div class="col-sm-12"><div class="tabs-container">
-    <ul class="nav nav-tabs">
-      <li class="active"><a data-toggle="tab" href="#grants">授权清单</a></li>
-      <li th:if="${userId == null}"><a data-toggle="tab" href="#groups">用户组</a></li>
-      <li th:if="${userId == null and canAudit}"><a data-toggle="tab" href="#stats">统计</a></li>
-    </ul>
-    <div class="tab-content">
-      <div id="grants" class="tab-pane active"><div class="panel-body">
-        <div th:if="${userId != null}" class="alert alert-info"><strong id="permissionUser">正在加载账号权限…</strong><p id="permissionClearance"></p></div>
-        <div class="col-sm-12 search-collapse"><form id="grantSearch"><div class="select-list"><ul>
-          <li th:if="${userId == null}">对象编号：<input name="keyword" type="text"></li>
-          <li th:if="${userId != null}">授权来源：<select id="grantSource"><option value="USER">直接授权</option><option value="INHERITED">继承授权</option></select></li>
-          <li>状态：<select name="status"><option value="">全部</option><option value="0">启用</option><option value="1">停用</option><option value="2">已撤销</option></select></li>
-          <li><a class="btn btn-primary btn-rounded btn-sm" id="searchGrants"><i class="fa fa-search"></i> 搜索</a>
-          <a class="btn btn-warning btn-rounded btn-sm" id="resetGrants"><i class="fa fa-refresh"></i> 重置</a></li>
-        </ul></div></form></div>
-        <div class="btn-group-sm" id="grantToolbar" role="group">
-          <a class="btn btn-success" id="newGrant" th:if="${canManage}"><i class="fa fa-plus"></i> 新增授权</a>
-          <a class="btn btn-primary" id="clearanceEdit" th:if="${canManage and userId != null}"><i class="fa fa-lock"></i> 设置用户密级</a>
-          <a class="btn btn-info" id="importGrant" th:if="${canManage and canImport and userId == null}"><i class="fa fa-upload"></i> 导入CSV</a>
-          <a class="btn btn-warning" th:if="${canExport and userId == null}" id="exportGrant"><i class="fa fa-download"></i> 导出CSV</a>
-          <a class="btn btn-default" th:if="${canPrint and userId == null}" id="printGrant"><i class="fa fa-print"></i> 打印</a>
-        </div>
-        <div class="col-sm-12 select-table table-striped"><table id="grantTable"></table></div>
-      </div></div>
-      <div id="groups" class="tab-pane" th:if="${userId == null}"><div class="panel-body">
-        <div class="col-sm-12 search-collapse"><form id="groupSearch"><div class="select-list"><ul>
-          <li>组名称或编码：<input name="keyword" type="text"></li>
-          <li><a class="btn btn-primary btn-rounded btn-sm" id="searchGroups"><i class="fa fa-search"></i> 搜索</a>
-          <a class="btn btn-warning btn-rounded btn-sm" id="resetGroups"><i class="fa fa-refresh"></i> 重置</a></li>
-        </ul></div></form></div>
-        <div class="btn-group-sm" id="groupToolbar"><a class="btn btn-success" id="newGroup" th:if="${canManage}"><i class="fa fa-plus"></i> 新增用户组</a></div>
-        <div class="col-sm-12 select-table table-striped"><table id="groupTable"></table></div>
-      </div></div>
-      <div id="stats" class="tab-pane" th:if="${userId == null and canAudit}"><div class="panel-body" id="statsContent"></div></div>
-    </div>
-  </div></div>
-</div></div>
-
-<div class="modal fade" id="grantModal" tabindex="-1"><div class="modal-dialog modal-lg"><div class="modal-content">
-  <form id="grantForm" class="form-horizontal"><div class="modal-header"><button type="button" class="close" data-dismiss="modal">&times;</button><h4>授权设置</h4></div>
-    <div class="modal-body">
-      <input type="hidden" name="id">
-      <div class="row">
-        <div class="col-sm-4 form-group"><label>授权对象</label><select class="form-control" name="subjectType"><option value="USER">用户</option><option value="ROLE">角色</option><option value="GROUP">用户组</option></select></div>
-        <div class="col-sm-4 form-group"><label>对象编号</label><input class="form-control" type="text" pattern="[0-9]+" name="subjectId" list="usersOptions" required></div>
-        <div class="col-sm-4 form-group"><label>状态</label><select class="form-control" name="status"><option value="0">启用</option><option value="1">停用</option></select></div>
-      </div>
-      <div class="row">
-        <div class="col-sm-6 form-group"><label>部门范围</label><select class="form-control" name="deptRange" data-kind="depts"><option value="ALL">全部部门</option></select></div>
-        <div class="col-sm-6 form-group"><label>分类范围</label><select class="form-control" name="categoryRange" data-kind="categories"><option value="ALL">全部分类</option></select></div>
-      </div>
-      <div class="row">
-        <div class="col-sm-4 form-group"><label>最高密级</label><select class="form-control" name="maxSecret" id="secretLevels"></select></div>
-        <div class="col-sm-4 form-group"><label>有效开始</label><input class="form-control" type="datetime-local" name="start"></div>
-        <div class="col-sm-4 form-group"><label>有效截止</label><input class="form-control" type="datetime-local" name="end"></div>
-      </div>
-      <div class="form-group"><label>允许动作</label><div id="actionChecks" class="row"></div></div>
-      <div class="row">
-        <div class="col-sm-4"><label><input type="checkbox" name="titleOnly"> 只看标题</label></div>
-        <div class="col-sm-4"><label><input type="checkbox" name="noDownload"> 禁止下载/导出</label></div>
-        <div class="col-sm-4"><label><input type="checkbox" name="noPrint"> 禁止打印</label></div>
-      </div>
-    </div>
-    <div class="modal-footer"><button class="btn btn-default" type="button" data-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">保存</button></div>
-  </form>
-</div></div></div>
-
-<div class="modal fade" id="groupModal" tabindex="-1" th:if="${userId == null}"><div class="modal-dialog"><div class="modal-content">
-  <form id="groupForm" class="form-horizontal"><div class="modal-header"><button type="button" class="close" data-dismiss="modal">&times;</button><h4>用户组</h4></div>
-    <div class="modal-body">
-      <input type="hidden" name="id">
-      <div class="form-group"><label>编码</label><input class="form-control" name="code" required></div>
-      <div class="form-group"><label>名称</label><input class="form-control" name="name" required></div>
-      <div class="form-group"><label>状态</label><select class="form-control" name="status"><option value="0">启用</option><option value="1">停用</option></select></div>
-      <div class="form-group"><label>排序值</label><input class="form-control" type="number" name="sort" value="0"></div>
-       <div class="form-group"><label>成员用户ID（逗号分隔）</label><input class="form-control" name="users"></div>
-      <div class="form-group"><label>备注</label><textarea class="form-control" name="remark"></textarea></div>
-    </div><div class="modal-footer"><button class="btn btn-default" type="button" data-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">保存</button></div>
-  </form>
-</div></div></div>
-
-<div class="modal fade" id="importModal" tabindex="-1" th:if="${userId == null and canManage and canImport}"><div class="modal-dialog"><div class="modal-content">
-  <form id="importForm"><div class="modal-header"><button type="button" class="close" data-dismiss="modal">&times;</button><h4>导入授权清单</h4></div>
-    <div class="modal-body"><input type="file" name="file" accept="text/csv,.csv" required><p class="text-muted">请选择UTF-8编码的CSV文件，导入记录默认为停用状态，核对后启用。</p><p><a id="csvTemplate">下载CSV模板</a></p><p class="text-muted">授权对象填写用户、角色或用户组；范围填写全部或指定；多个编号、动作使用分号分隔，含下级写为“编号:含下级”。密级填写字典数值，时间格式为yyyy-MM-dd HH:mm:ss，限制选项填写是或否。</p></div>
-    <div class="modal-footer"><button class="btn btn-default" type="button" data-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">导入</button></div>
-  </form>
-</div></div></div>
-
-<div class="modal fade" id="clearanceModal" tabindex="-1" th:if="${userId != null and canManage}"><div class="modal-dialog"><div class="modal-content">
-  <form id="clearanceForm"><div class="modal-header"><button type="button" class="close" data-dismiss="modal">&times;</button><h4>设置用户密级</h4></div>
-    <div class="modal-body"><div class="form-group"><label>用户ID</label><input class="form-control" type="text" pattern="[0-9]+" name="userId" list="usersOptions" required></div>
-      <div class="form-group"><label>最高密级</label><select class="form-control" name="level" id="clearanceLevels"></select></div>
-    </div><div class="modal-footer"><button class="btn btn-default" type="button" data-dismiss="modal">取消</button><button class="btn btn-primary" type="submit">保存</button></div>
-  </form>
-</div></div></div>
-
-<datalist id="usersOptions"></datalist><datalist id="rolesOptions"></datalist><datalist id="groupsOptions"></datalist>
-<div th:include="include :: footer"></div>
-<script th:inline="javascript">window.permissionApi={base:[[@{/archive/permission}]],readOnly:[[${!canManage}]],userId:[[${userId}]]};</script>
-<script th:src="@{/js/archive/permission.js(v='20261129-merge1')}"></script>
+<div class="container-div matrix-page">
+  <div class="matrix-toolbar"><a class="btn btn-primary" th:href="@{/archive/group}"><i class="fa fa-users"></i> 用户组管理</a> <button id="printMatrix" class="btn btn-default" type="button" th:if="${canPrint}"><i class="fa fa-print"></i> 打印</button></div>
+  <div class="matrix-wrap"><table class="table table-bordered table-striped matrix-table" id="permissionMatrix">
+    <thead><tr id="matrixHead"><th>档案权限</th></tr></thead><tbody id="matrixBody"><tr><td colspan="2">正在加载权限矩阵…</td></tr></tbody>
+  </table></div>
+</div>
+<th:block th:include="include :: footer" />
+<script th:inline="javascript">window.permissionApi={base:[[@{/archive/permission}]],readOnly:[[${!canManage}]],canPrint:[[${canPrint}]]};</script>
+<script th:src="@{/js/archive/permission.js(v='20261201-matrix1')}"></script>
 </body>
 </html>

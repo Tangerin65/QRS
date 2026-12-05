@@ -294,6 +294,13 @@ var archiving = (function () {
                 if (res.code !== 0) return $.modal.alertWarning(res.msg || "读取失败");
                 var item = res.data.archive;
                 var facts = res.data.facts || {};
+                var editor = $("#detail-secret-editor");
+                editor.toggle(!!res.data.canUpdateSecret).data("archiveId", item.archiveId).data("version", item.version);
+                var options = $("#detail-secret").empty();
+                $.each(res.data.secretOptions || {}, function (value, label) {
+                    options.append($("<option>").val(value).text(label));
+                });
+                options.val(String(item.secretLevel));
                 var fields = ["archiveCode", "title", "formingDate", "categoryName", "secretName", "retentionName", "summary", "archiveStatus"];
                 var labels = ["档号", "题名", "形成日期", "分类", "密级", "保管期限", "摘要", "状态"];
                 var lines = fields.map(function (field, index) { return labels[index] + "：" + (item[field] == null ? "" : item[field]); });
@@ -317,6 +324,19 @@ var archiving = (function () {
                         + (res.data.reportStale ? "（档案已改版，需复检）" : "") + '</p>'
                     : '<p class="text-muted">尚未校验。</p>');
                 $("#detail-modal").modal("show");
+            });
+        },
+        //归档前保存核定密级并刷新详情和校验状态
+        updateSecret: function () {
+            var editor = $("#detail-secret-editor");
+            var level = $("#detail-secret").val();
+            if (level == null) return $.modal.alertWarning("请选择已启用的密级");
+            postJson(prefix + "/secret", {
+                archiveId: editor.data("archiveId"), version: editor.data("version"), secretLevel: Number(level)
+            }, function () {
+                $.table.refresh();
+                archiving.detail(editor.data("archiveId"));
+                $.modal.msgSuccess("密级已保存，请重新校验");
             });
         },
         exportRows: function () {

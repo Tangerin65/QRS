@@ -239,7 +239,6 @@ class ArchiveArchivingRetentionTest {
 
     @Override
         public <T> T queryForObject(String sql, Class<T> requiredType, Object... args) {
-            if (sql.contains("arc_destroy")) return requiredType.cast(0L);
             if (sql.contains("arc_file")) return requiredType.cast(1L);
             if (sql.contains("arc_archive_batch")) return requiredType.cast(1L);
             // 阶段2 列探测：假库按「未迁移」处理，归档语句走旧分支。

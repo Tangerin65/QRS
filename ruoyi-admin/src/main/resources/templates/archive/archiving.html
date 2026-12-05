@@ -102,7 +102,7 @@
 <div class="modal fade" id="detail-modal" tabindex="-1" role="dialog">
     <div class="modal-dialog modal-lg" role="document"><div class="modal-content">
         <div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button><h4 class="modal-title">档案详情</h4></div>
-        <div class="modal-body"><pre id="detail-text" style="white-space:pre-wrap"></pre><h5>归档校验项</h5><ul id="detail-checks" class="m10-check-list"></ul><div id="detail-report"></div></div>
+        <div class="modal-body"><pre id="detail-text" style="white-space:pre-wrap"></pre><div id="detail-secret-editor" class="form-inline" style="display:none"><label for="detail-secret">核定密级：</label> <select id="detail-secret" class="form-control"></select> <button type="button" class="btn btn-primary" onclick="archiving.updateSecret()">保存密级</button><p class="text-muted">保存后需重新校验。</p></div><h5>归档校验项</h5><ul id="detail-checks" class="m10-check-list"></ul><div id="detail-report"></div></div>
     </div></div>
 </div>
 
@@ -118,6 +118,6 @@
 <script th:inline="javascript">
     var archivingFlags = { canReturn: /*[[${canReturn}]]*/ false };
 </script>
-<script th:src="@{/js/archive/archiving.js(v=5)}"></script>
+<script th:src="@{/js/archive/archiving.js(v=6)}"></script>
 </body>
 </html>

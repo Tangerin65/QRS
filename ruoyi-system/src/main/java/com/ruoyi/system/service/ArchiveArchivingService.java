@@ -155,7 +155,8 @@ public class ArchiveArchivingService {
         if (export) permissions.requireFunction("archiveExport");
         String status = query.getArchiveStatus();
         if (status == null || status.isBlank()) query.setArchiveStatus(SUBMITTED);
-        return archives.selectArchiveList(query, ArchivePermissionService.Action.VIEW, export);
+        return archives.selectArchiveList(query, SUBMITTED.equals(query.getArchiveStatus())
+                ? ArchivePermissionService.Action.REVIEW : ArchivePermissionService.Action.VIEW, export);
     }
 
     /** 不限归档状态的分页查询（小程序状态查询的 ALL），数据范围与 M01 一致。 */
@@ -166,11 +167,30 @@ public class ArchiveArchivingService {
     public ArchiveRecord requireArchive(long archiveId, String actor, long actorId, boolean admin,
                                         LongPredicate categoryAllowed, int maxSecretLevel) {
         permissions.require(archiveId, ArchivePermissionService.Action.REVIEW);
-        ArchivePermissionService.Actor current = permissions.actor();
-        return archives.selectArchiveDetail(archiveId, current.name(), current.id(), false, categoryAllowed, maxSecretLevel);
+        return archives.selectArchiveDetail(archiveId, ArchivePermissionService.Action.REVIEW);
     }
 
-    /** 校验状态、档号、题名、分类、模板元数据、保管期限、附件和未结销毁。 */
+    //归档前核定密级，使用版本号防止覆盖并发修改并使旧校验报告失效
+    @Transactional
+    public void updateSecret(long archiveId, int version, Integer secretLevel) {
+        permissions.require(archiveId, ArchivePermissionService.Action.ARCHIVE);
+        if (secretLevel == null || secretLevel < 0 || secretLevel > Byte.MAX_VALUE
+                || count("select count(*) from sys_dict_data where dict_type='arc_secret_level' and status='0' and dict_value=?",
+                        String.valueOf(secretLevel)) == 0) {
+            throw new ServiceException("请选择已启用的密级");
+        }
+        ArchiveRecord record = archives.selectArchiveDetail(archiveId, ArchivePermissionService.Action.REVIEW);
+        if (!SUBMITTED.equals(record.getArchiveStatus())) throw new ServiceException("仅已提交档案可以核定密级");
+        if (jdbc.update("update arc_archive set secret_level=?,version=version+1,update_by=?,update_time=now() "
+                + "where archive_id=? and version=? and archive_status='SUBMITTED' and del_flag='0'",
+                secretLevel, permissions.actor().name(), archiveId, version) != 1) {
+            throw new ServiceException("档案已变更，请刷新后重试");
+        }
+        audit(archiveId, record.getArchiveCode(), "SECRET_UPDATE", permissions.actor().id(),
+                permissions.actor().name(), "归档核定密级：" + record.getSecretLevel() + " → " + secretLevel);
+    }
+
+    //校验状态、档号、题名、分类、模板元数据、保管期限和附件
     public List<CheckItem> check(ArchiveRecord record, LongPredicate categoryAllowed) {
         List<CheckItem> items = new ArrayList<>();
         boolean statusOk = SUBMITTED.equals(record.getArchiveStatus());
@@ -198,8 +218,6 @@ public class ArchiveArchivingService {
             retention.recognized() ? retention.display() : retention.message()));
         long fileCount = countFiles(record.getArchiveId());
         items.add(new CheckItem("FILE", "至少一个附件", fileCount > 0, "附件 " + fileCount + " 个"));
-        long openDestroy = countOpenDestroy(record.getArchiveId());
-        items.add(new CheckItem("DESTROY", "无未结销毁申请", openDestroy == 0, "未结销毁单 " + openDestroy + " 条"));
         return items;
     }
 
@@ -449,7 +467,7 @@ public class ArchiveArchivingService {
                     Integer.class, archiveId);
                 if (currentVersions.isEmpty()) throw new ServiceException("档案不存在或无权访问");
                 permissions.require(archiveId, ArchivePermissionService.Action.ARCHIVE);
-                ArchiveRecord record = archives.selectArchiveDetail(archiveId, actor, actorId, false, categoryAllowed, maxSecretLevel);
+                ArchiveRecord record = archives.selectArchiveDetail(archiveId, ArchivePermissionService.Action.REVIEW);
                 if (!Objects.equals(currentVersions.get(0), record.getVersion())) {
                     fail++;
                     items.add(new SubmitItem(archiveId, record.getArchiveCode(), record.getTitle(), "FAIL",
@@ -668,8 +686,14 @@ public class ArchiveArchivingService {
     /** 小程序批次列表（契约 §4.6）：筛选 ALL/OPEN/RETURNED，返回契约字段名。 */
     public Map<String, Object> mobileBatches(String keyword, String filter, String from, String to,
                                              int pageNum, int pageSize) {
+        ArchivePermissionService.Actor actor = permissions.actor();
+        permissions.requireFunction("archiveBatchQuery");
         StringBuilder where = new StringBuilder(" where 1=1 ");
         List<Object> args = new ArrayList<>();
+        if (!actor.isAdmin()) {
+            where.append(" and applicant_id=? ");
+            args.add(actor.id());
+        }
         if (keyword != null && !keyword.isBlank()) {
             where.append(" and (batch_no like ? or applicant_name like ?) ");
             args.add("%" + keyword.trim() + "%");
@@ -725,6 +749,7 @@ public class ArchiveArchivingService {
     /** 小程序批次详情（契约 §4.7）：batch + items（含介质、归档人与关联校验报告 ID）。 */
     public Map<String, Object> mobileBatchDetail(String batchNo) {
         BatchRow row = batchByNo(batchNo);
+        batchDetail(row.batchId());
         Map<Long, BatchFacts> facts = batchFacts(List.of(row.batchId()));
         Map<Long, String> reasons = batchReturnedReasons(List.of(row.batchId()));
         Map<Long, String> retentions = batchRetentionText(List.of(row.batchId()));
@@ -895,12 +920,6 @@ public class ArchiveArchivingService {
 
     private long countFiles(long archiveId) {
         Long count = jdbc.queryForObject("select count(*) from arc_file where archive_id=? and revoked=0", Long.class, archiveId);
-        return count == null ? 0 : count;
-    }
-
-    private long countOpenDestroy(long archiveId) {
-        Long count = jdbc.queryForObject("select count(*) from arc_destroy where archive_id=? "
-            + "and status in ('SUBMITTED','APPROVING','APPROVED')", Long.class, archiveId);
         return count == null ? 0 : count;
     }
 

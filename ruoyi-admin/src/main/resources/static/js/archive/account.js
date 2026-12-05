@@ -1,8 +1,7 @@
 "use strict";
 
 // M12-A 账号与组织底座页面脚本。
-// 约定：统计、图表、明细、导出、打印全部基于同一份查询条件 state.params，
-// 不允许出现「页面查一套、图表查另一套」的位置，否则数字会不一致。
+// 账号清单和筛选结果基于同一组查询条件 state.params。
 
 const section = document.body;
 const base = section.dataset.base;
@@ -324,9 +323,9 @@ function makeTable(rows, interactive = true) {
       const actions = item.insertCell();
       actions.append(button("详情", () => openDetails(row.userId), "small"));
       if (section.dataset.permissions === "true") {
-        actions.append(" ", button("权限设置", () => {
-          byId("permission-title").textContent = "权限设置 — " + (row.userName || row.loginName);
-          byId("permission-frame").src = section.dataset.permissionUrl + "?userId=" + encodeURIComponent(row.userId);
+        actions.append(" ", button("角色权限", () => {
+          byId("permission-title").textContent = "档案角色权限矩阵";
+          byId("permission-frame").src = section.dataset.permissionUrl;
           byId("permission-dialog").showModal();
         }, "small"));
       }
