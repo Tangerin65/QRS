@@ -144,7 +144,7 @@ public class StructOcrService {
     public void start(long archiveId, long fileId, String actor, long actorId, boolean admin,
                       LongPredicate categoryAllowed, int maxSecretLevel) {
         //传入参数(档案id,附件id,操作人账号,操作人id,是否为管理员,分类是否允许访问,最高可访问密级
-        permissions.require(archiveId, com.ruoyi.system.service.ArchivePermissionService.Action.OCR_SUBMIT);
+        permissions.requireOcrManage(archiveId);
         ArchiveRecord record = requireArchive(archiveId, actor, admin, categoryAllowed, maxSecretLevel);
         //检查用户是否有权限,没有权限就抛出异常,有权限就返回档案对象
         Map<String, Object> file = structMapper.selectFileForStruct(fileId, archiveId);
@@ -234,7 +234,7 @@ public class StructOcrService {
     public void saveMarks(long archiveId, long fileId, int pageNo, List<ArchiveOcrMark> marks,
                           String actor, long actorId, boolean admin,
                           LongPredicate categoryAllowed, int maxSecretLevel) {
-        permissions.require(archiveId, com.ruoyi.system.service.ArchivePermissionService.Action.OCR_CORRECT);
+        permissions.requireOcrManage(archiveId);
         //坐标缺失时按格号回填，保存时按最终坐标重算格号
         requireFile(archiveId, fileId, actor, admin, categoryAllowed, maxSecretLevel);
         //检查用户权限
@@ -295,7 +295,7 @@ public class StructOcrService {
     public void updateDate(long archiveId, long fileId, long id, String rawText, String startTime, String endTime,
                            String parseStatus, String actor, boolean admin,
                            LongPredicate categoryAllowed, int maxSecretLevel) {
-        permissions.require(archiveId, com.ruoyi.system.service.ArchivePermissionService.Action.OCR_CORRECT);
+        permissions.requireOcrManage(archiveId);
         requireFile(archiveId, fileId, actor, admin, categoryAllowed, maxSecretLevel);
         ArchiveOcrDate date = new ArchiveOcrDate();
         date.setId(id);
@@ -312,7 +312,7 @@ public class StructOcrService {
     /** 导出日期明细 CSV（UTF-8 BOM，Excel 直接打开不乱码） */
     public String exportDatesCsv(long archiveId, long fileId, String actor, boolean admin,
                                  LongPredicate categoryAllowed, int maxSecretLevel) {
-        permissions.require(archiveId, com.ruoyi.system.service.ArchivePermissionService.Action.OCR_EXPORT);
+        permissions.require(archiveId, com.ruoyi.system.service.ArchivePermissionService.Action.EXPORT);
         List<ArchiveOcrDate> rows = dates(archiveId, fileId, null, actor, admin, categoryAllowed, maxSecretLevel);
         StringBuilder csv = new StringBuilder("\uFEFF");
         csv.append("页码,记录编号,表名,行号,检查项目,字段,手写原文,开始时间,结束时间,状态,置信度\n");
@@ -792,7 +792,7 @@ public class StructOcrService {
 
     private ArchiveRecord requireArchive(long archiveId, String actor, boolean admin,
                                          LongPredicate categoryAllowed, int maxSecretLevel) {
-        permissions.require(archiveId, com.ruoyi.system.service.ArchivePermissionService.Action.OCR_READ);
+        permissions.require(archiveId, com.ruoyi.system.service.ArchivePermissionService.Action.OCR);
         ArchiveRecord record = archives.selectArchiveById(archiveId, permissions.actor().name(), true);
         if (record == null)
             throw new ServiceException("档案不存在或无权访问");

@@ -120,11 +120,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <if test="!admin">and a.create_by=#{ownerName}</if>
     </select>
 
-    <select id="selectAuditEvents" resultType="map">
-        select event_type eventType,actor_name actorName,event_time eventTime,detail
-        from arc_audit_event where archive_id=#{archiveId} order by event_time desc,event_id desc
-    </select>
-
     <select id="selectArchiveForUpdate" resultMap="ArchiveResult" flushCache="true">
         select <include refid="archiveColumns"/>
         from arc_archive a left join arc_category c on c.category_id=a.category_id

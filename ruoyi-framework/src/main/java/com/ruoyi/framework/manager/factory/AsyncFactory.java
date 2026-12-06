@@ -17,6 +17,7 @@ import com.ruoyi.common.utils.spring.SpringUtils;
 import com.ruoyi.system.domain.SysLogininfor;
 import com.ruoyi.system.domain.SysOperLog;
 import com.ruoyi.system.domain.SysUserOnline;
+import com.ruoyi.system.service.ArchiveLogService;
 import com.ruoyi.system.service.ISysOperLogService;
 import com.ruoyi.system.service.ISysUserOnlineService;
 import com.ruoyi.system.service.impl.SysLogininforServiceImpl;
@@ -91,6 +92,17 @@ public class AsyncFactory
                 // 远程查询操作地点
                 operLog.setOperLocation(AddressUtils.getRealAddressByIP(operLog.getOperIp()));
                 SpringUtils.getBean(ISysOperLogService.class).insertOperlog(operLog);
+            }
+        };
+    }
+
+    //异步保存运行异常和拒绝访问
+    public static TimerTask recordRuntime(String title, String detail, String result, String actor, String ip) {
+        return new TimerTask() {
+            //写入运行日志表
+            @Override
+            public void run() {
+                SpringUtils.getBean(ArchiveLogService.class).record(title, detail, result, actor, ip);
             }
         };
     }

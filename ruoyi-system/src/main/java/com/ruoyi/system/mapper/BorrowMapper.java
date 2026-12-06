@@ -70,7 +70,6 @@ public interface BorrowMapper {
                     @Param("eventType") String eventType, @Param("actorId") long actorId,
                     @Param("actorName") String actorName, @Param("detail") String detail);
 
-    List<Map<String, Object>> selectBorrowAudits(@Param("archiveId") Long archiveId);
 
     List<Map<String, Object>> selectBorrowDepts();
 

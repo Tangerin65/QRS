@@ -23,7 +23,7 @@ $(function() {
     if(options.action==='print') {
         var n=1;
         function next() {
-            if(n>options.pages) { $('#print-document').prop('disabled',false).text('打印'); return; }
+            if(n>options.pages) { $('#print-document').prop('disabled',false).text('打印'); window.print(); return; }
             var element=$('<img class="print-page" alt="打印页面">');
             element.on('load',function(){n++;next();}).on('error',function(){ $('#reader-error').text('页面加载失败，请刷新后重试'); });
             element.attr('src',address(n)).appendTo('#reader-stage');

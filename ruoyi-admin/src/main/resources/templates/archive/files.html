@@ -45,31 +45,6 @@
             </div>
         </div>
     </div>
-    <div class="ibox">
-        <div class="ibox-title"><h5>当前档案文件操作统计</h5></div>
-        <div class="ibox-content">
-            <form id="usage-form" class="form-inline">
-                <label>开始日期 <input class="form-control" type="date" name="dateFrom"></label>
-                <label>结束日期 <input class="form-control" type="date" name="dateTo"></label>
-                <label>档案当前状态 <select class="form-control" name="archiveStatus">
-                    <option value="">全部</option><option value="DRAFT">草稿</option><option value="SUBMITTED">已提交</option>
-                </select></label>
-                <label>统计维度 <select class="form-control" name="groupBy">
-                    <option value="eventType">操作类型</option><option value="fileType">文件类型</option>
-                </select></label>
-                <button class="btn btn-primary" type="submit">查询统计</button>
-            </form>
-            <p id="usage-summary" class="text-muted" style="margin-top:12px"></p>
-            <div id="usage-chart" style="height:300px"></div>
-            <table class="table table-bordered"><thead><tr><th>分组</th><th>次数</th></tr></thead><tbody id="usage-rows"></tbody></table>
-        </div>
-    </div>
-</div>
-<div id="file-operations" class="modal fade" tabindex="-1" role="dialog" aria-label="附件操作记录">
-    <div class="modal-dialog modal-lg"><div class="modal-content">
-        <div class="modal-header"><button type="button" class="close" data-dismiss="modal">×</button><h4>附件操作记录</h4></div>
-        <div class="modal-body"><table class="table table-bordered"><thead><tr><th>操作</th><th>操作人</th><th>时间</th><th>详情</th></tr></thead><tbody id="operation-rows"></tbody></table></div>
-    </div></div>
 </div>
 
 <th:block th:include="include :: footer" />
@@ -85,7 +60,6 @@
         canPrint: /*[[${canPrint}]]*/ false
     };
 </script>
-<script th:src="@{/ajax/libs/report/echarts/echarts-all.min.js}"></script>
 <script th:src="@{/js/archive/files.js(v='20261205-permissions')}"></script>
 </body>
 </html>

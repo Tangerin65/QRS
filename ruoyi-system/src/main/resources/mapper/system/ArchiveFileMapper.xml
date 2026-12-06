@@ -77,31 +77,6 @@
         update arc_file set revoked=1 where file_id=#{fileId} and archive_id=#{archiveId} and revoked=0
     </update>
 
-    <select id="selectUsageStatistics" resultType="map">
-        select <choose><when test="groupBy == 'fileType'">f.file_type</when>
-            <otherwise>e.event_type</otherwise></choose> as name, count(*) as total
-        from arc_audit_event e
-        join arc_file f on e.archive_id=f.archive_id
-            and locate(concat('[file:',f.file_id,']'),e.detail)=1
-        join arc_archive a on a.archive_id=e.archive_id
-        where a.del_flag='0' and e.archive_id=#{archiveId}
-            and e.event_type in ('FILE_UPLOAD','FILE_PREVIEW','FILE_DOWNLOAD','FILE_PRINT',
-                'FILE_VERSION_ADD','FILE_VERSION_ROLLBACK','FILE_REVOKE')
-        <if test="dateFrom != null">and e.event_time &gt;= #{dateFrom}</if>
-        <if test="dateTo != null">and e.event_time &lt; date_add(#{dateTo}, interval 1 day)</if>
-        <if test="archiveStatus != null and archiveStatus != ''">and a.archive_status=#{archiveStatus}</if>
-        group by <choose><when test="groupBy == 'fileType'">f.file_type</when>
-            <otherwise>e.event_type</otherwise></choose>
-        order by total desc
-    </select>
-
-    <select id="selectFileOperations" resultType="map">
-        select event_type eventType,actor_name actorName,event_time eventTime,detail
-        from arc_audit_event
-        where archive_id=#{archiveId} and locate(concat('[file:',#{fileId},']'),detail)=1
-        order by event_time desc,event_id desc
-    </select>
-
     <select id="selectFile" resultMap="FileResult">
         select f.file_id,f.archive_id,f.display_name,f.relative_path,f.store_key,f.file_type,f.file_size,f.sha256,
                f.create_by,f.create_time,f.revoked,

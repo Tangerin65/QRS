@@ -62,10 +62,7 @@ public class ArchivePermissionService {
         REVIEW("archiveArchivingQuery"),//审核档案
         ARCHIVE("archiveArchivingSubmit"),//归档
         RETURN("archiveArchivingReturn"),//退回补正
-        OCR_READ("archiveOcrRead"),//查看OCR结果
-        OCR_SUBMIT("archiveOcrSubmit"),//提交OCR结果
-        OCR_CORRECT("archiveOcrCorrect"),
-        OCR_EXPORT("archiveOcrExport");
+        OCR("archiveOcrRead", "archiveOcrSubmit", "archiveOcrCorrect", "archiveOcrExport");//OCR使用，兼容旧菜单
 
         private final List<String> perms;
 
@@ -327,8 +324,14 @@ public class ArchivePermissionService {
                 || AUDITOR.equals(key) || "admin".equals(key);
     }
 
-    //限制自定义角色的菜单权限上限
+    //禁止转授日志菜单并限制其它菜单的授权范围
     public void protectRoleMenus(Long[] menuIds) {
+        if (menuIds != null) {
+            for (Long id : menuIds) {
+                check(count("select count(*) from sys_menu where menu_id=? and perms='archive:log:view'", id) == 0,
+                        "日志权限由固定岗位决定，不能单独授权");
+            }
+        }
         if (actor().isAdmin()) return;
         desk(true);
         if (menuIds == null) throw new ServiceException("无权限");
@@ -457,6 +460,7 @@ public class ArchivePermissionService {
     //SQL条件仅使用内部枚举和数值ID
     private String scope(Actor a, Action action) {
         if (a.isAdmin()) return "1=1";
+        if (action == Action.OCR) return ocrScope(a);
         if (!can(a, action)) return "1=0";
         //档案管理员办理他人已提交档案时不限制密级和授权范围
         if (a.has(ARCHIVIST) && Set.of(Action.REVIEW, Action.ARCHIVE, Action.RETURN).contains(action)) {
@@ -471,7 +475,7 @@ public class ArchivePermissionService {
                     + " and a.secret_level<=" + a.secret();
         }
 
-        boolean reader = Set.of(Action.TITLE, Action.VIEW, Action.PREVIEW, Action.OCR_READ).contains(action);
+        boolean reader = Set.of(Action.TITLE, Action.VIEW, Action.PREVIEW, Action.OCR).contains(action);
         boolean staff = a.has(ARCHIVIST) || a.has(SYSTEM) || a.has(AUDITOR);
         if (reader) {
             String own = "a.creator_user_id=" + a.id();
@@ -493,12 +497,10 @@ public class ArchivePermissionService {
 
         for (ArchiveGrant g : active(a)) {
             boolean permitted = action == Action.TITLE
-                    ? g.actions().stream().anyMatch(name -> !Set.of("OCR_READ", "OCR_SUBMIT", "OCR_CORRECT", "OCR_EXPORT").contains(name))
+                    ? g.actions().stream().anyMatch(name -> !name.startsWith("OCR"))
                     : g.actions().contains(action.name());
             permitted &= !g.titleOnly() || action == Action.TITLE;
-            permitted &= !g.noDownload() || !Set.of(
-                    Action.DOWNLOAD, Action.EXPORT,
-                    Action.OCR_EXPORT).contains(action);
+            permitted &= !g.noDownload() || !Set.of(Action.DOWNLOAD, Action.EXPORT).contains(action);
             permitted &= !g.noPrint() || action != Action.PRINT;
 
             if (permitted) {
@@ -525,12 +527,45 @@ public class ArchivePermissionService {
         return result;
     }
 
+    //旧OCR动作统一作为使用权限，保留其他授权不变
+    public static Set<String> normalizeActions(Set<String> actions) {
+        if (actions == null) return Set.of();
+        return actions.stream().map(name -> name != null && Set.of("OCR_READ", "OCR_SUBMIT", "OCR_CORRECT", "OCR_EXPORT").contains(name)
+                ? "OCR" : name).collect(Collectors.toSet());
+    }
+
+    //OCR角色权限用于本人或业务岗位档案，组授权只在该条授权范围内生效
+    private String ocrScope(Actor a) {
+        if (a.secret() < 0 || !(a.has(USER) || a.has(ARCHIVIST) || a.has(SYSTEM) || a.has(AUDITOR))) return "1=0";
+        List<String> allow = new ArrayList<>();
+        if (Action.OCR.perms.stream().anyMatch(p -> hasFunction(a, p))) {
+            boolean staff = a.has(ARCHIVIST) || a.has(SYSTEM) || a.has(AUDITOR);
+            allow.add(staff ? "1=1" : "a.creator_user_id=" + a.id());
+        }
+        for (ArchiveGrant grant : active(a)) {
+            if (!grant.titleOnly() && normalizeActions(grant.actions()).contains("OCR")) allow.add(range(grant));
+        }
+        return "a.secret_level<=" + a.secret() + " and (" + join(allow, " or ", "1=0") + ")";
+    }
+
+    //修改OCR结果由档案管理员办理，管理和审计岗位保持只读
+    public boolean canManageOcr(long archiveId) {
+        Actor current = actor();
+        return (current.isAdmin() || (current.has(ARCHIVIST) && !current.has(SYSTEM) && !current.has(AUDITOR)))
+                && allowed(archiveId, Action.OCR);
+    }
+
+    //在服务写入前核验OCR使用范围及办理岗位
+    public void requireOcrManage(long archiveId) {
+        check(canManageOcr(archiveId), "无权发起识别或修改OCR结果");
+    }
+
     //检查岗位职责和功能权限
     private boolean can(Actor a, Action action) {
         if (a.isAdmin()) return true;
         if (a.has(SYSTEM) || a.has(AUDITOR)) {
             //管理和审计岗位只允许读取，仍须具备功能权限、范围授权及核定密级
-            return Set.of(Action.TITLE, Action.VIEW, Action.PREVIEW, Action.OCR_READ).contains(action)
+            return Set.of(Action.TITLE, Action.VIEW, Action.PREVIEW, Action.OCR).contains(action)
                     && action.perms.stream().anyMatch(p -> hasFunction(a, p));
         }
 
@@ -539,10 +574,7 @@ public class ArchivePermissionService {
             return false;
         }
 
-        if (Set.of(
-                Action.REVIEW, Action.ARCHIVE, Action.RETURN,
-                Action.OCR_SUBMIT, Action.OCR_CORRECT
-        ).contains(action) && !a.has(ARCHIVIST)) {
+        if (Set.of(Action.REVIEW, Action.ARCHIVE, Action.RETURN).contains(action) && !a.has(ARCHIVIST)) {
             return false;
         }
 
@@ -581,7 +613,7 @@ public class ArchivePermissionService {
                         .map(PermissionRole::id)
                         .toList()
                 : List.of();
-        return new RolePermissionMatrix(roles, actions, checked, editable, editableRoleIds, current.id());
+        return new RolePermissionMatrix(roles, actions, checked.stream().distinct().toList(), editable, editableRoleIds, current.id());
     }
 
     private String actionForPermission(String permission) {
@@ -598,6 +630,7 @@ public class ArchivePermissionService {
         boolean admin = current.isAdmin();
         check(admin || (current.has(SYSTEM) && !current.has(AUDITOR)), "无权限");
         check(requested != null, "权限数据无效");
+        Set<String> normalized = normalizeActions(requested);
 
         String roleKey = db.query("""
                 select role_key from sys_role
@@ -612,15 +645,15 @@ public class ArchivePermissionService {
         Set<String> validActions = Arrays.stream(Action.values())
                 .map(Enum::name)
                 .collect(Collectors.toSet());
-        check(validActions.containsAll(requested), "包含无效档案权限");
+        check(validActions.containsAll(normalized), "包含无效档案权限");
 
         List<String> permissions = Arrays.stream(Action.values())
                 .flatMap(action -> action.perms.stream())
                 .distinct()
                 .toList();
         List<String> selectedPermissions = Arrays.stream(Action.values())
-                .filter(action -> requested.contains(action.name()))
-                .flatMap(action -> action.perms.stream())
+                .filter(action -> normalized.contains(action.name()))
+                .flatMap(action -> action == Action.OCR ? action.perms.stream().limit(1) : action.perms.stream())
                 .distinct()
                 .toList();
         String allPlaceholders = placeholders(permissions.size());
@@ -674,10 +707,7 @@ public class ArchivePermissionService {
             case REVIEW -> "审查";
             case ARCHIVE -> "归档";
             case RETURN -> "退回补正";
-            case OCR_READ -> "查看OCR";
-            case OCR_SUBMIT -> "提交OCR";
-            case OCR_CORRECT -> "校正OCR";
-            case OCR_EXPORT -> "导出OCR";
+            case OCR -> "OCR使用";
         };
     }
 

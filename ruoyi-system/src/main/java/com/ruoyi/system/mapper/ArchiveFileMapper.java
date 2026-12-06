@@ -2,9 +2,7 @@ package com.ruoyi.system.mapper;
 
 import com.ruoyi.system.domain.ArchiveFile;
 import com.ruoyi.system.domain.ArchiveFileVersion;
-import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 import org.apache.ibatis.annotations.Param;
 
 public interface ArchiveFileMapper {
@@ -21,9 +19,4 @@ public interface ArchiveFileMapper {
     int updateCurrentSnapshot(@Param("archiveId") long archiveId,
                               @Param("version") ArchiveFileVersion version);
     int revokeFile(@Param("archiveId") long archiveId, @Param("fileId") long fileId);
-    List<Map<String, Object>> selectUsageStatistics(@Param("archiveId") long archiveId,
-        @Param("dateFrom") LocalDate dateFrom, @Param("dateTo") LocalDate dateTo,
-        @Param("archiveStatus") String archiveStatus, @Param("groupBy") String groupBy);
-    List<Map<String, Object>> selectFileOperations(@Param("archiveId") long archiveId,
-                                                   @Param("fileId") long fileId);
 }

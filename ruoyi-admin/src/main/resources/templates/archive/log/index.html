@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org">
+<head><th:block th:include="include :: header('日志管理')" /></head>
+<body class="gray-bg">
+<div class="container-div"><div class="row">
+    <div class="col-sm-12 search-collapse">
+        <form id="log-form"><input type="hidden" name="login" th:value="${login}">
+            <div class="select-list"><ul>
+                <li><label>时间范围：</label><input type="date" name="begin"> 至 <input type="date" name="end"></li>
+                <li th:unless="${login}"><label>日志类型：</label><select name="category"><option value="">全部</option><option>运行异常</option><option>用户操作</option><option>档案业务</option><option>权限审计</option></select></li>
+                <li><label th:text="${login ? '登录账号：' : '关键字：'}"></label><input name="keyword" type="text" th:placeholder="${login ? '账号' : '账号、事件、档号'}"></li>
+                <li><label>结果：</label><select name="result"><option value="">全部</option><option>成功</option><option>失败</option><option th:unless="${login}">拒绝</option></select></li>
+                <li><a class="btn btn-primary btn-rounded btn-sm" onclick="searchLogs()"><i class="fa fa-search"></i> 查询</a>
+                    <a class="btn btn-warning btn-rounded btn-sm" onclick="resetLogs()"><i class="fa fa-refresh"></i> 重置</a></li>
+            </ul></div>
+        </form>
+    </div>
+    <div class="col-sm-12" th:unless="${login}">
+        <div class="ibox"><div class="ibox-title"><h5>日志数量统计</h5><a class="pull-right" data-toggle="collapse" href="#chart-box">展开 / 收起</a></div>
+            <div id="chart-box" class="ibox-content collapse in"><div id="log-chart" style="height:220px"></div></div></div>
+    </div>
+    <div class="btn-group-sm" id="toolbar">
+        <a th:if="${!login and system}" class="btn btn-success" onclick="openNote()"><i class="fa fa-plus"></i> 新增运行记录</a>
+        <a class="btn btn-warning" onclick="exportLogs()"><i class="fa fa-download"></i> 导出</a>
+        <a class="btn btn-info" onclick="printLogs()"><i class="fa fa-print"></i> 打印</a>
+        <div class="btn-group"><button class="btn btn-default btn-sm dropdown-toggle" data-toggle="dropdown">日志清理 <span class="caret"></span></button>
+            <ul class="dropdown-menu">
+                <li th:if="${system}"><a onclick="openPolicy()">清理周期</a></li>
+                <li th:if="${system}"><a onclick="cleanLogs()">执行清理</a></li>
+                <li><a onclick="showCleanups()">清理记录</a></li>
+            </ul>
+        </div>
+    </div>
+    <div class="col-sm-12 select-table table-striped"><table id="bootstrap-table"></table></div>
+</div></div>
+<div id="policy-box" style="display:none;padding:20px">
+    <label>保存天数：<input id="retention-days" type="number" min="1" class="form-control" required></label>
+    <p id="expired-tip"></p>
+    <button class="btn btn-primary" onclick="savePolicy()">保存</button>
+</div>
+<th:block th:include="include :: footer" />
+<th:block th:unless="${login}" th:include="include :: echarts-js" />
+<script th:inline="javascript">var logLogin = [[${login}]];</script>
+<script th:src="@{/js/archive/log.js}"></script>
+</body></html>
