@@ -1,61 +1,364 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="csrf-token" th:content="${session.csrf_token}">
-    <title>档案分类管理</title>
-    <link rel="stylesheet" th:href="@{/css/archive/catalog.css}">
-    <script defer th:src="@{/js/archive/catalog.js}"></script>
-</head>
-<body th:attr="data-base=@{/archive/catalog/},data-manage=${canManage}">
-<main class="workspace">
-    <header class="page-header">
-        <h1>档案分类管理</h1>
-        <button id="add" th:if="${canManage}" class="button primary" type="button">新增目录</button>
-    </header>
-
-    <section class="metrics" aria-label="当前查询统计">
-        <article><span>目录节点</span><strong id="metric-total">—</strong></article>
-        <article><span>已启用</span><strong id="metric-active">—</strong></article>
-        <article><span>已停用</span><strong id="metric-disabled">—</strong></article>
-    </section>
-
-    <p id="feedback" class="feedback" role="status" hidden></p>
-    <section class="panel" aria-labelledby="catalog-title">
-        <header class="panel-heading">
-            <h2 id="catalog-title">目录</h2>
-            <div class="actions">
-                <button id="mode" class="button" type="button" aria-pressed="false">切换列表</button>
-                <a id="excel-form" th:if="${canManage}" class="button" th:href="@{/archive/catalog/form}">下载模板</a>
-                <button id="import" th:if="${canManage}" class="button" type="button">Excel 导入</button>
-                <button id="export" class="button" type="button">导出结果</button>
-                <button id="print" class="button" type="button">打印结果</button>
-            </div>
-        </header>
-        <form id="filters" class="filters">
-            <label>名称或编码<input name="keyword" placeholder="如采购合同" maxlength="120"></label>
-            <label>类型<select name="kind">
-                <option value="">全部类型</option><option value="fond">全宗</option><option value="category">分类</option>
-                <option value="collection">档案集</option><option value="folder">逻辑文件夹</option>
-            </select></label>
-            <label>状态<select name="status"><option value="">全部状态</option><option value="active">启用</option><option value="disabled">停用</option></select></label>
-            <label>排序<select name="sort"><option value="">显示顺序</option><option value="code">编码升序</option><option value="name">名称升序</option><option value="newest">最新创建</option></select></label>
-            <button class="button primary" type="submit">查询</button>
-            <button id="clear" class="button" type="button">重置</button>
-        </form>
-        <div id="catalog-content" class="content" aria-live="polite"></div>
-        <div id="pagination" class="pagination" aria-label="分页" hidden></div>
-    </section>
-</main>
-<section id="print-view" class="print-view" aria-label="目录打印"></section>
-<dialog id="editor-dialog" aria-labelledby="dialog-title">
-    <form id="editor">
-        <header class="dialog-header"><h2 id="dialog-title"></h2><button id="close-dialog" class="button" type="button" aria-label="关闭">×</button></header>
-        <div id="dialog-content" class="dialog-body"></div>
-        <p id="dialog-error" class="feedback error" role="alert" hidden></p>
-        <footer class="dialog-footer"><button id="cancel-dialog" type="button" class="button">关闭</button><button id="save" type="submit" class="button primary">保存</button></footer>
-    </form>
-</dialog>
-</body>
+ <head>
+  <th:block th:include="include :: header('档案分类管理')">
+  </th:block>
+  <link rel="stylesheet" th:href="@{/css/archive/config.css(v='20261206-coordinated')}"/>
+  <link rel="stylesheet" th:href="@{/css/archive/catalog.css(v='20261206-coordinated')}"/>
+ </head>
+ <body class="gray-bg archive-config-page catalog-page" th:attr="data-base=@{/archive/catalog/},data-manage=${canManage},data-templates=${canViewTemplates},data-template-url=@{/archive/meta-template/edit},data-collections=${canQueryArchives},data-export-archives=${canExportArchives},data-print-archives=${canPrintArchives}">
+  <div class="container-div">
+   <div class="row">
+    <div class="col-sm-12 search-collapse">
+     <form id="filters">
+      <div class="select-list">
+       <ul>
+        <li>
+         <label for="catalog-keyword">
+          关键词：
+         </label>
+         <input id="catalog-keyword" maxlength="120" name="keyword" placeholder="名称或编码"/>
+        </li>
+        <li>
+         <label for="catalog-kind">
+          类型：
+         </label>
+         <select id="catalog-kind" name="kind">
+          <option value="">
+           全部类型
+          </option>
+          <option value="fond">
+           全宗
+          </option>
+          <option value="category">
+           分类
+          </option>
+          <option value="collection">
+           档案集
+          </option>
+          <option value="folder">
+           逻辑文件夹
+          </option>
+         </select>
+        </li>
+        <li>
+         <label for="catalog-status">
+          状态：
+         </label>
+         <select id="catalog-status" name="status">
+          <option value="">
+           全部状态
+          </option>
+          <option value="active">
+           启用
+          </option>
+          <option value="disabled">
+           停用
+          </option>
+         </select>
+        </li>
+        <li>
+         <label for="catalog-sort">
+          排序：
+         </label>
+         <select id="catalog-sort" name="sort">
+          <option value="">
+           显示顺序
+          </option>
+          <option value="code">
+           编码升序
+          </option>
+          <option value="name">
+           名称升序
+          </option>
+          <option value="newest">
+           最新创建
+          </option>
+         </select>
+        </li>
+        <li>
+         <button class="btn btn-primary btn-rounded btn-sm" type="submit">
+          <i aria-hidden="true" class="fa fa-search">
+          </i>
+          搜索
+         </button>
+         <button class="btn btn-warning btn-rounded btn-sm" id="clear" type="button">
+          <i aria-hidden="true" class="fa fa-refresh">
+          </i>
+          重置
+         </button>
+        </li>
+       </ul>
+      </div>
+     </form>
+    </div>
+    <div class="col-sm-12">
+     <section aria-label="当前查询统计" class="metrics catalog-metrics">
+      <article>
+       <span>
+        目录节点
+       </span>
+       <strong id="metric-total">
+        —
+       </strong>
+      </article>
+      <article>
+       <span>
+        已启用
+       </span>
+       <strong id="metric-active">
+        —
+       </strong>
+      </article>
+      <article>
+       <span>
+        已停用
+       </span>
+       <strong id="metric-disabled">
+        —
+       </strong>
+      </article>
+     </section>
+    </div>
+    <div class="col-sm-12 select-table table-striped" id="catalog-directory">
+     <div aria-label="目录操作" class="btn-group-sm catalog-toolbar" id="toolbar" role="group">
+      <button class="btn btn-success" id="add" th:if="${canManage}" type="button">
+       <i aria-hidden="true" class="fa fa-plus">
+       </i>
+       新增目录
+      </button>
+      <button class="btn btn-info" id="import" th:if="${canManage}" type="button">
+       <i aria-hidden="true" class="fa fa-upload">
+       </i>
+       Excel导入
+      </button>
+      <button class="btn btn-warning" id="export" type="button">
+       <i aria-hidden="true" class="fa fa-download">
+       </i>
+       导出
+      </button>
+      <button class="btn btn-default" id="print" type="button">
+       <i aria-hidden="true" class="fa fa-print">
+       </i>
+       打印
+      </button>
+      <button class="btn btn-default" data-target="#catalog-statistics-dialog" data-toggle="modal" type="button">
+       <i aria-hidden="true" class="fa fa-bar-chart">
+       </i>
+       统计
+      </button>
+      <a class="btn btn-default" id="catalog-templates" th:href="@{/archive/meta-template}" th:if="${canViewTemplates}">
+       <i aria-hidden="true" class="fa fa-list-alt">
+       </i>
+       元数据模板
+      </a>
+      <a class="btn btn-default" id="catalog-tags" th:href="@{/archive/meta-template/tags}" th:if="${canViewTemplates}">
+       <i aria-hidden="true" class="fa fa-tags">
+       </i>
+       标签管理
+      </a>
+      <a class="btn btn-default" id="excel-form" th:href="@{/archive/catalog/form}" th:if="${canManage}">
+       <i aria-hidden="true" class="fa fa-file-excel-o">
+       </i>
+       下载导入模板
+      </a>
+      <button aria-pressed="false" class="btn btn-default catalog-mode" id="mode" type="button">
+       <i aria-hidden="true" class="fa fa-list">
+       </i>
+       切换列表
+      </button>
+     </div>
+     <p class="feedback" hidden="" id="feedback" role="status">
+     </p>
+     <div aria-live="polite" class="content" id="catalog-content">
+     </div>
+     <div aria-label="分页" class="config-pagination" hidden="" id="pagination">
+     </div>
+    </div>
+   </div>
+  </div>
+  <div aria-labelledby="catalog-statistics-title" class="modal fade config-modal" id="catalog-statistics-dialog" role="dialog" tabindex="-1">
+   <div class="modal-dialog modal-lg" role="document">
+    <div class="modal-content">
+     <div class="modal-header">
+      <button aria-label="关闭" class="close" data-dismiss="modal" type="button">
+       ×
+      </button>
+      <h4 class="modal-title" id="catalog-statistics-title">
+       目录统计
+      </h4>
+     </div>
+     <div class="modal-body">
+      <div class="meta-chart-grid">
+       <article class="panel">
+        <h2>
+         目录类型
+        </h2>
+        <div id="catalog-kind-chart">
+        </div>
+       </article>
+       <article class="panel">
+        <h2>
+         目录状态
+        </h2>
+        <div id="catalog-status-chart">
+        </div>
+       </article>
+      </div>
+     </div>
+     <div class="modal-footer">
+      <button class="btn btn-default" data-dismiss="modal" type="button">
+       关闭
+      </button>
+     </div>
+    </div>
+   </div>
+  </div>
+  <section aria-label="目录打印" class="print-view" id="print-view">
+  </section>
+  <div class="modal fade config-modal" id="editor-dialog" role="dialog" tabindex="-1">
+   <div class="modal-dialog" role="document">
+    <div class="modal-content">
+     <form id="editor">
+      <header class="modal-header">
+       <button aria-label="关闭" class="close" id="close-dialog" type="button">
+        ×
+       </button>
+       <h4 class="modal-title" id="dialog-title">
+       </h4>
+      </header>
+      <div class="modal-body" id="dialog-content">
+      </div>
+      <p class="feedback error" hidden="" id="dialog-error" role="alert">
+      </p>
+      <footer class="modal-footer">
+       <button class="btn btn-default btn-sm" id="cancel-dialog" type="button">
+        关闭
+       </button>
+       <button class="btn btn-success btn-sm" id="save" type="submit">
+        保存
+       </button>
+      </footer>
+     </form>
+    </div>
+   </div>
+  </div>
+  <div class="modal fade config-modal" id="collection-dialog" role="dialog" tabindex="-1">
+   <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+     <header class="modal-header">
+      <button class="close" data-collection-close="" type="button">
+       ×
+      </button>
+      <h4 class="modal-title" id="collection-title">
+       档案集成员
+      </h4>
+     </header>
+     <div class="modal-body">
+      <form class="config-filters search-collapse" id="collection-filter">
+       <label>
+        <span class="filter-label">
+         范围：
+        </span>
+        <select class="form-control input-sm" name="candidates">
+         <option value="false">
+          已关联档案
+         </option>
+         <option th:if="${canManage}" value="true">
+          可加入的已归档档案
+         </option>
+        </select>
+       </label>
+       <label>
+        <span class="filter-label">
+         关键词：
+        </span>
+        <input class="form-control input-sm" maxlength="200" name="keyword" placeholder="档号或题名"/>
+       </label>
+       <label>
+        <span class="filter-label">
+         分类：
+        </span>
+        <select class="form-control input-sm" name="categoryId">
+         <option value="">
+          全部
+         </option>
+        </select>
+       </label>
+       <div class="filter-actions">
+        <button class="btn btn-primary btn-sm" type="submit">
+         搜索
+        </button>
+       </div>
+      </form>
+      <div class="config-toolbar">
+       <button class="btn btn-success btn-sm" disabled="" id="collection-change" th:if="${canManage}" type="button">
+        移出所选
+       </button>
+       <button class="btn btn-default btn-sm" id="collection-export" th:if="${canExportArchives}" type="button">
+        导出成员
+       </button>
+       <button class="btn btn-default btn-sm" id="collection-print" th:if="${canPrintArchives}" type="button">
+        打印成员
+       </button>
+       <span class="summary" id="collection-count">
+       </span>
+      </div>
+      <p class="feedback" hidden="" id="collection-feedback" role="status">
+      </p>
+      <div class="content">
+       <table class="table table-hover config-table">
+        <thead>
+         <tr>
+          <th th:if="${canManage}">
+           选择
+          </th>
+          <th>
+           档号
+          </th>
+          <th>
+           题名
+          </th>
+          <th>
+           分类
+          </th>
+          <th>
+           形成日期
+          </th>
+         </tr>
+        </thead>
+        <tbody id="collection-rows">
+        </tbody>
+       </table>
+      </div>
+      <div class="config-pagination">
+       <button class="btn btn-default btn-sm" id="collection-prev" type="button">
+        上一页
+       </button>
+       <span id="collection-page">
+       </span>
+       <button class="btn btn-default btn-sm" id="collection-next" type="button">
+        下一页
+       </button>
+      </div>
+     </div>
+     <footer class="modal-footer">
+      <button class="btn btn-default btn-sm" data-collection-close="" type="button">
+       关闭
+      </button>
+     </footer>
+    </div>
+   </div>
+  </div>
+  <th:block th:include="include :: footer">
+  </th:block>
+  <script th:src="@{/js/archive/config.js(v='20261206-coordinated')}">
+  </script>
+  <script th:src="@{/js/archive/meta-tools.js(v='20261206-coordinated')}">
+  </script>
+  <script th:src="@{/js/archive/collections.js(v='20261206-coordinated')}">
+  </script>
+  <script th:src="@{/js/archive/catalog.js(v='20261206-coordinated')}">
+  </script>
+ </body>
 </html>

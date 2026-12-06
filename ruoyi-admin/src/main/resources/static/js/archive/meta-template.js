@@ -20,10 +20,11 @@ let latestVersion = 0;
 let shownVersion = 0;
 let busy = false;
 let dirty = false;
+let savedDefinition = "";
 
 function node(tag, text, className) {
     const element = document.createElement(tag);
-    if (text) element.textContent = text;
+    if (text !== undefined && text !== null) element.textContent = text;
     if (className) element.className = className;
     return element;
 }
@@ -35,7 +36,7 @@ function label(text, input, className) {
 }
 
 function button(text, onClick) {
-    const control = node("button", text, "button small");
+    const control = archiveConfig.actionButton(text);
     control.type = "button";
     control.addEventListener("click", onClick);
     return control;
@@ -73,12 +74,16 @@ function updateControls() {
     reload.disabled = busy || !categoryId;
     byId("template-editable").disabled = busy || !editable;
     content.classList.toggle("template-readonly", !editable);
-    if (add) add.disabled = fieldList.children.length >= 100;
+    if (add) add.disabled = busy || !editable || fieldList.children.length >= 100;
     if (save) {
-        save.hidden = !editable;
-        save.disabled = busy;
+        save.hidden = !editable || !categoryId;
+        save.disabled = busy || !dirty;
+        archiveConfig.styleButton(save,latestVersion === 0 ? "保存模板" : "保存为第 " + (latestVersion + 1) + " 版");
     }
     previewButton.disabled = busy;
+    byId("template-save-note").textContent = !canManage ? "只读" : shownVersion < latestVersion ? "历史版本只读" : dirty ? "有未保存修改" : "";
+    if (byId("meta-import")) byId("meta-import").disabled = busy || shownVersion !== latestVersion;
+    if (byId("meta-state-toggle")) byId("meta-state-toggle").disabled = busy || !shownVersion || shownVersion !== latestVersion;
 }
 
 async function perform(action, feedbackId = "template-feedback") {
@@ -109,55 +114,34 @@ function collectFields() {
 }
 
 function buildField(field) {
-    const row = node("div", "", "template-field");
-    const heading = node("div", "", "template-field-head");
-    const controls = node("div", "", "template-field-controls");
-    const key = node("input");
-    key.name = "key";
-    key.value = field.key;
-    key.placeholder = "如 contract_no";
-    key.pattern = "[A-Za-z][A-Za-z0-9_]{0,31}";
-    key.title = "以字母开头，最多 32 位字母、数字或下划线";
-    key.maxLength = 32;
-    key.required = true;
-    const fieldLabel = node("input");
-    fieldLabel.name = "label";
-    fieldLabel.value = field.label;
-    fieldLabel.maxLength = 120;
-    fieldLabel.required = true;
-    const type = node("select");
-    type.name = "type";
-    for (const [value, text] of Object.entries(fieldTypes)) type.add(new Option(text, value));
-    type.value = field.type;
-    const required = node("input");
-    required.name = "required";
-    required.type = "checkbox";
-    required.checked = field.required;
-    const unique = node("input"); unique.name = "unique"; unique.type = "checkbox"; unique.checked = !!field.unique;
-    const rules = node("div", "", "template-field-rules");
-    rules.append(label("必填", required, "template-required"), label("唯一", unique, "template-required"));
-    controls.append(label("字段键", key), label("显示名称", fieldLabel), label("类型", type), rules);
-    heading.append(node("strong", "", "template-field-number"));
-    if (canManage) {
-        const actions = node("div", "", "actions template-field-actions");
-        const up = button("上移", () => {
-            row.previousElementSibling?.before(row);
-            markEdited();
-        });
-        up.dataset.move = "up";
-        const down = button("下移", () => {
-            row.nextElementSibling?.after(row);
-            markEdited();
-        });
-        down.dataset.move = "down";
-        actions.append(up, down, button("移除", () => {
-            row.remove();
-            markEdited();
-        }));
-        heading.append(actions);
+    const row=node("tr",null,"template-field");
+    row.append(node("td","","template-field-number"));
+    function textInput(name,value,maxLength,title) {
+        const input=node("input",null,"form-control input-sm");
+        input.name=name; input.value=value; input.maxLength=maxLength; input.required=true;
+        input.setAttribute("aria-label",title);
+        if(name==="unique")input.title="同一分类内不可重复，空值除外";
+        const cell=node("td");cell.append(input);row.append(cell);return input;
     }
-    row.append(heading, controls);
-    return row;
+    textInput("label",field.label,120,"字段名称").placeholder="例如：合同编号";
+    const key=textInput("key",field.key,32,"字段标识");
+    key.placeholder="例如：contract_no";key.pattern="[A-Za-z][A-Za-z0-9_]{0,31}";
+    key.title="字母开头，最多32位字母、数字或下划线";
+    const type=node("select",null,"form-control input-sm");type.name="type";type.setAttribute("aria-label","字段类型");
+    for(const [value,text] of Object.entries(fieldTypes))type.add(new Option(text,value));
+    type.value=field.type;const typeCell=node("td");typeCell.append(type);row.append(typeCell);
+    for(const [name,title] of [["required","必填"],["unique","唯一"]]) {
+        const input=node("input");input.type="checkbox";input.name=name;input.checked=!!field[name];input.setAttribute("aria-label",title);
+        if(name==="unique")input.title="同一分类内不可重复，空值除外";
+        const cell=node("td",null,"field-check");cell.append(input);row.append(cell);
+    }
+    const cell=node("td"),actions=node("div",null,"template-field-actions");
+    if(canManage) {
+        const up=button("上移",()=>{row.previousElementSibling?.before(row);markEdited();});up.dataset.move="up";
+        const down=button("下移",()=>{row.nextElementSibling?.after(row);markEdited();});down.dataset.move="down";
+        actions.append(up,down,button("移除",()=>{row.remove();markEdited();}));
+    }
+    cell.append(actions);row.append(cell);return row;
 }
 
 function renderPreview() {
@@ -166,12 +150,12 @@ function renderPreview() {
     previewFields.replaceChildren();
     for (const [index, field] of fields.entries()) {
         const row = fieldList.children[index];
-        row.querySelector(".template-field-number").textContent = "字段 " + (index + 1);
+        row.querySelector(".template-field-number").textContent = String(index + 1);
         if (canManage) {
             row.querySelector('[data-move="up"]').disabled = index === 0;
             row.querySelector('[data-move="down"]').disabled = index === fields.length - 1;
         }
-        const input = node("input");
+        const input = node("input", null, "form-control input-sm");
         input.type = field.type;
         input.dataset.key = field.key;
         input.required = field.required;
@@ -194,29 +178,35 @@ function renderPreview() {
     byId("preview-empty").hidden = fields.length > 0;
     previewButton.hidden = fields.length === 0;
     feedback("preview-feedback");
+    byId("template-fields-empty").hidden = fields.length > 0;
+    byId("template-field-count").textContent = "共 " + fields.length + " 个字段";
 }
 
 function markEdited(event) {
-    dirty = true;
+    dirty = JSON.stringify({name: templateName.value.trim(), fields: collectFields()}) !== savedDefinition;
     if (event?.target !== templateName) renderPreview();
     updateControls();
 }
 
 function show(template, newest) {
     categoryId = String(template.categoryId);
+    category.value = categoryId;
     // 查看旧版时保留最新版本号，用于版本下拉和可编辑状态判断。
     latestVersion = newest;
     shownVersion = template.version;
+    version.value = String(shownVersion);
     version.replaceChildren();
     if (newest === 0) version.add(new Option("未保存", "0"));
     for (let i = newest; i >= 1; i--) {
-        version.add(new Option("第 " + i + " 版" + (i === newest ? "（当前）" : ""), String(i)));
+        version.add(new Option("第 " + i + " 版" + (i === newest ? "（当前）" : "（历史，只读）"), String(i)));
     }
+    version.value = String(shownVersion);
     templateName.value = template.name;
     fieldList.replaceChildren(...template.fields.map(buildField));
     content.hidden = false;
     byId("template-empty").hidden = true;
     dirty = false;
+    savedDefinition = JSON.stringify({name: templateName.value.trim(), fields: collectFields()});
     renderPreview();
     window.dispatchEvent(new CustomEvent("meta-selected", {detail: template}));
 }
@@ -273,9 +263,9 @@ if (canManage) {
     editor.addEventListener("input", markEdited);
     editor.addEventListener("submit", event => {
         event.preventDefault();
-        if (shownVersion !== latestVersion) return;
+        if (shownVersion !== latestVersion || !dirty || busy) return;
         void perform(async () => {
-            // 保存请求只提交模板配置，右侧试填值交给预览校验。
+            // 保存配置与试填校验使用不同请求，试填内容不写入档案。
             const template = await request("categories/" + categoryId, {
                 expectedVersion: latestVersion,
                 name: templateName.value,
@@ -309,3 +299,17 @@ byId("template-preview").addEventListener("submit", event => {
         feedback("preview-feedback", failed ? "请检查标出的字段" : "校验通过", failed);
     }, "preview-feedback");
 });
+
+window.addEventListener("beforeunload", event => {
+    if (dirty) { event.preventDefault(); event.returnValue = ""; }
+});
+document.querySelectorAll(".editor-leave").forEach(link => link.addEventListener("click", event => {
+    if (!discardChanges()) event.preventDefault(); else dirty = false;
+}));
+const initialCategory = new URLSearchParams(location.search).get("categoryId");
+if (initialCategory && Array.from(category.options).some(option => option.value === initialCategory)) {
+    category.value = initialCategory;
+    void loadLatest(initialCategory);
+} else if (initialCategory) {
+    feedback("template-feedback", "该分类已停用、不是末级分类或当前账号无权访问，请重新选择。", true);
+}
