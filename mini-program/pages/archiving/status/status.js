@@ -2,7 +2,7 @@ const createListPage = require('../list-page');
 const api = require('../api');
 
 // 契约 §6：报告表未建时的固定文案（PC 与小程序统一，不再写「暂无校验报告」）
-const REPORT_DISABLED = '校验报告未启用，请在数据库执行 sql/setup_qrs.sql 的 M10 段（arc_archive_check_report）后重试';
+const REPORT_DISABLED = '校验报告未启用，请在数据库执行 sql/upgrade_qrs.sql（归档校验报告）后重试';
 
 Page(createListPage({
   fetch: (query) => api.status(query),

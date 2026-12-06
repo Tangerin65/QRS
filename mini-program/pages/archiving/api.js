@@ -1,6 +1,6 @@
 // M10 归档接口层（阶段 2：契约与后端字段已对齐，MOCK 待切 false）
 // 字段与文案按 doc/m10-mobile-api.md 对齐；只保留 arc_archive / arc_archive_batch / arc_location 里真实存在的列。
-// 阶段 2 列已随 sql/setup_qrs.sql 迁移落地：storage_media、electronic_location、archived_by、
+// 阶段 2 列已随 sql/upgrade_qrs.sql 迁移落地：storage_media、electronic_location、archived_by、
 // archive_batch_id、arc_archive_batch.source_type/source_ref，因此页面按契约渲染 medium/mediumLabel、
 // electronicLocation、batchNo、archivedBy、source/sourceLabel/sourceDetail。
 // 接入真实接口：把 MOCK 改成 false 即可（第二轮联调）。

@@ -197,7 +197,7 @@ HTTP 状态码约定：401 登录失效、403 无权限、400 业务失败、503
 
 `arc_archive_check_report` 未建表时，后端在响应里带 `reportEnabled:false`，前端文案固定为：
 
-> 校验报告未启用，请在数据库执行 sql/setup_qrs.sql 的 M10 段（arc_archive_check_report）后重试
+> 校验报告未启用，请在数据库执行 sql/upgrade_qrs.sql（归档校验报告）后重试
 
 不要再用「暂无校验报告」这种看起来像功能缺失的写法。
 
