@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><title>日志打印</title>
+<style>
+body{font-family:Arial,"Microsoft YaHei",sans-serif;padding:24px;color:#222}h2{text-align:center}table{border-collapse:collapse;width:100%;font-size:12px;table-layout:fixed}th,td{border:1px solid #555;padding:7px;word-break:break-all;white-space:pre-wrap}th{background:#eee}thead{display:table-header-group}tr{break-inside:avoid}.summary{font-size:13px;line-height:1.9;margin-bottom:15px}@page{size:A4 landscape;margin:12mm}@media print{.actions{display:none}body{padding:0}}
+</style></head>
+<body>
+<div class="actions"><button onclick="printPage()">打印</button> <button onclick="window.close()">关闭</button></div>
+<h2 th:text="${login ? '登录日志' : '系统日志'}"></h2>
+<div class="summary">时间范围：<span th:text="${query.begin + ' 至 ' + query.end}"></span>　
+    日志类型：<span th:text="${query.category}"></span>　关键字 / 账号：<span th:text="${query.keyword}"></span>　结果：<span th:text="${query.result}"></span><br>
+    生成者：<span th:text="${operator}"></span>　生成时间：<span th:text="${generated}"></span>　共 <span th:text="${#lists.size(rows)}"></span> 条
+</div>
+<table><thead><tr><th style="width:13%">时间</th><th style="width:9%">类型</th><th style="width:13%">事件</th><th style="width:8%">账号</th><th style="width:6%">结果</th><th style="width:12%">对象</th><th>内容</th></tr></thead><tbody>
+<tr th:each="row:${rows}"><td th:text="${row.event_time}"></td><td th:text="${row.category}"></td><td th:text="${row.title}"></td><td th:text="${row.actor_name}"></td><td th:text="${row.result}"></td><td th:text="${row.object_code}"></td><td th:text="${row.detail}"></td></tr>
+</tbody></table>
+<script>
+//调用浏览器打印界面
+function printPage() {
+    window.print();
+}
+window.addEventListener('load', printPage);
+</script>
+</body></html>

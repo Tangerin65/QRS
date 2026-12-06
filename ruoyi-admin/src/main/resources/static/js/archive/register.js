@@ -484,11 +484,6 @@ var archive = (function () {
                 var lines = fields.map(function (field, index) { return labels[index] + "：" + (item[field] == null ? "" : item[field]); });
                 $("#archive-detail").text(lines.join("\n"));
                 displayMetadataDetail(item);
-                var auditHtml = "";
-                $.each(item.auditEvents || [], function (_, event) {
-                    auditHtml += "<tr><td>" + escape(event.eventType) + "</td><td>" + escape(event.actorName) + "</td><td>" + escape(String(event.eventTime || "").replace("T", " ")) + "</td><td>" + escape(event.detail) + "</td></tr>";
-                });
-                $("#audit-events").html(auditHtml || '<tr><td colspan="4">暂无记录</td></tr>');
                 $("#detail-modal").modal("show");
             });
         },
