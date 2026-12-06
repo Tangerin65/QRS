@@ -1,4 +1,4 @@
-package com.ruoyi.system.service;
+﻿package com.ruoyi.system.service;
 
 import com.ruoyi.system.domain.BizMessage;
 import com.ruoyi.system.domain.BizNotice;
@@ -29,6 +29,8 @@ public interface IMessageCenterService {
     List<BizMessage> selectMessages(MessageQuery query);
 
     void readMessage(long messageId, long ownerId);
+
+    int readAll(long ownerId);
 
     int unreadCount(long ownerId);
 

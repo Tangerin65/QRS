@@ -1,4 +1,4 @@
-package com.ruoyi.system.service.impl;
+﻿package com.ruoyi.system.service.impl;
 
 import com.github.pagehelper.PageHelper;
 import com.ruoyi.common.exception.ArchiveBizException;
@@ -104,6 +104,11 @@ public class MessageCenterServiceImpl implements IMessageCenterService {
             throw new ArchiveBizException(3003, "无权查看他人消息");
         }
         mapper.markMessageRead(messageId, ownerId);
+    }
+
+    @Override
+    public int readAll(long ownerId) {
+        return mapper.markAllRead(ownerId);
     }
 
     @Override

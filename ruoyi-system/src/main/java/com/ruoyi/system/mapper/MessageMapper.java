@@ -1,4 +1,4 @@
-package com.ruoyi.system.mapper;
+﻿package com.ruoyi.system.mapper;
 
 import com.ruoyi.system.domain.BizMessage;
 import com.ruoyi.system.domain.BizNotice;
@@ -31,6 +31,8 @@ public interface MessageMapper {
     List<BizMessage> selectMessageList(MessageQuery query);
 
     BizMessage selectMessageById(@Param("messageId") long messageId);
+
+    int markAllRead(@Param("ownerId") long ownerId);
 
     int markMessageRead(@Param("messageId") long messageId, @Param("ownerId") long ownerId);
 

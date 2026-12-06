@@ -15,6 +15,8 @@ public class BorrowRecord extends BaseEntity {
     private String archiveTitle;
     /** 档案密级，用于按 M13 规则脱敏。 */
     private Integer archiveSecretLevel;
+    /** 派生展示：LENT=借阅中，其余=在库。 */
+    private String borrowState;
     private Long applicantId;
     private String applicantName;
     private Long applicantDeptId;
@@ -47,6 +49,9 @@ public class BorrowRecord extends BaseEntity {
     public void setArchiveCode(String archiveCode) { this.archiveCode = archiveCode; }
     public Integer getArchiveSecretLevel() { return archiveSecretLevel; }
     public void setArchiveSecretLevel(Integer archiveSecretLevel) { this.archiveSecretLevel = archiveSecretLevel; }
+
+    public String getBorrowState() { return borrowState; }
+    public void setBorrowState(String borrowState) { this.borrowState = borrowState; }
 
     public String getArchiveTitle() { return archiveTitle; }
     public void setArchiveTitle(String archiveTitle) { this.archiveTitle = archiveTitle; }

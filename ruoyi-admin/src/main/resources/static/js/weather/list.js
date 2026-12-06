@@ -1,4 +1,4 @@
-var weather = (function () {
+﻿var weather = (function () {
     var prefix = ctx + "weather";
 
     function escape(value) {
@@ -54,6 +54,12 @@ var weather = (function () {
             sortName: "forecastTime",
             sortOrder: "desc",
             pageSize: 10,
+            rowStyle: function (row) {
+                var t = row.collectTime;
+                if (!t) return "background:#f5f5f5;color:#999";
+                var age = (Date.now() - new Date(String(t).replace(" ", "T")).getTime()) / 3600000;
+                return age > 6 ? "background:#f5f5f5;color:#999" : "";
+            },
             columns: [
                 { field: "cityCode", title: "城市", sortable: true,
                   formatter: function (v, row) { return escape(row.cityName || v); } },

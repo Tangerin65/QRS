@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8" ?>
+﻿<?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper
 PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
@@ -11,6 +11,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="archiveCode" column="archive_code"/>
         <result property="archiveTitle" column="archive_title"/>
         <result property="archiveSecretLevel" column="archive_secret_level"/>
+        <result property="borrowState" column="borrow_state"/>
         <result property="applicantId" column="applicant_id"/>
         <result property="applicantName" column="applicant_name"/>
         <result property="applicantDeptId" column="applicant_dept_id"/>
@@ -36,6 +37,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <sql id="borrowColumns">
         b.borrow_id,b.borrow_no,b.archive_id,a.archive_code,a.title as archive_title, a.secret_level as archive_secret_level,
+    case when b.borrow_status = 'LENT' then '借阅中' else '在库' end as borrow_state,
         b.applicant_id,b.applicant_name,b.applicant_dept_id,b.reason,b.start_date,b.end_date,b.actual_return_date,
         b.borrow_status,b.approval_level,b.current_approver_id,b.lend_by,b.lend_at,b.return_by,b.return_at,
         b.renew_count,b.version,b.create_by,b.create_time,b.update_by,b.update_time,b.remark
@@ -184,6 +186,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="borrowNo" column="borrow_no"/>
         <result property="archiveTitle" column="archive_title"/>
         <result property="archiveSecretLevel" column="archive_secret_level"/>
+        <result property="borrowState" column="borrow_state"/>
         <result property="applicantId" column="applicant_id"/>
         <result property="applicantName" column="applicant_name"/>
         <result property="oldEndDate" column="old_end_date"/>
@@ -200,7 +203,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="renewColumns">
-        r.renew_id, r.borrow_id, b.borrow_no, a.title as archive_title, a.secret_level as archive_secret_level, r.applicant_id, r.applicant_name,
+        r.renew_id, r.borrow_id, b.borrow_no, a.title as archive_title, a.secret_level as archive_secret_level,
+    case when b.borrow_status = 'LENT' then '借阅中' else '在库' end as borrow_state, r.applicant_id, r.applicant_name,
         r.old_end_date, r.requested_end_date, r.reason, r.renew_status, r.approver_id, r.approver_name,
         r.opinion, r.handled_at, r.version, r.create_by, r.create_time
     </sql>

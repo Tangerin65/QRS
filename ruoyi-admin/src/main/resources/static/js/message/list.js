@@ -1,4 +1,4 @@
-var messagePage = (function () {
+﻿var messagePage = (function () {
     var prefix = ctx + "message";
 
     function escape(value) {
@@ -156,6 +156,15 @@ var messagePage = (function () {
         });
     }
 
+    function readAll() {
+        $.post(prefix + "/read-all", {}, function (res) {
+            if (res.code !== 0) return $.modal.alertWarning(res.msg);
+            $.modal.msgSuccess("已全部标记为已读");
+            $.table.refresh("msg-table");
+            loadCounts();
+        });
+    }
+
     function read(messageId) {
         $.post(prefix + "/read/" + messageId, {}, function (res) {
             if (res.code !== 0) return $.modal.alertWarning(res.msg);
@@ -184,6 +193,7 @@ var messagePage = (function () {
         },
         finish: finish,
         read: read,
+        readAll: readAll,
         openTodo: openTodo,
         openMail: openMail,
         export: exportData,

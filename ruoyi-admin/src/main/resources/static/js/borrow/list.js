@@ -1,4 +1,4 @@
-var borrow = (function () {
+﻿var borrow = (function () {
     var prefix = ctx + "borrow";
     var flags = window.borrowFlags || {};
     var LABELS = {
@@ -102,6 +102,7 @@ var borrow = (function () {
                     field: "overdue", title: "逾期",
                     formatter: function (value) { return value ? '<span class="text-danger">已逾期</span>' : ''; }
                 },
+                { field: "borrowState", title: "在库/借阅中" },
                 { title: "操作", align: "center", formatter: function (_, row) { return rowActions(row); } }
             ],
             onLoadSuccess: function (data) {

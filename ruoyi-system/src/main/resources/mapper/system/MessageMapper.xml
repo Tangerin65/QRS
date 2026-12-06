@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8" ?>
+﻿<?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ruoyi.system.mapper.MessageMapper">
 
@@ -138,6 +138,10 @@
                link_url, read_flag, read_time, create_by, create_time
         from biz_message where message_id = #{messageId}
     </select>
+
+    <update id="markAllRead">
+        update biz_message set read_flag = 1, read_time = now() where owner_id = #{ownerId} and read_flag = 0
+    </update>
 
     <update id="markMessageRead">
         update biz_message set read_flag = 1, read_time = now()

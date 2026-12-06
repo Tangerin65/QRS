@@ -1,4 +1,4 @@
-package com.ruoyi.web.controller.message;
+﻿package com.ruoyi.web.controller.message;
 
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
@@ -91,6 +91,13 @@ public class MessageCenterController extends BaseController {
         data.put("unread", messages.unreadCount(getUserId()));
         data.put("todo", messages.pendingCount(getUserId()));
         return AjaxResult.success(data);
+    }
+
+    @PostMapping("/read-all")
+    @ResponseBody
+    @RequiresPermissions(QUERY)
+    public AjaxResult readAll() {
+        return AjaxResult.success(messages.readAll(getUserId()));
     }
 
     @PostMapping("/read/{messageId}")

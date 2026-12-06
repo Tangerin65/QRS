@@ -1,4 +1,4 @@
-package com.ruoyi.system.service.collector;
+﻿package com.ruoyi.system.service.collector;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -118,7 +118,14 @@ public class WeatherCollector {
                     continue;
                 }
                 try {
-                    int count = collectCity(city);
+                    int count = 0;
+                    for (int attempt = 1; attempt <= 3; attempt++) {
+                        try { count = collectCity(city); break; }
+                        catch (RuntimeException e) {
+                            if (attempt == 3) throw e;
+                            try { Thread.sleep(2000L * attempt); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); throw e; }
+                        }
+                    }
                     accepted += count;
                     cities.add(city.getCityName() + ":" + count);
                 } catch (RuntimeException e) {
