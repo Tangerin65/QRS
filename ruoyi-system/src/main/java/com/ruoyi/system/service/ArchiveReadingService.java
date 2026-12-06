@@ -89,17 +89,30 @@ public class ArchiveReadingService {
     }
 
     public Map<String, Object> info(long archiveId, long fileId, int version, String action, Actor actor) throws IOException {
+        return info(archiveId, fileId, version, action, actor, false);
+    }
+
+    public Map<String, Object> info(long archiveId, long fileId, int version, String action, Actor actor,
+            boolean showUnavailable) throws IOException {
         if (!Set.of("preview", "print").contains(action)) throw new ServiceException("阅览动作无效");
         try {
             Document doc = check(archiveId, fileId, version, action, actor);
-            var info = renderer.inspect(doc.source(), doc.version().getFileType());
-            basePage(doc, 1, info);
             var data = new LinkedHashMap<String, Object>();
-            data.put("name", doc.version().getOriginalName()); data.put("pages", info.pages());
-            data.put("note", info.note()); data.put("version", version); data.put("renderer", info.renderer());
+            data.put("name", doc.version().getOriginalName()); data.put("version", version);
             data.put("download", doc.rule().download() && access.allowed(archiveId, "download", actor));
             data.put("print", doc.rule().print() && access.allowed(archiveId, "print", actor));
             data.put("watermark", doc.rule().watermark() || doc.archive().getSecretLevel() > 0);
+            try {
+                var info = renderer.inspect(doc.source(), doc.version().getFileType());
+                basePage(doc, 1, info);
+                data.put("pages", info.pages()); data.put("note", info.note()); data.put("renderer", info.renderer());
+            } catch (IOException | RuntimeException e) {
+                if (!showUnavailable) throw e;
+                String reason = readable(e).getMessage();
+                data.put("error", reason); data.put("pages", 0); data.put("note", ""); data.put("print", false);
+                log(archiveId, fileId, version, action, actor, false, reason);
+                return data;
+            }
             log(archiveId, fileId, version, action, actor, true, "打开阅读副本");
             return data;
         } catch (IOException | RuntimeException e) {

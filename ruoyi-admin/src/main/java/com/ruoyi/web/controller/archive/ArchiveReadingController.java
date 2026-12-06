@@ -21,12 +21,11 @@ public class ArchiveReadingController extends BaseController {
     private final ArchiveReadingAccess access;
     private final ArchiveReadingService reading;
     private final ArchiveReadingTransfer transfer;
-    private final ArchiveCatalogService catalog;
     private final IArchiveService archives;
     private final ArchiveSecretLevels levels;
     public ArchiveReadingController(ArchiveReadingAccess access, ArchiveReadingService reading,
-            ArchiveReadingTransfer transfer, ArchiveCatalogService catalog, IArchiveService archives, ArchiveSecretLevels levels) {
-        this.access = access; this.reading = reading; this.transfer = transfer; this.catalog = catalog;
+            ArchiveReadingTransfer transfer, IArchiveService archives, ArchiveSecretLevels levels) {
+        this.access = access; this.reading = reading; this.transfer = transfer;
         this.archives = archives; this.levels = levels;
     }
     private Actor actor() { return access.actor(ShiroUtils.getUserId()); }
@@ -56,9 +55,6 @@ public class ArchiveReadingController extends BaseController {
         Actor actor = actor();
         model.addAttribute("detail", reading.detail(archiveId, actor));
         model.addAttribute("archiveId", archiveId);
-        model.addAttribute("canCopy", actor.allows("archiveReadingCopy"));
-        model.addAttribute("canMove", actor.allows("archiveReadingMove"));
-        model.addAttribute("categories", catalog.registrationChoices("", actor::category));
         response.setHeader("Cache-Control", "no-store");
         return "archive/reading-detail";
     }
@@ -70,7 +66,9 @@ public class ArchiveReadingController extends BaseController {
     @GetMapping("/{archiveId}/file/{fileId}/version/{version}/viewer")
     public String viewer(@PathVariable long archiveId, @PathVariable long fileId, @PathVariable int version,
             @RequestParam(defaultValue = "preview") String action, Model model, HttpServletResponse response) throws IOException {
-        model.addAttribute("document", reading.info(archiveId, fileId, version, action, actor()));
+        var document = reading.info(archiveId, fileId, version, action, actor(), true);
+        model.addAttribute("document", document);
+        if (document.containsKey("error")) response.setStatus(422);
         model.addAttribute("archiveId", archiveId); model.addAttribute("fileId", fileId);
         model.addAttribute("version", version); model.addAttribute("action", action);
         response.setHeader("Cache-Control", "no-store");
