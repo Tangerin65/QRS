@@ -1,0 +1,1080 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org">
+ <head>
+  <th:block th:include="include :: header('系统维护')">
+  </th:block>
+  <link rel="stylesheet" th:href="@{/css/archive/config.css(v='20261206-coordinated')}"/>
+  <link rel="stylesheet" th:href="@{/css/archive/maintenance.css(v='20261206-coordinated')}"/>
+ </head>
+ <body class="gray-bg archive-config-page" th:attr="data-base=@{/archive/maintenance/},data-actor=${actorId},data-can-config=${canConfig},data-can-backup=${canBackup},data-can-verify=${canVerify},data-can-restore=${canRestore},data-can-approve=${canApprove},data-can-inspect=${canInspect},data-can-resolve=${canResolve},data-can-export=${canExport},data-can-print=${canPrint}">
+  <main class="workspace">
+   <h1 class="sr-only">
+    系统维护
+   </h1>
+   <ul class="nav nav-tabs" role="tablist">
+    <li th:if="${canConfig}">
+     <a aria-controls="maintenance-dictionary" data-toggle="tab" href="#maintenance-dictionary" id="maintenance-dictionary-tab" role="tab">
+      业务字典
+     </a>
+    </li>
+    <li th:if="${canConfig}">
+     <a aria-controls="maintenance-setting" data-toggle="tab" href="#maintenance-setting" id="maintenance-setting-tab" role="tab">
+      规则参数
+     </a>
+    </li>
+    <li>
+     <a aria-controls="maintenance-backup" data-toggle="tab" href="#maintenance-backup" id="maintenance-backup-tab" role="tab">
+      备份恢复
+     </a>
+    </li>
+    <li>
+     <a aria-controls="maintenance-inspect" data-toggle="tab" href="#maintenance-inspect" id="maintenance-inspect-tab" role="tab">
+      保存巡检
+     </a>
+    </li>
+    <li>
+     <a aria-controls="maintenance-alerts" data-toggle="tab" href="#maintenance-alerts" id="maintenance-alerts-tab" role="tab">
+      维护提醒
+     </a>
+    </li>
+   </ul>
+   <div class="tab-content">
+    <section aria-labelledby="maintenance-dictionary-tab" class="tab-pane" id="maintenance-dictionary" role="tabpanel" th:if="${canConfig}">
+     <form class="config-filters search-collapse" id="dictionary-filter">
+      <label>
+       <span class="filter-label">
+        关键词：
+       </span>
+       <input class="form-control input-sm" maxlength="100" name="keyword" type="text" value=""/>
+      </label>
+      <label>
+       <span class="filter-label">
+        字典类型：
+       </span>
+       <select class="form-control input-sm" name="type">
+        <option value="">
+         全部
+        </option>
+        <option th:each="d:${dictionaryTypes}" th:text="${d.name}" th:value="${d.code}">
+        </option>
+       </select>
+      </label>
+      <label>
+       <span class="filter-label">
+        状态：
+       </span>
+       <select class="form-control input-sm" name="enabled">
+        <option value="">
+         全部
+        </option>
+        <option value="true">
+         启用
+        </option>
+        <option value="false">
+         停用
+        </option>
+       </select>
+      </label>
+      <div class="filter-actions">
+       <button class="btn btn-primary btn-sm" type="submit">
+        搜索
+       </button>
+       <button class="btn btn-default btn-sm" type="reset">
+        重置
+       </button>
+      </div>
+     </form>
+     <div class="select-table config-list-card">
+      <div class="config-toolbar">
+       <button class="btn btn-success btn-sm" id="dictionary-add" type="button">
+        新增字典项
+       </button>
+       <button class="btn btn-default btn-sm" data-import="dictionaries" type="button">
+        导入
+       </button>
+       <button class="btn btn-default btn-sm" data-download="dictionaries" th:if="${canExport}" type="button">
+        下载模板
+       </button>
+       <button class="btn btn-default btn-sm" data-export="dictionaries" th:if="${canExport}" type="button">
+        导出
+       </button>
+       <button class="btn btn-default btn-sm" data-print="dictionaries" th:if="${canPrint}" type="button">
+        打印
+       </button>
+       <button class="btn btn-default btn-sm" data-statistics="dictionary" type="button">
+        统计
+       </button>
+       <span class="summary" id="dictionary-count">
+       </span>
+      </div>
+      <p class="feedback" hidden="" id="dictionary-feedback" role="status">
+      </p>
+      <div class="content">
+       <table class="table table-hover config-table">
+        <thead>
+         <tr>
+          <th>
+           字典类型
+          </th>
+          <th>
+           名称
+          </th>
+          <th>
+           编码
+          </th>
+          <th>
+           顺序
+          </th>
+          <th>
+           状态
+          </th>
+          <th>
+           操作
+          </th>
+         </tr>
+        </thead>
+        <tbody id="dictionary-rows">
+        </tbody>
+       </table>
+      </div>
+      <div class="config-pagination">
+       <button class="btn btn-default btn-sm" id="dictionary-prev" type="button">
+        上一页
+       </button>
+       <span id="dictionary-page">
+       </span>
+       <button class="btn btn-default btn-sm" id="dictionary-next" type="button">
+        下一页
+       </button>
+      </div>
+     </div>
+    </section>
+    <section aria-labelledby="maintenance-setting-tab" class="tab-pane" id="maintenance-setting" role="tabpanel" th:if="${canConfig}">
+     <form class="config-filters search-collapse" id="setting-filter">
+      <label>
+       <span class="filter-label">
+        关键词：
+       </span>
+       <input class="form-control input-sm" maxlength="100" name="keyword" type="text" value=""/>
+      </label>
+      <label>
+       <span class="filter-label">
+        类型：
+       </span>
+       <select class="form-control input-sm" name="type">
+        <option value="">
+         全部
+        </option>
+        <option value="NUMBERING">
+         档号规则
+        </option>
+        <option value="ARCHIVING">
+         归档规则
+        </option>
+        <option value="PRESERVATION">
+         巡检计划
+        </option>
+        <option value="REMINDER">
+         期限提醒
+        </option>
+        <option value="BRANDING">
+         系统标识
+        </option>
+        <option value="CUSTOM">
+         其他参数
+        </option>
+       </select>
+      </label>
+      <label>
+       <span class="filter-label">
+        状态：
+       </span>
+       <select class="form-control input-sm" name="enabled">
+        <option value="">
+         全部
+        </option>
+        <option value="true">
+         启用
+        </option>
+        <option value="false">
+         停用
+        </option>
+       </select>
+      </label>
+      <div class="filter-actions">
+       <button class="btn btn-primary btn-sm" type="submit">
+        搜索
+       </button>
+       <button class="btn btn-default btn-sm" type="reset">
+        重置
+       </button>
+      </div>
+     </form>
+     <div class="select-table config-list-card">
+      <div class="config-toolbar">
+       <button class="btn btn-success btn-sm" id="setting-add" type="button">
+        新增参数
+       </button>
+       <button class="btn btn-default btn-sm" data-import="settings" type="button">
+        导入
+       </button>
+       <button class="btn btn-default btn-sm" data-download="settings" th:if="${canExport}" type="button">
+        下载模板
+       </button>
+       <button class="btn btn-default btn-sm" data-export="settings" th:if="${canExport}" type="button">
+        导出
+       </button>
+       <button class="btn btn-default btn-sm" data-print="settings" th:if="${canPrint}" type="button">
+        打印
+       </button>
+       <button class="btn btn-default btn-sm" data-statistics="setting" type="button">
+        统计
+       </button>
+       <span class="summary" id="setting-count">
+       </span>
+      </div>
+      <p class="feedback" hidden="" id="setting-feedback" role="status">
+      </p>
+      <div class="content">
+       <table class="table table-hover config-table">
+        <thead>
+         <tr>
+          <th>
+           参数名称
+          </th>
+          <th>
+           编码
+          </th>
+          <th>
+           类型
+          </th>
+          <th>
+           当前设置
+          </th>
+          <th>
+           状态
+          </th>
+          <th>
+           操作
+          </th>
+         </tr>
+        </thead>
+        <tbody id="setting-rows">
+        </tbody>
+       </table>
+      </div>
+      <div class="config-pagination">
+       <button class="btn btn-default btn-sm" id="setting-prev" type="button">
+        上一页
+       </button>
+       <span id="setting-page">
+       </span>
+       <button class="btn btn-default btn-sm" id="setting-next" type="button">
+        下一页
+       </button>
+      </div>
+     </div>
+    </section>
+    <section aria-labelledby="maintenance-backup-tab" class="tab-pane" id="maintenance-backup" role="tabpanel">
+     <form class="config-filters search-collapse" id="backup-filter">
+      <label>
+       <span class="filter-label">
+        任务类型：
+       </span>
+       <select class="form-control input-sm" name="type">
+        <option value="BACKUP">
+         全量备份
+        </option>
+        <option value="VERIFY">
+         备份校验
+        </option>
+        <option value="RESTORE">
+         恢复验证
+        </option>
+       </select>
+      </label>
+      <label>
+       <span class="filter-label">
+        关键词：
+       </span>
+       <input class="form-control input-sm" maxlength="100" name="keyword" placeholder="任务编号或执行人" type="text" value=""/>
+      </label>
+      <label>
+       <span class="filter-label">
+        状态：
+       </span>
+       <select class="form-control input-sm" name="status">
+        <option value="">
+         全部
+        </option>
+        <option value="PENDING">
+         排队中
+        </option>
+        <option value="REQUESTED">
+         待核准
+        </option>
+        <option value="APPROVED">
+         已核准
+        </option>
+        <option value="RUNNING">
+         执行中
+        </option>
+        <option value="SUCCESS">
+         已完成
+        </option>
+        <option value="FAILED">
+         执行失败
+        </option>
+        <option value="CANCELLED">
+         已撤销
+        </option>
+       </select>
+      </label>
+      <label>
+       <span class="filter-label">
+        开始日期：
+       </span>
+       <input class="form-control input-sm" name="dateFrom" type="date" value=""/>
+      </label>
+      <label>
+       <span class="filter-label">
+        结束日期：
+       </span>
+       <input class="form-control input-sm" name="dateTo" type="date" value=""/>
+      </label>
+      <label>
+       <span class="filter-label">
+        排序：
+       </span>
+       <select class="form-control input-sm" name="sort">
+        <option value="newest">
+         最新优先
+        </option>
+        <option value="oldest">
+         最早优先
+        </option>
+       </select>
+      </label>
+      <div class="filter-actions">
+       <button class="btn btn-primary btn-sm" type="submit">
+        搜索
+       </button>
+       <button class="btn btn-default btn-sm" type="reset">
+        重置
+       </button>
+      </div>
+     </form>
+     <div class="select-table config-list-card">
+      <div class="config-toolbar">
+       <button class="btn btn-success btn-sm" id="backup-start" th:if="${canBackup}" type="button">
+        新建备份
+       </button>
+       <button class="btn btn-default btn-sm" id="backup-refresh" type="button">
+        刷新
+       </button>
+       <button class="btn btn-default btn-sm" data-export="backup" th:if="${canExport}" type="button">
+        导出
+       </button>
+       <button class="btn btn-default btn-sm" data-print="backup" th:if="${canPrint}" type="button">
+        打印
+       </button>
+       <button class="btn btn-default btn-sm" data-statistics="backup" type="button">
+        统计
+       </button>
+       <span class="summary" id="backup-count">
+       </span>
+      </div>
+      <p class="feedback" hidden="" id="backup-feedback" role="status">
+      </p>
+      <div class="content">
+       <table class="table table-hover config-table">
+        <thead>
+         <tr>
+          <th>
+           任务编号
+          </th>
+          <th>
+           类型
+          </th>
+          <th>
+           状态
+          </th>
+          <th>
+           执行人
+          </th>
+          <th>
+           创建时间
+          </th>
+          <th>
+           结果
+          </th>
+          <th>
+           操作
+          </th>
+         </tr>
+        </thead>
+        <tbody id="backup-rows">
+        </tbody>
+       </table>
+      </div>
+      <div class="config-pagination">
+       <button class="btn btn-default btn-sm" id="backup-prev" type="button">
+        上一页
+       </button>
+       <span id="backup-page">
+       </span>
+       <button class="btn btn-default btn-sm" id="backup-next" type="button">
+        下一页
+       </button>
+      </div>
+     </div>
+    </section>
+    <section aria-labelledby="maintenance-inspect-tab" class="tab-pane" id="maintenance-inspect" role="tabpanel">
+     <form class="config-filters search-collapse" id="inspect-filter">
+      <label>
+       <span class="filter-label">
+        任务类型：
+       </span>
+       <select class="form-control input-sm" name="type">
+        <option value="INSPECT">
+         保存巡检
+        </option>
+        <option value="RECHECK">
+         异常复检
+        </option>
+       </select>
+      </label>
+      <label>
+       <span class="filter-label">
+        关键词：
+       </span>
+       <input class="form-control input-sm" maxlength="100" name="keyword" placeholder="任务编号或执行人" type="text" value=""/>
+      </label>
+      <label>
+       <span class="filter-label">
+        状态：
+       </span>
+       <select class="form-control input-sm" name="status">
+        <option value="">
+         全部
+        </option>
+        <option value="PENDING">
+         排队中
+        </option>
+        <option value="REQUESTED">
+         待核准
+        </option>
+        <option value="APPROVED">
+         已核准
+        </option>
+        <option value="RUNNING">
+         执行中
+        </option>
+        <option value="SUCCESS">
+         已完成
+        </option>
+        <option value="FAILED">
+         执行失败
+        </option>
+        <option value="CANCELLED">
+         已撤销
+        </option>
+       </select>
+      </label>
+      <label>
+       <span class="filter-label">
+        开始日期：
+       </span>
+       <input class="form-control input-sm" name="dateFrom" type="date" value=""/>
+      </label>
+      <label>
+       <span class="filter-label">
+        结束日期：
+       </span>
+       <input class="form-control input-sm" name="dateTo" type="date" value=""/>
+      </label>
+      <label>
+       <span class="filter-label">
+        排序：
+       </span>
+       <select class="form-control input-sm" name="sort">
+        <option value="newest">
+         最新优先
+        </option>
+        <option value="oldest">
+         最早优先
+        </option>
+       </select>
+      </label>
+      <div class="filter-actions">
+       <button class="btn btn-primary btn-sm" type="submit">
+        搜索
+       </button>
+       <button class="btn btn-default btn-sm" type="reset">
+        重置
+       </button>
+      </div>
+     </form>
+     <div class="select-table config-list-card">
+      <div class="config-toolbar">
+       <button class="btn btn-success btn-sm" id="inspect-start" th:if="${canInspect}" type="button">
+        执行巡检
+       </button>
+       <button class="btn btn-default btn-sm" id="inspect-refresh" type="button">
+        刷新
+       </button>
+       <button class="btn btn-default btn-sm" data-export="inspect" th:if="${canExport}" type="button">
+        导出
+       </button>
+       <button class="btn btn-default btn-sm" data-print="inspect" th:if="${canPrint}" type="button">
+        打印
+       </button>
+       <button class="btn btn-default btn-sm" data-statistics="inspect" type="button">
+        统计
+       </button>
+       <span class="summary" id="inspect-count">
+       </span>
+      </div>
+      <p class="feedback" hidden="" id="inspect-feedback" role="status">
+      </p>
+      <div class="content">
+       <table class="table table-hover config-table">
+        <thead>
+         <tr>
+          <th>
+           任务编号
+          </th>
+          <th>
+           类型
+          </th>
+          <th>
+           状态
+          </th>
+          <th>
+           执行人
+          </th>
+          <th>
+           创建时间
+          </th>
+          <th>
+           结果
+          </th>
+          <th>
+           操作
+          </th>
+         </tr>
+        </thead>
+        <tbody id="inspect-rows">
+        </tbody>
+       </table>
+      </div>
+      <div class="config-pagination">
+       <button class="btn btn-default btn-sm" id="inspect-prev" type="button">
+        上一页
+       </button>
+       <span id="inspect-page">
+       </span>
+       <button class="btn btn-default btn-sm" id="inspect-next" type="button">
+        下一页
+       </button>
+      </div>
+     </div>
+    </section>
+    <section aria-labelledby="maintenance-alerts-tab" class="tab-pane" id="maintenance-alerts" role="tabpanel">
+     <form class="config-filters search-collapse" id="alert-filter">
+      <label>
+       <span class="filter-label">
+        阅读状态：
+       </span>
+       <select class="form-control input-sm" name="unread">
+        <option value="false">
+         全部
+        </option>
+        <option value="true">
+         未读
+        </option>
+       </select>
+      </label>
+      <div class="filter-actions">
+       <button class="btn btn-primary btn-sm" type="submit">
+        搜索
+       </button>
+       <button class="btn btn-warning btn-sm" type="reset">
+        重置
+       </button>
+      </div>
+     </form>
+     <div class="select-table config-list-card">
+      <div class="config-toolbar">
+       <button class="btn btn-default btn-sm" id="reminder-now" th:if="${canConfig}" type="button">
+        生成期限提醒
+       </button>
+       <span class="summary" id="alert-count" role="status">
+       </span>
+      </div>
+      <p class="feedback" hidden="" id="alerts-feedback" role="status">
+      </p>
+      <div class="content">
+       <table class="table table-hover config-table">
+        <thead>
+         <tr>
+          <th>
+           时间
+          </th>
+          <th>
+           级别
+          </th>
+          <th>
+           事项
+          </th>
+          <th>
+           阅读状态
+          </th>
+          <th>
+           处理状态
+          </th>
+          <th>
+           操作
+          </th>
+         </tr>
+        </thead>
+        <tbody id="alert-rows">
+        </tbody>
+       </table>
+      </div>
+      <div class="config-pagination">
+       <button class="btn btn-default btn-sm" id="alert-prev" type="button">
+        上一页
+       </button>
+       <span id="alert-page">
+       </span>
+       <button class="btn btn-default btn-sm" id="alert-next" type="button">
+        下一页
+       </button>
+      </div>
+     </div>
+    </section>
+   </div>
+  </main>
+  <div class="modal fade config-modal" id="dictionary-dialog" role="dialog" tabindex="-1">
+   <div class="modal-dialog" role="document">
+    <div class="modal-content">
+     <form id="dictionary-form">
+      <header class="modal-header">
+       <button aria-label="关闭" class="close" data-close="dictionary-dialog" type="button">
+        ×
+       </button>
+       <h4 class="modal-title">
+        字典项
+       </h4>
+      </header>
+      <div class="modal-body">
+       <fieldset id="dictionary-controls">
+        <label>
+         字典类型
+         <span aria-hidden="true" class="text-danger">
+          *
+         </span>
+         <select class="form-control input-sm" name="type" required="">
+          <option th:each="d:${dictionaryTypes}" th:text="${d.name}" th:value="${d.code}">
+          </option>
+         </select>
+        </label>
+        <label>
+         名称
+         <span aria-hidden="true" class="text-danger">
+          *
+         </span>
+         <input class="form-control input-sm" maxlength="100" name="label" required="" type="text" value=""/>
+        </label>
+        <label>
+         编码
+         <span aria-hidden="true" class="text-danger">
+          *
+         </span>
+         <input class="form-control input-sm" maxlength="100" name="value" required="" type="text" value=""/>
+        </label>
+        <label>
+         顺序
+         <span aria-hidden="true" class="text-danger">
+          *
+         </span>
+         <input class="form-control input-sm" max="2147483647" min="0" name="order" required="" type="number" value="0"/>
+        </label>
+        <label>
+         状态
+         <select class="form-control input-sm" name="enabled">
+          <option value="true">
+           启用
+          </option>
+          <option value="false">
+           停用
+          </option>
+         </select>
+        </label>
+       </fieldset>
+       <p class="feedback" hidden="" id="dictionary-editor-feedback" role="status">
+       </p>
+      </div>
+      <footer class="modal-footer">
+       <button class="btn btn-default btn-sm" data-close="dictionary-dialog" type="button">
+        关闭
+       </button>
+       <button class="btn btn-primary btn-sm" id="dictionary-save" type="submit">
+        保存
+       </button>
+      </footer>
+     </form>
+    </div>
+   </div>
+  </div>
+  <div class="modal fade config-modal" id="setting-dialog" role="dialog" tabindex="-1">
+   <div class="modal-dialog" role="document">
+    <div class="modal-content">
+     <form id="setting-form">
+      <header class="modal-header">
+       <button aria-label="关闭" class="close" data-close="setting-dialog" type="button">
+        ×
+       </button>
+       <h4 class="modal-title">
+        规则参数
+       </h4>
+      </header>
+      <div class="modal-body">
+       <fieldset id="setting-controls">
+        <label>
+         参数名称
+         <span aria-hidden="true" class="text-danger">
+          *
+         </span>
+         <input class="form-control input-sm" maxlength="100" name="name" required="" type="text" value=""/>
+        </label>
+        <label>
+         参数编码
+         <span aria-hidden="true" class="text-danger">
+          *
+         </span>
+         <input class="form-control input-sm" maxlength="80" name="key" required="" type="text" value=""/>
+        </label>
+        <label>
+         类型
+         <input class="form-control input-sm" name="type" readonly="" type="text" value=""/>
+        </label>
+        <div class="maintenance-fields" id="setting-fields">
+        </div>
+        <p class="template-note" hidden="" id="numbering-preview">
+        </p>
+        <label>
+         顺序
+         <span aria-hidden="true" class="text-danger">
+          *
+         </span>
+         <input class="form-control input-sm" max="2147483647" min="0" name="order" required="" type="number" value="0"/>
+        </label>
+        <label>
+         状态
+         <select class="form-control input-sm" name="enabled">
+          <option value="true">
+           启用
+          </option>
+          <option value="false">
+           停用
+          </option>
+         </select>
+        </label>
+       </fieldset>
+       <p class="feedback" hidden="" id="setting-editor-feedback" role="status">
+       </p>
+      </div>
+      <footer class="modal-footer">
+       <button class="btn btn-default btn-sm" data-close="setting-dialog" type="button">
+        关闭
+       </button>
+       <button class="btn btn-primary btn-sm" id="setting-save" type="submit">
+        保存
+       </button>
+      </footer>
+     </form>
+    </div>
+   </div>
+  </div>
+  <div class="modal fade config-modal" id="maintenance-import-dialog" role="dialog" tabindex="-1">
+   <div class="modal-dialog" role="document">
+    <div class="modal-content">
+     <form id="maintenance-import-form">
+      <header class="modal-header">
+       <button aria-label="关闭" class="close" data-close="maintenance-import-dialog" type="button">
+        ×
+       </button>
+       <h4 class="modal-title">
+        导入配置
+       </h4>
+      </header>
+      <div class="modal-body">
+       <label>
+        Excel文件
+        <span aria-hidden="true" class="text-danger">
+         *
+        </span>
+        <input accept=".xlsx,.xls" class="form-control input-sm" name="file" required="" type="file"/>
+       </label>
+       <p class="feedback" hidden="" id="maintenance-import-feedback" role="status">
+       </p>
+      </div>
+      <footer class="modal-footer">
+       <button class="btn btn-default btn-sm" data-close="maintenance-import-dialog" type="button">
+        关闭
+       </button>
+       <button class="btn btn-primary btn-sm" type="submit">
+        导入
+       </button>
+      </footer>
+     </form>
+    </div>
+   </div>
+  </div>
+  <div class="modal fade config-modal" id="maintenance-stats-dialog" role="dialog" tabindex="-1">
+   <div class="modal-dialog" role="document">
+    <div class="modal-content">
+     <header class="modal-header">
+      <button aria-label="关闭" class="close" data-close="maintenance-stats-dialog" type="button">
+       ×
+      </button>
+      <h4 class="modal-title">
+       当前查询统计
+      </h4>
+     </header>
+     <div class="modal-body">
+      <div id="maintenance-stats-chart">
+      </div>
+     </div>
+     <footer class="modal-footer">
+      <button class="btn btn-default btn-sm" data-close="maintenance-stats-dialog" type="button">
+       关闭
+      </button>
+     </footer>
+    </div>
+   </div>
+  </div>
+  <div class="modal fade config-modal" id="restore-dialog" role="dialog" tabindex="-1">
+   <div class="modal-dialog" role="document">
+    <div class="modal-content">
+     <form id="restore-form">
+      <header class="modal-header">
+       <button aria-label="关闭" class="close" data-close="restore-dialog" type="button">
+        ×
+       </button>
+       <h4 class="modal-title">
+        申请恢复
+       </h4>
+      </header>
+      <div class="modal-body">
+       <p class="text-muted">
+        恢复至新建的独立库和目录。
+       </p>
+       <dl>
+        <dt>
+         备份编号
+        </dt>
+        <dd id="restore-backup-id">
+        </dd>
+       </dl>
+       <p class="feedback" hidden="" id="restore-feedback" role="status">
+       </p>
+      </div>
+      <footer class="modal-footer">
+       <button class="btn btn-default btn-sm" data-close="restore-dialog" type="button">
+        关闭
+       </button>
+       <button class="btn btn-primary btn-sm" type="submit">
+        提交申请
+       </button>
+      </footer>
+     </form>
+    </div>
+   </div>
+  </div>
+  <div class="modal fade config-modal" id="restore-execute-dialog" role="dialog" tabindex="-1">
+   <div class="modal-dialog" role="document">
+    <div class="modal-content">
+     <form id="restore-execute-form">
+      <header class="modal-header">
+       <button aria-label="关闭" class="close" data-close="restore-execute-dialog" type="button">
+        ×
+       </button>
+       <h4 class="modal-title">
+        执行恢复
+       </h4>
+      </header>
+      <div class="modal-body">
+       <dl>
+        <dt>
+         备份编号
+        </dt>
+        <dd id="execute-backup-id">
+        </dd>
+       </dl>
+       <label>
+        确认备份编号
+        <span aria-hidden="true" class="text-danger">
+         *
+        </span>
+        <input autocomplete="off" class="form-control input-sm" maxlength="36" name="confirmation" required="" type="text" value=""/>
+       </label>
+       <p class="feedback" hidden="" id="execute-feedback" role="status">
+       </p>
+      </div>
+      <footer class="modal-footer">
+       <button class="btn btn-default btn-sm" data-close="restore-execute-dialog" type="button">
+        关闭
+       </button>
+       <button class="btn btn-primary btn-sm" type="submit">
+        执行恢复
+       </button>
+      </footer>
+     </form>
+    </div>
+   </div>
+  </div>
+  <div class="modal fade config-modal" id="maintenance-job-dialog" role="dialog" tabindex="-1">
+   <div class="modal-dialog modal-lg" role="document">
+    <div class="modal-content">
+     <header class="modal-header">
+      <button aria-label="关闭" class="close" data-close="maintenance-job-dialog" type="button">
+       ×
+      </button>
+      <h4 class="modal-title">
+       任务详情
+      </h4>
+     </header>
+     <div class="modal-body">
+      <div id="maintenance-job-summary">
+      </div>
+      <p class="feedback" hidden="" id="maintenance-job-feedback" role="status">
+      </p>
+      <section hidden="" id="inspection-detail">
+       <form class="config-filters search-collapse" id="inspection-item-filter">
+        <label>
+         <span class="filter-label">
+          附件编号或名称：
+         </span>
+         <input class="form-control input-sm" maxlength="200" name="keyword" type="text" value=""/>
+        </label>
+        <label>
+         <span class="filter-label">
+          结果：
+         </span>
+         <select class="form-control input-sm" name="outcome">
+          <option value="">
+           全部
+          </option>
+          <option value="FAILED">
+           异常
+          </option>
+          <option value="WARNING">
+           需关注
+          </option>
+          <option value="PASSED">
+           通过
+          </option>
+         </select>
+        </label>
+        <div class="filter-actions">
+         <button class="btn btn-primary btn-sm" type="submit">
+          搜索
+         </button>
+         <button class="btn btn-default btn-sm" id="inspection-export" th:if="${canExport}" type="button">
+          导出报告
+         </button>
+         <button class="btn btn-default btn-sm" id="inspection-print" th:if="${canPrint}" type="button">
+          打印报告
+         </button>
+        </div>
+       </form>
+       <div class="content">
+        <table class="table table-hover config-table">
+         <thead>
+          <tr>
+           <th>
+            附件
+           </th>
+           <th>
+            版本
+           </th>
+           <th>
+            文件名称
+           </th>
+           <th>
+            大小
+           </th>
+           <th>
+            结果
+           </th>
+           <th>
+            问题
+           </th>
+           <th>
+            处理
+           </th>
+           <th>
+            操作
+           </th>
+          </tr>
+         </thead>
+         <tbody id="inspection-item-rows">
+         </tbody>
+        </table>
+       </div>
+       <div class="config-pagination">
+        <button class="btn btn-default btn-sm" id="inspection-item-prev" type="button">
+         上一页
+        </button>
+        <span id="inspection-item-page">
+        </span>
+        <button class="btn btn-default btn-sm" id="inspection-item-next" type="button">
+         下一页
+        </button>
+       </div>
+       <section hidden="" id="issue-detail">
+        <div id="issue-values">
+        </div>
+        <div id="issue-history">
+        </div>
+        <form id="issue-form" th:if="${canResolve}">
+         <label>
+          处理意见
+          <span aria-hidden="true" class="text-danger">
+           *
+          </span>
+          <textarea class="form-control" maxlength="500" name="note" required="" rows="2"></textarea>
+         </label>
+         <button class="btn btn-primary btn-sm" type="submit">
+          记录并复检
+         </button>
+        </form>
+       </section>
+      </section>
+      <h5>
+       操作记录
+      </h5>
+      <div class="content" id="maintenance-job-events">
+      </div>
+     </div>
+     <footer class="modal-footer">
+      <button class="btn btn-default btn-sm" data-close="maintenance-job-dialog" type="button">
+       关闭
+      </button>
+     </footer>
+    </div>
+   </div>
+  </div>
+  <th:block th:include="include :: footer">
+  </th:block>
+  <script th:src="@{/js/archive/config.js(v='20261206-coordinated')}">
+  </script>
+  <script th:src="@{/js/archive/meta-tools.js(v='20261206-coordinated')}">
+  </script>
+  <script th:src="@{/js/archive/maintenance.js(v='20261206-coordinated')}">
+  </script>
+ </body>
+</html>

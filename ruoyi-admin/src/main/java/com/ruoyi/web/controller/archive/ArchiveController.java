@@ -384,7 +384,7 @@ public class ArchiveController extends BaseController {
     @RequiresPermissions("archiveAdd")
     public AjaxResult previewCode(long categoryId, LocalDate formingDate) {
         AccessScope scope = accessScope();
-        return AjaxResult.success(archives.previewCode(categoryId, formingDate, scope.categoryAllowed()));
+        return AjaxResult.success((Object) archives.previewCode(categoryId, formingDate, scope.categoryAllowed()));
     }
 
     @PostMapping("/statistics")

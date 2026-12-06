@@ -1,0 +1,11 @@
+.archive-config-page .maintenance-fields label,.archive-config-page .config-modal fieldset > label {display:block;margin-bottom:12px;}
+.archive-config-page .maintenance-fields input,.archive-config-page .maintenance-fields select {margin-top:5px;}
+.archive-config-page .maintenance-logo {max-width:180px;max-height:80px;display:block;margin:8px 0;}
+.archive-config-page #maintenance-job-dialog .modal-dialog {width:min(1180px,calc(100vw - 30px));}
+.archive-config-page #maintenance-job-summary dl {grid-template-columns:100px minmax(0,1fr);margin-bottom:15px;}
+.archive-config-page #inspection-item-rows td {max-width:240px;}
+.archive-config-page #issue-detail {margin-top:15px;padding:12px;border:1px solid #e7eaec;}
+.archive-config-page #issue-detail dl {grid-template-columns:95px minmax(0,1fr);}
+.archive-config-page .maintenance-mono {font-family:Consolas,monospace;overflow-wrap:anywhere;}
+.archive-config-page .maintenance-job-result {max-width:250px;}
+.archive-config-page #maintenance-alerts td:nth-child(3) {max-width:450px;}
