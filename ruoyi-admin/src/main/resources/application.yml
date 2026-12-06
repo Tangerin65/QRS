@@ -68,6 +68,7 @@ message:
 borrow:
   secret-mask: true
   max-user-secret-level: 1
+  max-renew-count: 2
 
 # 开发环境配置
 server:

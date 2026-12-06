@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,6 +42,8 @@ public class BorrowServiceImpl implements IBorrowService {
     private final BorrowMapper mapper;
     private final ISysUserService users;
     private final IMessageCenterService messages;
+    @Value("${borrow.max-renew-count:2}")
+    private int maxRenewCount;
 
     /** 排序字段白名单，避免前端传入任意列名。 */
     private static final Map<String, String> SORTS = Map.of(
@@ -141,6 +144,10 @@ public class BorrowServiceImpl implements IBorrowService {
             throw new ServiceException("新的应归还日必须晚于当前应归还日");
         }
         if (mapper.countPendingRenew(borrowId) > 0) throw new ServiceException("该借阅单已有待审批的续借申请");
+        int usedRenew = record.getRenewCount() == null ? 0 : record.getRenewCount();
+        if (usedRenew >= maxRenewCount) {
+            throw new ServiceException("该借阅单已续借 " + usedRenew + " 次，达到上限 " + maxRenewCount + " 次");
+        }
 
         BorrowRenew renew = new BorrowRenew();
         renew.setBorrowId(borrowId);
