@@ -9,8 +9,6 @@ import com.ruoyi.system.service.ArchivePermissionService;
 import com.ruoyi.system.service.ArchivePermissionService.Action;
 import java.io.IOException;
 import java.security.NoSuchAlgorithmException;
-import java.time.LocalDate;
-import org.springframework.format.annotation.DateTimeFormat;
 import org.apache.shiro.SecurityUtils;
 import org.apache.shiro.authz.annotation.RequiresPermissions;
 import org.springframework.beans.factory.annotation.Value;
@@ -55,7 +53,7 @@ public class ArchiveFileController extends BaseController {
             && permissions.hasFunction("archiveFileUpload") && permissions.allowed(archiveId, Action.EDIT));
         model.addAttribute("canDeleteFiles", "DRAFT".equals(archive.getArchiveStatus())
             && permissions.hasFunction("archiveFileDelete") && permissions.allowed(archiveId, Action.EDIT));
-        model.addAttribute("canOcrRead", permissions.allowed(archiveId, Action.OCR_READ));
+        model.addAttribute("canOcrRead", permissions.allowed(archiveId, Action.OCR));
         model.addAttribute("canPreview", permissions.allowed(archiveId, Action.PREVIEW));
         model.addAttribute("canDownload", permissions.allowed(archiveId, Action.DOWNLOAD));
         model.addAttribute("canPrint", permissions.allowed(archiveId, Action.PRINT));
@@ -94,19 +92,6 @@ public class ArchiveFileController extends BaseController {
             false, id -> true, 0));
     }
 
-    @PostMapping("/{archiveId}/statistics")
-    @ResponseBody
-    @RequiresPermissions("archiveFileView")
-    public AjaxResult statistics(@PathVariable long archiveId,
-        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
-        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
-        @RequestParam(required = false) String archiveStatus,
-        @RequestParam(defaultValue = "eventType") String groupBy) {
-        permissions.require(archiveId, Action.VIEW);
-        return AjaxResult.success(files.usageStatistics(archiveId, dateFrom, dateTo, archiveStatus,
-            groupBy, getLoginName(), false));
-    }
-
     @GetMapping("/{archiveId}/file/{fileId}/versions/page")
     @RequiresPermissions("archiveFileView")
     public String versionsPage(@PathVariable long archiveId, @PathVariable long fileId, Model model) {
@@ -116,7 +101,7 @@ public class ArchiveFileController extends BaseController {
         var subject = SecurityUtils.getSubject();
         model.addAttribute("canRollback", "DRAFT".equals(archive.getArchiveStatus())
             && permissions.hasFunction("archiveFileUpload") && permissions.allowed(archiveId, Action.EDIT));
-        model.addAttribute("canOcrRead", permissions.allowed(archiveId, Action.OCR_READ));
+        model.addAttribute("canOcrRead", permissions.allowed(archiveId, Action.OCR));
         model.addAttribute("canPreview", permissions.allowed(archiveId, Action.PREVIEW));
         model.addAttribute("canDownload", permissions.allowed(archiveId, Action.DOWNLOAD));
         model.addAttribute("canPrint", permissions.allowed(archiveId, Action.PRINT));
@@ -130,14 +115,6 @@ public class ArchiveFileController extends BaseController {
     @RequiresPermissions("archiveFileView")
     public AjaxResult versions(@PathVariable long archiveId, @PathVariable long fileId) {
         return AjaxResult.success(files.versions(archiveId, fileId, getLoginName(), false));
-    }
-
-    @GetMapping("/{archiveId}/file/{fileId}/operations")
-    @ResponseBody
-    @RequiresPermissions("archiveFileView")
-    public AjaxResult operations(@PathVariable long archiveId, @PathVariable long fileId) {
-        permissions.require(archiveId, Action.VIEW);
-        return AjaxResult.success(files.operations(archiveId, fileId, getLoginName(), false));
     }
 
     @PostMapping("/{archiveId}/file/{fileId}/versions")

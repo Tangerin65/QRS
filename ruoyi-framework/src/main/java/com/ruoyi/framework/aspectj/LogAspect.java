@@ -19,6 +19,7 @@ import org.springframework.web.multipart.MultipartFile;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.filter.PropertyPreFilter;
 import com.ruoyi.common.annotation.Log;
+import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.core.text.Convert;
 import com.ruoyi.common.enums.BusinessStatus;
@@ -82,6 +83,7 @@ public class LogAspect
         handleLog(joinPoint, controllerLog, e, null);
     }
 
+    //合并异常和返回结果中的操作状态
     protected void handleLog(final JoinPoint joinPoint, Log controllerLog, final Exception e, Object jsonResult)
     {
         try
@@ -110,6 +112,11 @@ public class LogAspect
             {
                 operLog.setStatus(BusinessStatus.FAIL.ordinal());
                 operLog.setErrorMsg(StringUtils.substring(Convert.toStr(e.getMessage(), ExceptionUtil.getExceptionMessage(e)), 0, 2000));
+            }
+            if (jsonResult instanceof AjaxResult result && !result.isSuccess())
+            {
+                operLog.setStatus(BusinessStatus.FAIL.ordinal());
+                operLog.setErrorMsg(String.valueOf(result.get("msg")));
             }
             // 设置方法名称
             String className = joinPoint.getTarget().getClass().getName();

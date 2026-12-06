@@ -17,6 +17,9 @@ import com.ruoyi.common.exception.ArchiveBizException;
 import com.ruoyi.common.exception.DemoModeException;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.ServletUtils;
+import com.ruoyi.common.utils.ShiroUtils;
+import com.ruoyi.framework.manager.AsyncManager;
+import com.ruoyi.framework.manager.factory.AsyncFactory;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.common.utils.html.EscapeUtil;
 import com.ruoyi.common.utils.security.PermissionUtils;
@@ -31,12 +34,22 @@ public class GlobalExceptionHandler
 {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
-    /**
-     * 权限校验异常（ajax请求返回json，redirect请求跳转页面）
-     */
+    //异步记录请求异常和拒绝访问
+    private void recordEvent(Exception e, HttpServletRequest request, String result) {
+        var user = ShiroUtils.getSysUser();
+        String actor = user == null ? "未登录" : user.getLoginName();
+        AsyncManager.me().execute(
+                AsyncFactory.recordRuntime(
+                        "拒绝".equals(result) ? "拒绝访问" : "请求异常",
+                        request.getMethod() + " " + request.getRequestURI() + "\n" + e.getMessage(), result,
+                        actor, ShiroUtils.getIp()));
+    }
+
+    //记录权限拒绝并返回原有响应
     @ExceptionHandler(AuthorizationException.class)
     public Object handleAuthorizationException(AuthorizationException e, HttpServletRequest request)
     {
+        recordEvent(e, request, "拒绝");
         String requestURI = request.getRequestURI();
         log.error("请求地址'{}',权限校验失败'{}'", requestURI, e.getMessage());
         if (ServletUtils.isAjaxRequest(request))
@@ -61,34 +74,31 @@ public class GlobalExceptionHandler
         return AjaxResult.error(e.getMessage());
     }
 
-    /**
-     * 拦截未知的运行时异常
-     */
+    //记录运行异常并返回错误
     @ExceptionHandler(RuntimeException.class)
     public AjaxResult handleRuntimeException(RuntimeException e, HttpServletRequest request)
     {
+        recordEvent(e, request, "失败");
         String requestURI = request.getRequestURI();
         log.error("请求地址'{}',发生未知异常.", requestURI, e);
         return AjaxResult.error(e.getMessage());
     }
 
-    /**
-     * 系统异常
-     */
+    //记录系统异常并返回错误
     @ExceptionHandler(Exception.class)
     public AjaxResult handleException(Exception e, HttpServletRequest request)
     {
+        recordEvent(e, request, "失败");
         String requestURI = request.getRequestURI();
         log.error("请求地址'{}',发生系统异常.", requestURI, e);
         return AjaxResult.error(e.getMessage());
     }
 
-    /**
-     * 业务异常
-     */
+    //记录业务异常和权限拒绝
     @ExceptionHandler(ServiceException.class)
     public Object handleServiceException(ServiceException e, HttpServletRequest request)
     {
+        recordEvent(e, request, (e.getMessage().contains("无权") || e.getMessage().contains("无权限")) ? "拒绝" : "失败");
         log.error(e.getMessage(), e);
         if (ServletUtils.isAjaxRequest(request))
         {
@@ -100,15 +110,11 @@ public class GlobalExceptionHandler
         }
     }
 
-    /**
-     * 档案业务码异常（M12 起引入）
-     *
-     * 与 ServiceException 的区别：本异常需要把明确业务码带回前端（例如 3001 越权改他人资料），
-     * 前端按 code != 0 显示提示并区分处理，所以不能统一压成 500。
-     */
+    //记录档案异常并保留业务码
     @ExceptionHandler(ArchiveBizException.class)
     public AjaxResult handleArchiveBizException(ArchiveBizException e, HttpServletRequest request)
     {
+        recordEvent(e, request, "失败");
         String requestURI = request.getRequestURI();
         log.warn("请求地址'{}'，业务校验未通过，业务码'{}'：{}", requestURI, e.getCode(), e.getMessage());
         return AjaxResult.error(e.getMessage()).put("bizCode", e.getCode()).put("code", e.getCode());

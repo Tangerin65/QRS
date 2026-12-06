@@ -272,14 +272,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         values (#{archiveId}, #{archiveCode}, #{eventType}, #{actorId}, #{actorName}, now(), #{detail})
     </insert>
 
-    <select id="selectBorrowAudits" resultType="java.util.Map">
-        select event_type, actor_name, event_time, detail
-        from arc_audit_event
-        where archive_id = #{archiveId} and event_type like 'BORROW%'
-        order by event_time desc, event_id desc
-        limit 50
-    </select>
-
     <select id="selectBorrowDepts" resultType="java.util.Map">
         select distinct b.applicant_dept_id as deptId, d.dept_name as deptName
         from arc_borrow b

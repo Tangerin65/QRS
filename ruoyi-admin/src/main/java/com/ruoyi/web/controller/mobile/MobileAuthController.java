@@ -10,6 +10,9 @@ import org.springframework.web.bind.annotation.RestController;
 import com.ruoyi.common.annotation.Anonymous;
 import com.ruoyi.common.exception.ArchiveBizException;
 import com.ruoyi.common.utils.StringUtils;
+import com.ruoyi.common.constant.Constants;
+import com.ruoyi.framework.manager.AsyncManager;
+import com.ruoyi.framework.manager.factory.AsyncFactory;
 import com.ruoyi.system.service.IArchiveBindingService;
 
 /**
@@ -34,35 +37,31 @@ public class MobileAuthController extends MobileApiSupport
 
     private final IArchiveBindingService bindingService;
 
+    //注入小程序认证服务
     public MobileAuthController(IArchiveBindingService bindingService)
     {
         this.bindingService = bindingService;
     }
 
-    /**
-     * 微信免登。
-     *
-     * 请求体：{"code": "wx.login 临时凭证"}
-     * 返回：未绑定 {"bound":false}；已绑定会话对象（含 token/userId/userName/roleName/permissions）
-     */
+    //小程序免登并记录成功或失败
     @Anonymous
     @PostMapping("/auth/login")
     public Object login(@RequestBody(required = false) Map<String, String> body)
     {
         String code = body == null ? null : body.get("code");
-        Map<String, Object> session = bindingService.login(code, CLIENT_TYPE);
-        // 已绑定时 session 里带 token，未绑定时只有 bound=false
-        return ok(session);
+        try {
+            Map<String, Object> session = bindingService.login(code, CLIENT_TYPE);
+            boolean bound = session.containsKey("token");
+            recordLogin(bound ? session.get("loginName").toString() : "未绑定", bound,
+                    bound ? "小程序登录成功" : "小程序未绑定账号");
+            return ok(session);
+        } catch (RuntimeException e) {
+            recordLogin("小程序用户", false, "小程序登录失败：" + e.getMessage());
+            throw e;
+        }
     }
 
-    /**
-     * 首次绑定。
-     *
-     * 请求体：{"code":"...", "userNo":"0003", "password":"..."}
-     *
-     * 关键规则 1：绑定必须校验账号口令，不允许凭用户编号任意绑定。
-     * 注意：客户端提交的任何 openid 都不采信，OpenID 只由服务端用 code 换取。
-     */
+    //绑定账号并记录登录结果
     @Anonymous
     @PostMapping("/account/bind")
     public Object bind(@RequestBody(required = false) Map<String, String> body)
@@ -75,8 +74,14 @@ public class MobileAuthController extends MobileApiSupport
         String userNo = body.get("userNo");
         // 兼容两种字段名，前端主用 password；userPwd 是老版本兼容写法
         String password = StringUtils.isNotEmpty(body.get("password")) ? body.get("password") : body.get("userPwd");
-        Map<String, Object> session = bindingService.bind(code, userNo, password, CLIENT_TYPE);
-        return ok("绑定成功", session);
+        try {
+            Map<String, Object> session = bindingService.bind(code, userNo, password, CLIENT_TYPE);
+            recordLogin(session.get("loginName").toString(), true, "小程序绑定并登录成功");
+            return ok("绑定成功", session);
+        } catch (RuntimeException e) {
+            recordLogin(userNo, false, "小程序绑定登录失败：" + e.getMessage());
+            throw e;
+        }
     }
 
     /**
@@ -97,6 +102,12 @@ public class MobileAuthController extends MobileApiSupport
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("revoked", true);
         return ok("已退出登录", data);
+    }
+
+    //复用若依异步登录日志，不保存口令和令牌
+    private void recordLogin(String account, boolean success, String message) {
+        AsyncManager.me().execute(AsyncFactory.recordLogininfor(account,
+                success ? Constants.LOGIN_SUCCESS : Constants.LOGIN_FAIL, message));
     }
 
     /**

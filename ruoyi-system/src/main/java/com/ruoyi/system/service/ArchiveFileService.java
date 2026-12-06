@@ -268,23 +268,6 @@ public class ArchiveFileService {
         return files.selectVersions(fileId);
     }
 
-    public List<Map<String, Object>> usageStatistics(long archiveId, LocalDate dateFrom, LocalDate dateTo,
-        String archiveStatus, String groupBy, String actor, boolean admin) {
-        requireArchive(archiveId, ArchivePermissionService.Action.VIEW);
-        if (dateFrom != null && dateTo != null && dateFrom.isAfter(dateTo))
-            throw new ServiceException("开始日期不能晚于结束日期");
-        if (!"eventType".equals(groupBy) && !"fileType".equals(groupBy))
-            throw new ServiceException("不支持的统计维度");
-        return files.selectUsageStatistics(archiveId, dateFrom, dateTo, archiveStatus, groupBy);
-    }
-
-    //附件操作历史查询
-    public List<Map<String, Object>> operations(long archiveId, long fileId, String actor, boolean admin) {
-        requireArchive(archiveId, ArchivePermissionService.Action.VIEW);
-        if (files.selectFile(archiveId, fileId) == null) throw new ServiceException("附件不存在");
-        return files.selectFileOperations(archiveId, fileId);
-    }
-
     //版本信息比较
     public Map<String, Object> compare(long archiveId, long fileId, int leftVersionNo, int rightVersionNo, String actor, boolean admin) {
         requireArchive(archiveId, ArchivePermissionService.Action.VIEW);

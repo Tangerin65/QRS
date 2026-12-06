@@ -90,7 +90,6 @@ public class ArchiveServiceImpl implements IArchiveService {
         String ownerName = current.name();
         ArchiveRecord record = requireVisible(archiveId, ownerName, true);
         record.setSecretName(displaySecretName(record.getSecretLevel()));
-        record.setAuditEvents(mapper.selectAuditEvents(archiveId));
         mapper.insertAudit(archiveId, record.getArchiveCode(), "VIEW", actorId, ownerName, "查看档案详情");
         return record;
     }

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org">
+<head><th:block th:include="include :: header('人工运行记录')" /></head>
+<body class="white-bg">
+<div class="wrapper wrapper-content">
+    <form id="note-form" class="form-horizontal">
+        <input type="hidden" name="id" th:value="${id}">
+        <p class="text-muted">运行记录单独保存，修改保留版本</p>
+        <div class="form-group"><label class="col-sm-2 control-label">标题：</label><div class="col-sm-9"><input name="title" class="form-control" maxlength="200" required th:value="${note.title}"></div></div>
+        <div class="form-group"><label class="col-sm-2 control-label">事件时间：</label><div class="col-sm-9"><input name="eventTime" id="event-time" type="datetime-local" step="1" class="form-control" required></div></div>
+        <div class="form-group"><label class="col-sm-2 control-label">结果：</label><div class="col-sm-9"><select name="result" class="form-control"><option>成功</option><option>失败</option><option>拒绝</option></select></div></div>
+        <div class="form-group"><label class="col-sm-2 control-label">内容：</label><div class="col-sm-9"><textarea name="content" rows="8" class="form-control" required th:text="${note.content}"></textarea></div></div>
+        <div class="form-group" th:if="${id != null}"><label class="col-sm-2 control-label">修改原因：</label><div class="col-sm-9"><input name="reason" class="form-control" maxlength="500" required></div></div>
+    </form>
+</div>
+<th:block th:include="include :: footer" />
+<script th:inline="javascript">
+    var noteId = [[${id}]];
+    var eventTime = [[${note.event_time.toString()}]];
+    $('#event-time').val(eventTime.replace(' ', 'T').substring(0, 19));
+    $('[name=result]').val([[${note.result}]]);
+
+    //提交新增或修改记录
+    function submitHandler() {
+        if (!document.getElementById('note-form').reportValidity()) return;
+        $.post(ctx + 'archive/log/' + (noteId === null ? 'add' : 'edit'), $('#note-form').serialize(), saved);
+    }
+
+    //更新上级页面并关闭表单
+    function saved(result) {
+        if (result.code !== 0) return $.modal.alertError(result.msg);
+        var parentWindow = window.parent;
+        var frameIndex = parentWindow.layer.getFrameIndex(window.name);
+        parentWindow.location.reload();
+        parentWindow.layer.close(frameIndex);
+    }
+</script>
+</body></html>

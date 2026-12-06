@@ -16,7 +16,6 @@ import java.util.Map;
 import java.util.function.LongPredicate;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.shiro.SecurityUtils;
-import org.apache.shiro.authz.annotation.RequiresPermissions;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -55,18 +54,16 @@ public class ArchiveStructController extends BaseController {
     }
 
     @GetMapping("/{archiveId}/{fileId}")
-    @RequiresPermissions("archiveOcrRead")
     //打开档案复核页面
     public String page(@PathVariable long archiveId, @PathVariable long fileId, Model model) {
-        AccessScope scope = accessScope();
-        //获取当前用户权限信息(包含是不是管理员scope.admin()=false,最高密级scope.maxSecretLevel()=2)
-        var archive = files.requireArchive(archiveId, Action.OCR_READ);
-        //检查档案是否允许访问(档案id,当前登录账号,是否管理员,分类权限密级,最高密级)
+        //统一校验OCR权限及当前档案范围
+        var archive = files.requireArchive(archiveId, Action.OCR);
         model.addAttribute("archive", archive);
         model.addAttribute("fileId", fileId);
-        model.addAttribute("canSubmit", permissions.allowed(archiveId, Action.OCR_SUBMIT));
-        model.addAttribute("canCorrect", permissions.allowed(archiveId, Action.OCR_CORRECT));
-        model.addAttribute("canExport", permissions.allowed(archiveId, Action.OCR_EXPORT));
+        boolean canManage = permissions.canManageOcr(archiveId);
+        model.addAttribute("canSubmit", canManage);
+        model.addAttribute("canCorrect", canManage);
+        model.addAttribute("canExport", permissions.allowed(archiveId, Action.EXPORT));
         model.addAttribute("structAvailable", struct.isAvailable());
         model.addAttribute("markAutoAvailable", struct.isMarkAutoAvailable());
         //model用于把后端数据传递给前端页面,前端根据model获取信息
@@ -76,7 +73,6 @@ public class ArchiveStructController extends BaseController {
     //start()启动结构化抽取
     @PostMapping("/{archiveId}/{fileId}/start")
     @ResponseBody//返回内容作为http响应数据返回(如:正在抽取)
-    @RequiresPermissions({"archiveOcrRead", "archiveOcrSubmit"})
     @Log(title = "档案结构化抽取", businessType = BusinessType.OTHER)
     public AjaxResult start(@PathVariable long archiveId, @PathVariable long fileId) {
         AccessScope scope = accessScope();
@@ -90,7 +86,6 @@ public class ArchiveStructController extends BaseController {
 
     @GetMapping("/{archiveId}/{fileId}/summary")
     @ResponseBody
-    @RequiresPermissions("archiveOcrRead")
     public AjaxResult summary(@PathVariable long archiveId, @PathVariable long fileId) {
         //抽取进度与数量汇总
         AccessScope scope = accessScope();
@@ -100,7 +95,6 @@ public class ArchiveStructController extends BaseController {
 
     @GetMapping("/{archiveId}/{fileId}/fields")
     @ResponseBody
-    @RequiresPermissions("archiveOcrRead")
     public AjaxResult fields(@PathVariable long archiveId, @PathVariable long fileId) {
         //探伤页字段结果
         AccessScope scope = accessScope();
@@ -110,7 +104,6 @@ public class ArchiveStructController extends BaseController {
 
     @GetMapping("/{archiveId}/{fileId}/marks")
     @ResponseBody
-    @RequiresPermissions("archiveOcrRead")
     public AjaxResult marks(@PathVariable long archiveId, @PathVariable long fileId,
                             @RequestParam(required = false) Integer pageNo) {
         //标记候选与已确认结果
@@ -121,7 +114,6 @@ public class ArchiveStructController extends BaseController {
 
     @PostMapping("/{archiveId}/{fileId}/marks/{pageNo}")
     @ResponseBody
-    @RequiresPermissions({"archiveOcrRead", "archiveOcrCorrect"})
     @Log(title = "档案探伤标记确认", businessType = BusinessType.UPDATE)
     public AjaxResult saveMarks(@PathVariable long archiveId, @PathVariable long fileId, @PathVariable int pageNo,
                                 @RequestBody List<Map<String, Object>> payload) {
@@ -192,7 +184,6 @@ public class ArchiveStructController extends BaseController {
 
     @GetMapping("/{archiveId}/{fileId}/dates")
     @ResponseBody
-    @RequiresPermissions("archiveOcrRead")
     public AjaxResult dates(@PathVariable long archiveId, @PathVariable long fileId,
                             @RequestParam(required = false) String status) {
         //涂装日期结果，可按解析状态过滤
@@ -203,7 +194,6 @@ public class ArchiveStructController extends BaseController {
 
     @PutMapping("/{archiveId}/{fileId}/dates/{id}")
     @ResponseBody
-    @RequiresPermissions({"archiveOcrRead", "archiveOcrCorrect"})
     @Log(title = "档案涂装日期修订", businessType = BusinessType.UPDATE)
     public AjaxResult updateDate(@PathVariable long archiveId, @PathVariable long fileId, @PathVariable long id,
                                  @RequestParam(required = false) String rawText,
@@ -219,7 +209,6 @@ public class ArchiveStructController extends BaseController {
 
     @GetMapping(value = "/{archiveId}/{fileId}/dates/export", produces = "text/csv;charset=UTF-8")
     @ResponseBody
-    @RequiresPermissions({"archiveOcrRead", "archiveOcrExport"})
     public String exportDates(@PathVariable long archiveId, @PathVariable long fileId, HttpServletResponse response) {
         //导出日期明细 CSV，Excel 可直接打开
         AccessScope scope = accessScope();
@@ -230,7 +219,6 @@ public class ArchiveStructController extends BaseController {
 
     @GetMapping(value = "/{archiveId}/{fileId}/image/{pageNo}", produces = MediaType.IMAGE_JPEG_VALUE)
     @ResponseBody
-    @RequiresPermissions("archiveOcrRead")
     public byte[] pageImage(@PathVariable long archiveId, @PathVariable long fileId, @PathVariable int pageNo) {
         //复核用页面图，叠加标记框在浏览器里完成
         AccessScope scope = accessScope();
@@ -239,7 +227,6 @@ public class ArchiveStructController extends BaseController {
     }
     @GetMapping(value = "/{archiveId}/{fileId}/figure/{pageNo}/{figureNo}", produces = MediaType.IMAGE_JPEG_VALUE)
     @ResponseBody
-    @RequiresPermissions("archiveOcrRead")
     public byte[] figureImage(@PathVariable long archiveId, @PathVariable long fileId, @PathVariable int pageNo,
                               @PathVariable int figureNo) {
         //复核用位置图：已按模板裁切，坐标以裁切图为基准
