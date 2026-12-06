@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org"><head><th:block th:include="include :: header('第三方接口清单')" />
+<style>@media print{.print-action{display:none}body{background:#fff}}th,td{font-size:12px;word-break:break-word}</style></head>
+<body><div class="wrapper wrapper-content"><button class="btn btn-primary print-action" onclick="window.print()">打印</button>
+<h3 th:text="${isCalls?'第三方接口调用日志与统计':'第三方接口调用方清单'}"></h3><p>符合条件的记录共 <strong th:text="${#lists.size(rows)}"></strong> 条。</p>
+<th:block th:if="${isCalls}">
+<p>成功 <strong th:text="${#lists.size(rows.?[result=='success'])}"></strong> 次；失败 <strong th:text="${#lists.size(rows.?[result=='failure'])}"></strong> 次。</p>
+<table class="table table-bordered"><thead><tr><th>调用时间</th><th>调用方</th><th>接口</th><th>HTTP状态</th><th>结果</th><th>耗时ms</th><th>说明</th></tr></thead><tbody>
+<tr th:each="r:${rows}"><td th:text="${r.createTime}"></td><td th:text="${r.clientCode}"></td><td th:text="${r.apiCode}"></td><td th:text="${r.httpStatus}"></td><td th:text="${r.result=='success'?'成功':'失败'}"></td><td th:text="${r.durationMs}"></td><td th:text="${r.reason}"></td></tr>
+</tbody></table></th:block>
+<th:block th:unless="${isCalls}"><p>启用 <strong th:text="${#lists.size(rows.?[status=='active'])}"></strong> 个；停用 <strong th:text="${#lists.size(rows.?[status=='disabled'])}"></strong> 个。</p>
+<table class="table table-bordered"><thead><tr><th>编号</th><th>名称</th><th>平台账号</th><th>接口权限</th><th>联系人</th><th>有效期</th><th>状态</th></tr></thead><tbody>
+<tr th:each="r:${rows}"><td th:text="${r.code}"></td><td th:text="${r.name}"></td><td th:text="${r.userName}"></td><td th:text="${r.allowedApis}"></td><td th:text="${r.contact}"></td><td th:text="${r.expiresOn}"></td><td th:text="${r.status=='active'?'启用':'停用'}"></td></tr>
+</tbody></table></th:block></div></body></html>

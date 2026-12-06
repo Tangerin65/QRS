@@ -37,6 +37,10 @@ public class ArchivePreviewRenderer {
                 int pages = pdf.getNumberOfPages();
                 if (pages < 1 || pages > 500) throw new ServiceException("PDF须为1至500页");
                 return new Info(pages, "Apache PDFBox 3.0.8 → PNG", "PDF逐页预览");
+            } catch (org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException e) {
+                throw new ServiceException("此PDF已加密，请上传未加密的文件后预览");
+            } catch (IOException e) {
+                throw new ServiceException("PDF文件已损坏、内容不完整或格式不正确，请重新上传有效的PDF文件");
             }
         }
         if (isImage(extension)) {
