@@ -1,7 +1,8 @@
--- QRS数据库初始化（仅新空库；含删表重建）
-
+-- QRS 新空库初始化；MySQL 8.0；在已创建的空数据库中完整执行本文件一次。
+-- 已有业务库使用 upgrade_qrs.sql；不要在已有库执行本文件。
+-- 包含若依、Quartz、当前全部业务表与四岗位开发演示账号。
+SET NAMES utf8mb4 COLLATE utf8mb4_general_ci;
 -- 若依基础表
-drop table if exists sys_dept;
 create table sys_dept (
   dept_id           bigint(20)      not null auto_increment    comment '部门id',
   parent_id         bigint(20)      default 0                  comment '父部门id',
@@ -30,9 +31,6 @@ insert into sys_dept values(106,  101, '0,100,101',  '财务部门',   4, '若�
 insert into sys_dept values(107,  101, '0,100,101',  '运维部门',   5, '若依', '15888888888', 'ry@qq.com', '0', '0', 'admin', sysdate(), '', null);
 insert into sys_dept values(108,  102, '0,100,102',  '市场部门',   1, '若依', '15888888888', 'ry@qq.com', '0', '0', 'admin', sysdate(), '', null);
 insert into sys_dept values(109,  102, '0,100,102',  '财务部门',   2, '若依', '15888888888', 'ry@qq.com', '0', '0', 'admin', sysdate(), '', null);
-
-
-drop table if exists sys_user;
 create table sys_user (
   user_id           bigint(20)      not null auto_increment    comment '用户ID',
   dept_id           bigint(20)      default null               comment '部门ID',
@@ -60,9 +58,6 @@ create table sys_user (
 
 insert into sys_user values(1,  103, 'admin', '若依', '00', 'ry@163.com', '15888888888', '1', '', '29c67a30398638269fe600f73a054934', '111111', '0', '0', '127.0.0.1', null, null, 'admin', sysdate(), '', null, '管理员');
 insert into sys_user values(2,  105, 'ry',    '若依', '00', 'ry@qq.com',  '15666666666', '1', '', '8e6d98b90472783cc73c17047ddccf36', '222222', '0', '0', '127.0.0.1', null, null, 'admin', sysdate(), '', null, '测试员');
-
-
-drop table if exists sys_post;
 create table sys_post
 (
   post_id       bigint(20)      not null auto_increment    comment '岗位ID',
@@ -82,9 +77,6 @@ insert into sys_post values(1, 'ceo',  '董事长',    1, '0', 'admin', sysdate(
 insert into sys_post values(2, 'se',   '项目经理',  2, '0', 'admin', sysdate(), '', null, '');
 insert into sys_post values(3, 'hr',   '人力资源',  3, '0', 'admin', sysdate(), '', null, '');
 insert into sys_post values(4, 'user', '普通员工',  4, '0', 'admin', sysdate(), '', null, '');
-
-
-drop table if exists sys_role;
 create table sys_role (
   role_id           bigint(20)      not null auto_increment    comment '角色ID',
   role_name         varchar(30)     not null                   comment '角色名称',
@@ -103,9 +95,6 @@ create table sys_role (
 
 insert into sys_role values('1', '超级管理员', 'admin',  1, 1, '0', '0', 'admin', sysdate(), '', null, '超级管理员');
 insert into sys_role values('2', '普通角色',   'common', 2, 2, '0', '0', 'admin', sysdate(), '', null, '普通角色');
-
-
-drop table if exists sys_menu;
 create table sys_menu (
   menu_id           bigint(20)      not null auto_increment    comment '菜单ID',
   menu_name         varchar(50)     not null                   comment '菜单名称',
@@ -211,9 +200,6 @@ insert into sys_menu values('1058', '生成修改', '115', '2',  '#', '',  'F', 
 insert into sys_menu values('1059', '生成删除', '115', '3',  '#', '',  'F', '0', '1', 'tool:gen:remove',   '#', 'admin', sysdate(), '', null, '');
 insert into sys_menu values('1060', '预览代码', '115', '4',  '#', '',  'F', '0', '1', 'tool:gen:preview',  '#', 'admin', sysdate(), '', null, '');
 insert into sys_menu values('1061', '生成代码', '115', '5',  '#', '',  'F', '0', '1', 'tool:gen:code',     '#', 'admin', sysdate(), '', null, '');
-
-
-drop table if exists sys_user_role;
 create table sys_user_role (
   user_id   bigint(20) not null comment '用户ID',
   role_id   bigint(20) not null comment '角色ID',
@@ -222,9 +208,6 @@ create table sys_user_role (
 
 insert into sys_user_role values ('1', '1');
 insert into sys_user_role values ('2', '2');
-
-
-drop table if exists sys_role_menu;
 create table sys_role_menu (
   role_id   bigint(20) not null comment '角色ID',
   menu_id   bigint(20) not null comment '菜单ID',
@@ -316,8 +299,6 @@ insert into sys_role_menu values ('2', '1058');
 insert into sys_role_menu values ('2', '1059');
 insert into sys_role_menu values ('2', '1060');
 insert into sys_role_menu values ('2', '1061');
-
-drop table if exists sys_role_dept;
 create table sys_role_dept (
   role_id   bigint(20) not null comment '角色ID',
   dept_id   bigint(20) not null comment '部门ID',
@@ -327,8 +308,6 @@ create table sys_role_dept (
 insert into sys_role_dept values ('2', '100');
 insert into sys_role_dept values ('2', '101');
 insert into sys_role_dept values ('2', '105');
-
-drop table if exists sys_user_post;
 create table sys_user_post
 (
   user_id   bigint(20) not null comment '用户ID',
@@ -338,9 +317,6 @@ create table sys_user_post
 
 insert into sys_user_post values ('1', '1');
 insert into sys_user_post values ('2', '2');
-
-
-drop table if exists sys_oper_log;
 create table sys_oper_log (
   oper_id           bigint(20)      not null auto_increment    comment '日志主键',
   title             varchar(50)     default ''                 comment '模块标题',
@@ -364,9 +340,6 @@ create table sys_oper_log (
   key idx_sys_oper_log_s  (status),
   key idx_sys_oper_log_ot (oper_time)
 ) engine=innodb auto_increment=100 comment = '操作日志记录';
-
-
-drop table if exists sys_dict_type;
 create table sys_dict_type
 (
   dict_id          bigint(20)      not null auto_increment    comment '字典主键',
@@ -392,9 +365,6 @@ insert into sys_dict_type values(7,  '通知类型', 'sys_notice_type',     '0',
 insert into sys_dict_type values(8,  '通知状态', 'sys_notice_status',   '0', 'admin', sysdate(), '', null, '通知状态列表');
 insert into sys_dict_type values(9,  '操作类型', 'sys_oper_type',       '0', 'admin', sysdate(), '', null, '操作类型列表');
 insert into sys_dict_type values(10, '系统状态', 'sys_common_status',   '0', 'admin', sysdate(), '', null, '登录状态列表');
-
-
-drop table if exists sys_dict_data;
 create table sys_dict_data
 (
   dict_code        bigint(20)      not null auto_increment    comment '字典编码',
@@ -443,9 +413,6 @@ insert into sys_dict_data values(26, 8,  '生成代码', '8',       'sys_oper_ty
 insert into sys_dict_data values(27, 9,  '清空数据', '9',       'sys_oper_type',       '',   'danger',  'N', '0', 'admin', sysdate(), '', null, '清空操作');
 insert into sys_dict_data values(28, 1,  '成功',     '0',       'sys_common_status',   '',   'primary', 'N', '0', 'admin', sysdate(), '', null, '正常状态');
 insert into sys_dict_data values(29, 2,  '失败',     '1',       'sys_common_status',   '',   'danger',  'N', '0', 'admin', sysdate(), '', null, '停用状态');
-
-
-drop table if exists sys_config;
 create table sys_config (
   config_id         int(5)          not null auto_increment    comment '参数主键',
   config_name       varchar(100)    default ''                 comment '参数名称',
@@ -471,9 +438,6 @@ insert into sys_config values(8,  '主框架页-菜单导航显示风格',     '
 insert into sys_config values(9,  '主框架页-是否开启页脚',         'sys.index.footer',                 'true',          'Y', 'admin', sysdate(), '', null, '是否开启底部页脚显示（true显示，false隐藏）');
 insert into sys_config values(10, '主框架页-是否开启页签',         'sys.index.tagsView',               'true',          'Y', 'admin', sysdate(), '', null, '是否开启菜单多页签显示（true显示，false隐藏）');
 insert into sys_config values(11, '用户登录-黑名单列表',           'sys.login.blackIPList',            '',              'Y', 'admin', sysdate(), '', null, '设置登录IP黑名单限制，多个匹配项以;分隔，支持匹配（*通配、网段）');
-
-
-drop table if exists sys_logininfor;
 create table sys_logininfor (
   info_id        bigint(20)     not null auto_increment   comment '访问ID',
   login_name     varchar(50)    default ''                comment '登录账号',
@@ -488,9 +452,6 @@ create table sys_logininfor (
   key idx_sys_logininfor_s  (status),
   key idx_sys_logininfor_lt (login_time)
 ) engine=innodb auto_increment=100 comment = '系统访问记录';
-
-
-drop table if exists sys_user_online;
 create table sys_user_online (
   sessionId         varchar(50)   default ''                comment '用户会话id',
   login_name        varchar(50)   default ''                comment '登录账号',
@@ -506,9 +467,6 @@ create table sys_user_online (
   session_data      blob          default null              comment '序列化的Session数据，用于服务重启后恢复会话',
   primary key (sessionId)
 ) engine=innodb comment = '在线用户记录';
-
-
-drop table if exists sys_job;
 create table sys_job (
   job_id              bigint(20)    not null auto_increment    comment '任务ID',
   job_name            varchar(64)   default ''                 comment '任务名称',
@@ -529,9 +487,6 @@ create table sys_job (
 insert into sys_job values(1, '系统默认（无参）', 'DEFAULT', 'ryTask.ryNoParams',        '0/10 * * * * ?', '3', '1', '1', 'admin', sysdate(), '', null, '');
 insert into sys_job values(2, '系统默认（有参）', 'DEFAULT', 'ryTask.ryParams(\'ry\')',  '0/15 * * * * ?', '3', '1', '1', 'admin', sysdate(), '', null, '');
 insert into sys_job values(3, '系统默认（多参）', 'DEFAULT', 'ryTask.ryMultipleParams(\'ry\', true, 2000L, 316.50D, 100)',  '0/20 * * * * ?', '3', '1', '1', 'admin', sysdate(), '', null, '');
-
-
-drop table if exists sys_job_log;
 create table sys_job_log (
   job_log_id          bigint(20)     not null auto_increment    comment '任务日志ID',
   job_name            varchar(64)    not null                   comment '任务名称',
@@ -545,9 +500,6 @@ create table sys_job_log (
   create_time         datetime                                  comment '创建时间',
   primary key (job_log_id)
 ) engine=innodb comment = '定时任务调度日志表';
-
-
-drop table if exists sys_notice;
 create table sys_notice (
   notice_id         int(4)          not null auto_increment    comment '公告ID',
   notice_title      varchar(50)     not null                   comment '公告标题',
@@ -565,9 +517,6 @@ create table sys_notice (
 insert into sys_notice values('1', '温馨提醒：2018-07-01 若依新版本发布啦', '2', '新版本内容', '0', 'admin', sysdate(), '', null, '管理员');
 insert into sys_notice values('2', '维护通知：2018-07-01 若依系统凌晨维护', '1', '维护内容',   '0', 'admin', sysdate(), '', null, '管理员');
 insert into sys_notice values('3', '若依开源框架介绍', '1', '<p><span style=\"color: rgb(230, 0, 0);\">项目介绍</span></p><p><font color=\"#333333\">RuoYi开源项目是为企业用户定制的后台脚手架框架，为企业打造的一站式解决方案，降低企业开发成本，提升开发效率。主要包括用户管理、角色管理、部门管理、菜单管理、参数管理、字典管理、</font><span style=\"color: rgb(51, 51, 51);\">岗位管理</span><span style=\"color: rgb(51, 51, 51);\">、定时任务</span><span style=\"color: rgb(51, 51, 51);\">、</span><span style=\"color: rgb(51, 51, 51);\">服务监控、登录日志、操作日志、代码生成等功能。其中，还支持多数据源、数据权限、国际化、Redis缓存、Docker部署、滑动验证码、第三方认证登录、分布式事务、</span><font color=\"#333333\">分布式文件存储</font><span style=\"color: rgb(51, 51, 51);\">、分库分表处理等技术特点。</span></p><p><img src=\"https://foruda.gitee.com/images/1705030583977401651/5ed5db6a_1151004.png\" style=\"width: 64px;\"><br></p><p><span style=\"color: rgb(230, 0, 0);\">官网及演示</span></p><p><span style=\"color: rgb(51, 51, 51);\">若依官网地址：&nbsp;</span><a href=\"http://ruoyi.vip\" target=\"_blank\">http://ruoyi.vip</a><a href=\"http://ruoyi.vip\" target=\"_blank\"></a></p><p><span style=\"color: rgb(51, 51, 51);\">若依文档地址：&nbsp;</span><a href=\"http://doc.ruoyi.vip\" target=\"_blank\">http://doc.ruoyi.vip</a><br></p><p><span style=\"color: rgb(51, 51, 51);\">演示地址【不分离版】：&nbsp;</span><a href=\"http://demo.ruoyi.vip\" target=\"_blank\">http://demo.ruoyi.vip</a></p><p><span style=\"color: rgb(51, 51, 51);\">演示地址【分离版本】：&nbsp;</span><a href=\"http://vue.ruoyi.vip\" target=\"_blank\">http://vue.ruoyi.vip</a></p><p><span style=\"color: rgb(51, 51, 51);\">演示地址【微服务版】：&nbsp;</span><a href=\"http://cloud.ruoyi.vip\" target=\"_blank\">http://cloud.ruoyi.vip</a></p><p><span style=\"color: rgb(51, 51, 51);\">演示地址【移动端版】：&nbsp;</span><a href=\"http://h5.ruoyi.vip\" target=\"_blank\">http://h5.ruoyi.vip</a></p><p><br style=\"color: rgb(48, 49, 51); font-family: &quot;Helvetica Neue&quot;, Helvetica, Arial, sans-serif; font-size: 12px;\"></p>', '0', 'admin', sysdate(), '', null, '管理员');
-
-
-drop table if exists sys_notice_read;
 create table sys_notice_read (
   read_id          bigint(20)       not null auto_increment    comment '已读主键',
   notice_id        int(4)           not null                   comment '公告id',
@@ -576,9 +525,6 @@ create table sys_notice_read (
   primary key (read_id),
   unique key uk_user_notice (user_id, notice_id)   comment '同一用户同一公告只记录一次'
 ) engine=innodb auto_increment=1 comment='公告已读记录表';
-
-
-drop table if exists gen_table;
 create table gen_table (
   table_id             bigint(20)      not null auto_increment    comment '编号',
   table_name           varchar(200)    default ''                 comment '表名称',
@@ -603,9 +549,6 @@ create table gen_table (
   remark               varchar(500)    default null               comment '备注',
   primary key (table_id)
 ) engine=innodb auto_increment=1 comment = '代码生成业务表';
-
-
-drop table if exists gen_table_column;
 create table gen_table_column (
   column_id         bigint(20)      not null auto_increment    comment '编号',
   table_id          bigint(20)                                 comment '归属表编号',
@@ -633,18 +576,6 @@ create table gen_table_column (
 ) engine=innodb auto_increment=1 comment = '代码生成业务表字段';
 
 -- Quartz定时任务表
-DROP TABLE IF EXISTS QRTZ_FIRED_TRIGGERS;
-DROP TABLE IF EXISTS QRTZ_PAUSED_TRIGGER_GRPS;
-DROP TABLE IF EXISTS QRTZ_SCHEDULER_STATE;
-DROP TABLE IF EXISTS QRTZ_LOCKS;
-DROP TABLE IF EXISTS QRTZ_SIMPLE_TRIGGERS;
-DROP TABLE IF EXISTS QRTZ_SIMPROP_TRIGGERS;
-DROP TABLE IF EXISTS QRTZ_CRON_TRIGGERS;
-DROP TABLE IF EXISTS QRTZ_BLOB_TRIGGERS;
-DROP TABLE IF EXISTS QRTZ_TRIGGERS;
-DROP TABLE IF EXISTS QRTZ_JOB_DETAILS;
-DROP TABLE IF EXISTS QRTZ_CALENDARS;
-
 create table QRTZ_JOB_DETAILS (
     sched_name           varchar(120)    not null            comment '调度名称',
     job_name             varchar(200)    not null            comment '任务名称',
@@ -1411,7 +1342,7 @@ CREATE TABLE IF NOT EXISTS arc_meta_field (
     CONSTRAINT ck_arc_meta_field_type CHECK (field_type IN ('text', 'number', 'date'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 -- ============================================================
--- M12-A 账号与组织底座（合并自 sql/m12_account_001.sql）
+-- M12-A 账号与组织底座
 -- 依赖：本文件上方的若依基础表（sys_user / sys_dept / sys_role / sys_user_role）
 --
 -- 【维护须知】新增 sys_user 字段必须用下面的 ALTER TABLE + information_schema 判断，
@@ -1510,29 +1441,14 @@ COMMIT;
 
 
 -- ============================================================
--- M12-B 微信绑定与小程序自动登录（合并自 sql/m12_binding_001.sql）
+-- M12-B 微信绑定与小程序自动登录
 -- 依赖：M12-A 已执行（wx_binding 在模块一已建，这里用 IF NOT EXISTS 再兜一次）
 -- 本段可重复执行。
 -- ============================================================
 START TRANSACTION;
 
 -- wx_binding 兜底（模块一已建）
-CREATE TABLE IF NOT EXISTS wx_binding (
-    binding_id   BIGINT       NOT NULL AUTO_INCREMENT COMMENT '绑定ID',
-    user_id      BIGINT       NOT NULL COMMENT '平台账号ID（sys_user.user_id）',
-    open_id      VARCHAR(64)  NOT NULL COMMENT '微信 OpenID（仅服务端用 code 换取）',
-    union_id     VARCHAR(64)  NULL COMMENT '微信 UnionID（同一开放平台下才有）',
-    bind_version INT          NOT NULL DEFAULT 1 COMMENT '绑定版本，解绑/停用时递增',
-    status       TINYINT      NOT NULL DEFAULT 1 COMMENT '1 有效，0 已解绑',
-    bound_at     DATETIME     NULL COMMENT '绑定时间',
-    unbound_at   DATETIME     NULL COMMENT '解绑时间',
-    create_by    VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '创建者',
-    update_time  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-    PRIMARY KEY (binding_id),
-    UNIQUE KEY uk_wx_binding_open_id (open_id),
-    KEY idx_wx_binding_user (user_id, status),
-    CONSTRAINT ck_wx_binding_status CHECK (status IN (0, 1))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='微信身份绑定';
+
 
 -- wx_token 小程序会话令牌
 --    token_digest 是令牌明文的 SHA-256 十六进制串（64 位），明文不落库；
@@ -1557,7 +1473,7 @@ COMMIT;
 
 
 -- ============================================================
--- M12-A 账号菜单与权限点（合并自 sql/m12_account_menu.sql）
+-- M12-A 账号菜单与权限点
 -- 依赖：M12-A 表结构已执行
 -- 特点：可重复执行（WHERE NOT EXISTS 防重）；不自动给角色授权
 -- 权限点：
@@ -1610,7 +1526,7 @@ WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE parent_id=parent.menu_id AND perm
 
 COMMIT;
 
--- ================= M13 BEGIN (merged m13_permission.sql) =================
+-- ================= M13 BEGIN (merged M13 权限段) =================
 -- M13 增量升级；MySQL 8.0；不包含 DROP，不执行旧菜单到新范围的自动放权迁移。
 -- 已有库仅执行本文件；setup_qrs.sql 是空库初始化，禁止在已有库整体执行。
 -- DDL 会隐式提交。先备份；与 M13 Java/页面代码同一维护窗口发布。
@@ -1743,27 +1659,6 @@ INSERT INTO sys_menu(menu_name,parent_id,order_num,url,target,menu_type,visible,
 SELECT '档案检索',0,8,'/records/search','menuItem','C','0','1','archiveSearch','fa fa-search','admin',NOW(),'M05 检索入口，M13兜底'
 WHERE NOT EXISTS(SELECT 1 FROM sys_menu WHERE perms='archiveSearch');
 
--- 只绑定当前已存在的菜单。未实现模块不凭空增加可执行业务入口。
-INSERT INTO sys_role_menu(role_id,menu_id)
-SELECT r.role_id,m.menu_id FROM sys_role r JOIN sys_menu m ON (
- (r.role_key IN ('arc_user','arc_archivist') AND m.perms IN (
- 'archiveWorkbench','archiveQuery','archiveSearch','archiveAdd','archiveEdit','archiveDelete','archiveView',
- 'archiveImport','archiveExport','archivePrint','archiveSubmit','archiveFileView','archiveFileUpload',
- 'archiveFileDelete','archiveFilePreview','archiveFileDownload','archiveFilePrint'))
- OR (r.role_key='arc_archivist' AND m.perms IN ('archiveArchivingQuery','archiveArchivingSubmit',
- 'archiveArchivingReturn','archiveBatchQuery','archiveLocationQuery','archiveLocationManage',
-  'archiveOcrRead','archiveOcrSubmit','archiveOcrCorrect','archiveOcrExport',
-  'arc:category:view','arc:category:manage','arc:meta:view','arc:meta:manage'))
- OR (r.role_key='arc_system' AND m.perms IN ('arc:permission:view','arc:permission:manage',
- 'arc:permission:import','arc:permission:export','arc:permission:print','arc:permission:audit',
- 'arc:account:view','arc:account:manage','arc:account:export',
- 'system:dept:view','system:dept:list','system:dept:add','system:dept:edit','system:dept:remove',
- 'system:role:view','system:role:list','system:role:add','system:role:edit',
- 'archiveLocationQuery','archiveLocationManage','arc:category:view','arc:category:manage','arc:meta:view','arc:meta:manage'))
- OR (r.role_key='arc_auditor' AND m.perms IN ('arc:permission:view','arc:permission:export',
- 'arc:permission:print','arc:permission:audit','monitor:operlog:view','monitor:operlog:list',
- 'monitor:operlog:detail','monitor:operlog:export','monitor:logininfor:view','monitor:logininfor:list','monitor:logininfor:export'))
-) WHERE NOT EXISTS(SELECT 1 FROM sys_role_menu rm WHERE rm.role_id=r.role_id AND rm.menu_id=m.menu_id);
 
 -- 不自动迁移 archiveCategory*/archiveSecret*：旧菜单的笛卡尔积不能当新授权。
 -- 空密级默认不授权；先由受控管理员核定人员密级和角色，再录入范围。
@@ -1777,69 +1672,6 @@ COMMIT;
 
 -- ================= M13 END =================
 
--- ================= M13 ACCOUNTS BEGIN =================
--- M13四岗位演示账号初始化，MySQL 8
--- 已有库先执行m13_permission.sql，并确保M12用户字段已就绪
--- 空库使用setup_qrs.sql，其中已合并本脚本，无需重复执行
--- 密码为用户名+123：user123、archivist123、system123、auditor123
--- 只创建不存在的登录账号，不重置已有账号密码或角色，不生成档案范围授权
--- 角色键保留arc_前缀，登录账号不带前缀
-
-START TRANSACTION;
-CREATE TEMPORARY TABLE account_seed (
-    login_name VARCHAR(30),
-    user_name VARCHAR(30),
-    user_no VARCHAR(64),
-    role_key VARCHAR(100),
-    salt VARCHAR(6),
-    clearance VARCHAR(20),
-    archivist CHAR(1)
-) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
-INSERT INTO account_seed VALUES
-('user','普通用户','USER','arc_user','u8K2p4','0','0'),
-('archivist','档案管理员','ARCHIVIST','arc_archivist','a7H3q5','0','1'),
-('system','系统管理员','SYSTEM','arc_system','s6J4r8','','0'),
-('auditor','安全审计员','AUDITOR','arc_auditor','d5L9t2','','0');
-
--- 缺少有效岗位或部门时不创建，已有同名账号保持原样
-DELETE s FROM account_seed s
-WHERE EXISTS (SELECT 1 FROM sys_user u
-              WHERE u.login_name COLLATE utf8mb4_general_ci=s.login_name)
-   OR NOT EXISTS (SELECT 1 FROM sys_role r
-                  WHERE r.role_key COLLATE utf8mb4_general_ci=s.role_key AND r.status='0' AND r.del_flag='0')
-   OR NOT EXISTS (SELECT 1 FROM sys_dept WHERE dept_id=100 AND status='0' AND del_flag='0');
-
-INSERT INTO sys_user (user_no,dept_id,login_name,user_name,user_type,password,salt,
-    status,del_flag,pwd_update_date,create_by,create_time,remark,arc_archivist,arc_secret_level)
-SELECT user_no,100,login_name,user_name,'00',MD5(CONCAT(login_name,login_name,'123',salt)),salt,
-    '0','0',NOW(),'account_init',NOW(),'M13四岗位演示账号',archivist,clearance
-FROM account_seed;
-
-INSERT INTO sys_user_role (user_id,role_id)
-SELECT u.user_id,r.role_id FROM account_seed s
-JOIN sys_user u ON u.login_name COLLATE utf8mb4_general_ci=s.login_name
-JOIN sys_role r ON r.role_key COLLATE utf8mb4_general_ci=s.role_key
-WHERE r.status='0' AND r.del_flag='0';
-
-INSERT INTO arc_permission_grant_history
-    (grant_id,event_type,before_json,after_json,actor_id,actor_name,reason)
-SELECT NULL,'IDENTITY_MAINTENANCE',NULL,
-    JSON_OBJECT('userId',u.user_id,'loginName',u.login_name,'roleKey',s.role_key,
-                'deptId',100,'secret',s.clearance),
-    0,'account_init','初始化四岗位演示账号'
-FROM account_seed s JOIN sys_user u ON u.login_name COLLATE utf8mb4_general_ci=s.login_name;
-
-DROP TEMPORARY TABLE account_seed;
-COMMIT;
-
-SELECT u.user_id,u.login_name,u.user_name,r.role_key
-FROM sys_user u JOIN sys_user_role ur ON ur.user_id=u.user_id
-JOIN sys_role r ON r.role_id=ur.role_id
-WHERE u.login_name IN ('user','archivist','system','auditor')
-ORDER BY u.user_id;
-
--- ================= M13 ACCOUNTS END =================
 
 -- ================= 账号与权限二级菜单 =================
 -- 已有库升级：在 M12 账号菜单和 M13 权限菜单安装后执行，可重复执行。
@@ -1854,11 +1686,7 @@ WHERE url='/archive/account' AND menu_type='C';
 UPDATE sys_menu SET parent_id=@account_permission_root,menu_name='权限管理',order_num=2
 WHERE url='/archive/permission' AND menu_type='C';
 -- 为已有子菜单的角色补父目录，不增加任何账号或授权操作权限。
-INSERT INTO sys_role_menu(role_id,menu_id)
-SELECT DISTINCT rm.role_id,@account_permission_root
-FROM sys_role_menu rm JOIN sys_menu m ON m.menu_id=rm.menu_id
-WHERE m.parent_id=@account_permission_root AND m.menu_type='C'
-AND NOT EXISTS(SELECT 1 FROM sys_role_menu old WHERE old.role_id=rm.role_id AND old.menu_id=@account_permission_root);
+
 COMMIT;
 -- 执行后重新登录以刷新菜单和 Shiro 授权缓存。
 -- M11 到期档案待鉴定清单与鉴定意见（仅登记处置建议，不改档案状态/期限/授权）
@@ -2091,41 +1919,660 @@ CREATE TABLE IF NOT EXISTS arc_archive_tag (
     CONSTRAINT fk_arc_archive_tag_tag FOREIGN KEY(tag_id) REFERENCES arc_tag(tag_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- M13：只保留 arc_user（普通用户），移除旧 common（普通角色）。可重复执行。
--- 不复制 common 的菜单或部门数据范围，避免扩大普通用户权限。
+
+-- M05 检索入口
+-- Apply after setup_qrs.sql to add the M05 menu without modifying archive records.
+INSERT INTO sys_menu(menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT '档案检索',0,8,'/records/search','menuItem','C','0','1','archiveSearch','fa fa-search','admin',NOW(),'M05 档案检索'
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE url='/records/search');
+
+
+-- M05 附件检索正文
+-- 在已创建 arc_file 的档案库执行，后台自动补录已有附件正文。
+CREATE TABLE IF NOT EXISTS arc_file_text (
+    file_id BIGINT NOT NULL,
+    source_sha256 CHAR(64) NOT NULL,
+    content MEDIUMTEXT NOT NULL,
+    retry_after DATETIME DEFAULT NULL,
+    PRIMARY KEY (file_id),
+    CONSTRAINT fk_arc_file_text_file FOREIGN KEY (file_id) REFERENCES arc_file(file_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+
+-- M05 查询方案
+CREATE TABLE IF NOT EXISTS arc_search_plan (
+    plan_id BIGINT NOT NULL AUTO_INCREMENT,
+    user_id BIGINT NOT NULL,
+    plan_name VARCHAR(60) NOT NULL,
+    filters JSON NOT NULL,
+    active TINYINT NOT NULL DEFAULT 1,
+    PRIMARY KEY (plan_id),
+    KEY idx_arc_search_plan_user (user_id,active,plan_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+
+-- M06 阅览规则与利用记录
+-- 在 M01、M02 的表及 M02 文件版本段 之后执行，可重复运行。
+CREATE TABLE IF NOT EXISTS arc_preview_rule (
+    rule_id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    rule_name VARCHAR(80) NOT NULL,
+    extension VARCHAR(16) NOT NULL,
+    allow_preview TINYINT NOT NULL DEFAULT 1,
+    allow_download TINYINT NOT NULL DEFAULT 0,
+    allow_print TINYINT NOT NULL DEFAULT 0,
+    watermark TINYINT NOT NULL DEFAULT 1,
+    watermark_text VARCHAR(80) NOT NULL DEFAULT '档案阅览',
+    status VARCHAR(16) NOT NULL DEFAULT 'active',
+    sort_no INT NOT NULL DEFAULT 0,
+    revision INT NOT NULL DEFAULT 1,
+    create_by VARCHAR(64) NOT NULL,
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_by VARCHAR(64),
+    update_time DATETIME,
+    UNIQUE KEY uk_preview_rule_extension(extension)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS arc_preview_copy (
+    copy_id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    file_id BIGINT NOT NULL,
+    version_no INT NOT NULL,
+    source_sha256 CHAR(64) NOT NULL,
+    page_no INT NOT NULL,
+    preview_key VARCHAR(255) NOT NULL,
+    preview_sha256 CHAR(64) NOT NULL,
+    renderer VARCHAR(160) NOT NULL,
+    report VARCHAR(500) NOT NULL,
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_preview_source(file_id,version_no,source_sha256,page_no)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS arc_reading_use (
+    use_id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    archive_id BIGINT NOT NULL,
+    file_id BIGINT NOT NULL,
+    version_no INT NOT NULL,
+    actor_id BIGINT NOT NULL,
+    actor_name VARCHAR(64) NOT NULL,
+    action VARCHAR(16) NOT NULL,
+    result VARCHAR(16) NOT NULL,
+    reason VARCHAR(200) NOT NULL,
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_reading_actor_time(actor_id,create_time),
+    KEY idx_reading_archive(archive_id,file_id,version_no)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT IGNORE INTO arc_preview_rule(rule_name,extension,allow_preview,allow_download,allow_print,watermark,watermark_text,status,sort_no,create_by)
+VALUES ('PDF预览','pdf',1,1,1,1,'档案阅览','active',10,'admin'),
+('PNG图片','png',1,1,1,1,'档案阅览','active',20,'admin'),
+('JPG图片','jpg',1,1,1,1,'档案阅览','active',21,'admin'),
+('JPEG图片','jpeg',1,1,1,1,'档案阅览','active',22,'admin'),
+('BMP图片','bmp',1,1,1,1,'档案阅览','active',23,'admin'),
+('GIF首帧','gif',1,1,1,1,'档案阅览','active',24,'admin'),
+('TIFF首帧','tif',1,1,1,1,'档案阅览','active',25,'admin'),
+('TIFF图片首帧','tiff',1,1,1,1,'档案阅览','active',26,'admin'),
+('UTF-8文本','txt',1,1,1,1,'档案阅览','active',30,'admin'),
+('Markdown文本','md',1,1,1,1,'档案阅览','active',31,'admin'),
+('Word正文','doc',1,1,1,1,'档案阅览','active',40,'admin'),
+('Word正文新版','docx',1,1,1,1,'档案阅览','active',41,'admin'),
+('Excel单元格正文','xls',1,1,1,1,'档案阅览','active',42,'admin'),
+('Excel单元格正文新版','xlsx',1,1,1,1,'档案阅览','active',43,'admin'),
+('PowerPoint正文','ppt',1,1,1,1,'档案阅览','active',44,'admin'),
+('PowerPoint正文新版','pptx',1,1,1,1,'档案阅览','active',45,'admin');
+
+INSERT INTO sys_menu(menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time)
+SELECT '档案阅览',p.parent_id,6,'/records/reading','menuItem','C','0','1','archiveFileView','fa fa-book','admin',NOW()
+FROM (SELECT parent_id FROM sys_menu WHERE url='/records/register' ORDER BY menu_id LIMIT 1) p
+WHERE NOT EXISTS(SELECT 1 FROM sys_menu WHERE url='/records/reading');
+INSERT INTO sys_menu(menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time)
+SELECT '预览规则',p.parent_id,7,'/records/preview-rules','menuItem','C','0','1','archivePreviewRule','fa fa-sliders','admin',NOW()
+FROM (SELECT parent_id FROM sys_menu WHERE url='/records/register' ORDER BY menu_id LIMIT 1) p
+WHERE NOT EXISTS(SELECT 1 FROM sys_menu WHERE url='/records/preview-rules');
+UPDATE sys_menu SET target='menuItem'
+WHERE url IN ('/records/reading','/records/preview-rules') AND (target IS NULL OR target='');
+INSERT INTO sys_menu(menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time)
+SELECT a.name,p.menu_id,a.num,'#','','F','0','1',a.perms,'#','admin',NOW()
+FROM (SELECT '复制档案' name,1 num,'archiveReadingCopy' perms UNION ALL SELECT '移动草稿档案',2,'archiveReadingMove') a
+JOIN (SELECT menu_id FROM sys_menu WHERE url='/records/reading' ORDER BY menu_id LIMIT 1) p
+WHERE NOT EXISTS(SELECT 1 FROM sys_menu WHERE perms=a.perms);
+
+
+-- M07 借阅、续借与审批
+-- M07 借阅与审批：借阅单、审批流水，以及菜单权限。
+-- 只新增业务表，不改 sys_* 表结构；执行前确认目标库（ry）。
+-- 借阅状态：PENDING 待审批 → APPROVED/REJECTED；APPROVED → LENT 已借出 → RETURNED 已归还；
+--           PENDING 可由申请人 WITHDRAWN 撤回。逾期不落状态，按 end_date 与当前时间计算。
+
+CREATE TABLE IF NOT EXISTS arc_borrow (
+    borrow_id BIGINT NOT NULL AUTO_INCREMENT COMMENT '借阅单ID',
+    borrow_no VARCHAR(32) NOT NULL COMMENT '借阅单号',
+    archive_id BIGINT NOT NULL COMMENT '档案ID',
+    applicant_id BIGINT NOT NULL COMMENT '申请人ID',
+    applicant_name VARCHAR(64) NOT NULL COMMENT '申请人姓名',
+    applicant_dept_id BIGINT DEFAULT NULL COMMENT '申请人部门，用于数据范围',
+    reason VARCHAR(500) NOT NULL COMMENT '借阅事由',
+    start_date DATE NOT NULL COMMENT '借期开始',
+    end_date DATE NOT NULL COMMENT '应归还日期',
+    actual_return_date DATE DEFAULT NULL COMMENT '实际归还日期',
+    borrow_status VARCHAR(24) NOT NULL DEFAULT 'PENDING' COMMENT '借阅状态',
+    approval_level TINYINT NOT NULL DEFAULT 1 COMMENT '审批级数，本期一级',
+    current_approver_id BIGINT DEFAULT NULL COMMENT '当前/最终审批人',
+    lend_by BIGINT DEFAULT NULL COMMENT '借出登记人',
+    lend_at DATETIME DEFAULT NULL COMMENT '借出时间',
+    return_by BIGINT DEFAULT NULL COMMENT '归还登记人',
+    return_at DATETIME DEFAULT NULL COMMENT '归还时间',
+    renew_count INT NOT NULL DEFAULT 0 COMMENT '已续借次数',
+    version INT NOT NULL DEFAULT 0 COMMENT '乐观锁版本',
+    create_by VARCHAR(64) NOT NULL DEFAULT '' COMMENT '创建人',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_by VARCHAR(64) DEFAULT NULL COMMENT '更新人',
+    update_time DATETIME DEFAULT NULL COMMENT '更新时间',
+    remark VARCHAR(500) NOT NULL DEFAULT '' COMMENT '备注',
+    PRIMARY KEY (borrow_id),
+    UNIQUE KEY uk_arc_borrow_no (borrow_no),
+    KEY idx_arc_borrow_archive (archive_id, borrow_status),
+    KEY idx_arc_borrow_applicant (applicant_id, borrow_status),
+    KEY idx_arc_borrow_approver (current_approver_id, borrow_status),
+    KEY idx_arc_borrow_end (end_date),
+    CONSTRAINT ck_arc_borrow_dates CHECK (end_date >= start_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='借阅单';
+
+CREATE TABLE IF NOT EXISTS arc_approval_record (
+    record_id BIGINT NOT NULL AUTO_INCREMENT COMMENT '审批流水ID',
+    borrow_id BIGINT NOT NULL COMMENT '借阅单ID',
+    approval_level TINYINT NOT NULL DEFAULT 1 COMMENT '审批级数',
+    approver_id BIGINT NOT NULL COMMENT '审批人ID',
+    approver_name VARCHAR(64) NOT NULL COMMENT '审批人姓名',
+    result VARCHAR(16) NOT NULL COMMENT 'APPROVED/REJECTED',
+    opinion VARCHAR(500) DEFAULT NULL COMMENT '审批意见，驳回必填',
+    handled_at DATETIME NOT NULL COMMENT '处理时间',
+    PRIMARY KEY (record_id),
+    KEY idx_arc_approval_borrow (borrow_id, handled_at),
+    KEY idx_arc_approval_approver (approver_id, handled_at),
+    CONSTRAINT fk_arc_approval_borrow FOREIGN KEY (borrow_id) REFERENCES arc_borrow (borrow_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='借阅审批流水';
+
+-- 续借申请：同一借阅单同时最多一条 PENDING，批准后回写 arc_borrow.end_date。
+CREATE TABLE IF NOT EXISTS arc_borrow_renew (
+    renew_id BIGINT NOT NULL AUTO_INCREMENT COMMENT '续借申请ID',
+    borrow_id BIGINT NOT NULL COMMENT '原借阅单ID',
+    applicant_id BIGINT NOT NULL COMMENT '申请人ID',
+    applicant_name VARCHAR(64) NOT NULL COMMENT '申请人姓名',
+    old_end_date DATE NOT NULL COMMENT '原应归还日',
+    requested_end_date DATE NOT NULL COMMENT '申请的新应归还日',
+    reason VARCHAR(500) NOT NULL COMMENT '续借原因',
+    renew_status VARCHAR(16) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/APPROVED/REJECTED/WITHDRAWN',
+    approver_id BIGINT DEFAULT NULL COMMENT '审批人ID',
+    approver_name VARCHAR(64) DEFAULT NULL COMMENT '审批人姓名',
+    opinion VARCHAR(500) DEFAULT NULL COMMENT '审批意见',
+    handled_at DATETIME DEFAULT NULL COMMENT '处理时间',
+    version INT NOT NULL DEFAULT 0 COMMENT '乐观锁版本',
+    create_by VARCHAR(64) NOT NULL DEFAULT '' COMMENT '创建人',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_by VARCHAR(64) DEFAULT NULL COMMENT '更新人',
+    update_time DATETIME DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (renew_id),
+    KEY idx_arc_renew_borrow (borrow_id, renew_status),
+    KEY idx_arc_renew_status (renew_status, create_time),
+    CONSTRAINT fk_arc_renew_borrow FOREIGN KEY (borrow_id) REFERENCES arc_borrow (borrow_id),
+    CONSTRAINT ck_arc_renew_dates CHECK (requested_end_date > old_end_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='借阅续借申请';
+
+-- 菜单与权限点。权限名与 M01 一致使用 camelCase：borrowQuery/borrowView/borrowApply/borrowApprove/borrowLend/borrowReturn。
 START TRANSACTION;
-SET @ordinary_role = (SELECT MIN(role_id) FROM sys_role
-    WHERE role_key='arc_user' AND status='0' AND del_flag='0');
-INSERT INTO sys_user_role(user_id,role_id)
-SELECT DISTINCT ur.user_id,@ordinary_role FROM sys_user_role ur
-JOIN sys_role r ON r.role_id=ur.role_id
-WHERE r.role_key='common' AND @ordinary_role IS NOT NULL
-AND NOT EXISTS(SELECT 1 FROM sys_user_role existing
-    WHERE existing.user_id=ur.user_id AND existing.role_id=@ordinary_role);
--- 保留旧角色授权的完整范围元组，并记录迁移前后快照。
-INSERT INTO arc_permission_grant_history
-    (grant_id,event_type,before_json,after_json,actor_id,actor_name,reason)
-SELECT g.grant_id,'ROLE_MERGE',
-    JSON_OBJECT('subjectType','ROLE','subjectId',g.subject_id),
-    JSON_OBJECT('subjectType','ROLE','subjectId',@ordinary_role),
-    0,'m13_role_migration','普通角色合并到普通用户，原授权范围和状态保持不变'
-FROM arc_permission_grant g JOIN sys_role r ON r.role_id=g.subject_id
-WHERE g.subject_type='ROLE' AND r.role_key='common' AND @ordinary_role IS NOT NULL;
-UPDATE arc_permission_grant g JOIN sys_role r ON r.role_id=g.subject_id
-SET g.subject_id=@ordinary_role,g.update_by='m13_role_migration'
-WHERE g.subject_type='ROLE' AND r.role_key='common' AND @ordinary_role IS NOT NULL;
-DELETE ur FROM sys_user_role ur JOIN sys_role r ON r.role_id=ur.role_id
-WHERE r.role_key='common' AND @ordinary_role IS NOT NULL;
-DELETE rm FROM sys_role_menu rm JOIN sys_role r ON r.role_id=rm.role_id
-WHERE r.role_key='common' AND @ordinary_role IS NOT NULL;
-DELETE rd FROM sys_role_dept rd JOIN sys_role r ON r.role_id=rd.role_id
-WHERE r.role_key='common' AND @ordinary_role IS NOT NULL;
-DELETE FROM sys_role WHERE role_key='common' AND @ordinary_role IS NOT NULL;
+INSERT INTO sys_menu (menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT '借阅管理',0,7,'/borrow/list','menuItem','C','0','1','borrowQuery','fa fa-exchange','admin',NOW(),'m07-borrow-001'
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE url='/borrow/list' OR perms='borrowQuery');
+-- 早期脚本把 target 置空导致菜单在浏览器新页打开，统一修正为页内标签页
+UPDATE sys_menu SET target='menuItem' WHERE url='/borrow/list';
+
+INSERT INTO sys_menu (menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT '借阅详情', p.menu_id,1,'','','F','0','1','borrowView','#','admin',NOW(),'m07-borrow-001'
+FROM (SELECT menu_id FROM sys_menu WHERE perms='borrowQuery' LIMIT 1) p
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE perms='borrowView');
+
+INSERT INTO sys_menu (menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT '借阅申请', p.menu_id,2,'','','F','0','1','borrowApply','#','admin',NOW(),'m07-borrow-001'
+FROM (SELECT menu_id FROM sys_menu WHERE perms='borrowQuery' LIMIT 1) p
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE perms='borrowApply');
+
+INSERT INTO sys_menu (menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT '借阅审批', p.menu_id,3,'','','F','0','1','borrowApprove','#','admin',NOW(),'m07-borrow-001'
+FROM (SELECT menu_id FROM sys_menu WHERE perms='borrowQuery' LIMIT 1) p
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE perms='borrowApprove');
+
+INSERT INTO sys_menu (menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT '登记借出', p.menu_id,4,'','','F','0','1','borrowLend','#','admin',NOW(),'m07-borrow-001'
+FROM (SELECT menu_id FROM sys_menu WHERE perms='borrowQuery' LIMIT 1) p
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE perms='borrowLend');
+
+INSERT INTO sys_menu (menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT '登记归还', p.menu_id,5,'','','F','0','1','borrowReturn','#','admin',NOW(),'m07-borrow-001'
+FROM (SELECT menu_id FROM sys_menu WHERE perms='borrowQuery' LIMIT 1) p
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE perms='borrowReturn');
+
+INSERT INTO sys_menu (menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT '借阅导出', p.menu_id,6,'','','F','0','1','borrowExport','#','admin',NOW(),'m07-borrow-001'
+FROM (SELECT menu_id FROM sys_menu WHERE perms='borrowQuery' LIMIT 1) p
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE perms='borrowExport');
+
+INSERT INTO sys_menu (menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT '借阅导入', p.menu_id,7,'','','F','0','1','borrowImport','#','admin',NOW(),'m07-borrow-001'
+FROM (SELECT menu_id FROM sys_menu WHERE perms='borrowQuery' LIMIT 1) p
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE perms='borrowImport');
+-- 驾驶舱不单独占左侧菜单，入口放在借阅列表工具栏；页面权限复用 borrowQuery。
 COMMIT;
--- 执行后重新登录刷新角色及菜单缓存。
+-- 管理员重新登录后可见菜单；其他角色在角色管理中授予 borrowQuery 及对应按钮权限。
 
 
--- M14 日志管理，已有数据库执行本脚本，完整初始化已同步到 setup_qrs.sql
+-- M08 气象采集
+-- ============================================================
+-- M08 气象数据采集与管理 建表与菜单脚本
+-- 对应详细设计：表 3-10 weather_city、表 3-11 weather_forecast、表 3-12 weather_collect_log
+-- 字段编号：DR-113 cityCode、DR-115 collectStatus、DR-116 weatherText、DR-117/118 温度、
+--            DR-119 humidity、DR-120 windLevel、DR-121 dataSource、DR-122 forecastTime、
+--            DR-123 collectTime、DR-124 lastSuccessAt、DR-125 statusMessage
+-- 可重复执行；不重建 sys_* 表。
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS weather_city (
+    city_code    VARCHAR(20)  NOT NULL COMMENT '行政区划城市编码 DR-113',
+    city_name    VARCHAR(64)  NOT NULL COMMENT '城市显示名',
+    latitude     DECIMAL(9,6) DEFAULT NULL COMMENT '纬度（采集器调用天气源使用）',
+    longitude    DECIMAL(9,6) DEFAULT NULL COMMENT '经度（采集器调用天气源使用）',
+    enabled      TINYINT      NOT NULL DEFAULT 1 COMMENT '是否参与采集',
+    data_source  VARCHAR(128) DEFAULT NULL COMMENT '首选数据源标识',
+    remark       VARCHAR(255) NOT NULL DEFAULT '' COMMENT '备注',
+    create_by    VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '创建人',
+    created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (city_code),
+    KEY idx_weather_city_enabled (enabled)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='M08 采集城市配置';
+
+CREATE TABLE IF NOT EXISTS weather_forecast (
+    forecast_id   BIGINT       NOT NULL AUTO_INCREMENT COMMENT '预报记录主键',
+    city_code     VARCHAR(20)  NOT NULL COMMENT '城市编码 DR-113',
+    forecast_time DATETIME     NOT NULL COMMENT '预报有效时间 DR-122（业务键之一）',
+    forecast_date DATE         DEFAULT NULL COMMENT '旧接口兼容字段 DR-114',
+    weather_text  VARCHAR(64)  NOT NULL COMMENT '天气现象 DR-116',
+    temp_min      DECIMAL(5,2) NOT NULL COMMENT '最低温 DR-117',
+    temp_max      DECIMAL(5,2) NOT NULL COMMENT '最高温 DR-118',
+    humidity      DECIMAL(5,2) DEFAULT NULL COMMENT '相对湿度 DR-119',
+    wind_level    VARCHAR(32)  DEFAULT NULL COMMENT '风力描述 DR-120',
+    data_source   VARCHAR(128) NOT NULL COMMENT '数据来源标识 DR-121',
+    collect_time  DATETIME     NOT NULL COMMENT '服务端接收时间 DR-123',
+    version       INT          NOT NULL DEFAULT 0 COMMENT '乐观锁版本',
+    revoked       TINYINT      NOT NULL DEFAULT 0 COMMENT '是否已撤销（逻辑删除）',
+    revoked_at    DATETIME     DEFAULT NULL COMMENT '撤销时间',
+    revoked_by    VARCHAR(64)  DEFAULT NULL COMMENT '撤销人',
+    revoke_reason VARCHAR(255) DEFAULT NULL COMMENT '撤销原因',
+    created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (forecast_id),
+    UNIQUE KEY uk_weather_city_time (city_code, forecast_time),
+    KEY idx_weather_forecast_time (forecast_time),
+    KEY idx_weather_forecast_status (revoked, forecast_time),
+    CONSTRAINT ck_weather_temp CHECK (temp_max >= temp_min),
+    CONSTRAINT ck_weather_humidity CHECK (humidity IS NULL OR (humidity >= 0 AND humidity <= 100))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='M08 天气预报记录';
+
+CREATE TABLE IF NOT EXISTS weather_collect_log (
+    collect_id      BIGINT       NOT NULL AUTO_INCREMENT COMMENT '采集运行主键',
+    city_code       VARCHAR(20)  NOT NULL COMMENT '目标城市',
+    collect_status  VARCHAR(20)  NOT NULL COMMENT 'SUCCESS/FAILED/STALE DR-115',
+    forecast_count  INT          NOT NULL DEFAULT 0 COMMENT '本次接收预报条数',
+    accepted_count  INT          NOT NULL DEFAULT 0 COMMENT '本次入库条数',
+    last_success_at DATETIME     DEFAULT NULL COMMENT '最后成功采集时间 DR-124',
+    error_code      VARCHAR(32)  DEFAULT NULL COMMENT '错误码',
+    message         VARCHAR(255) DEFAULT NULL COMMENT '脱敏摘要 DR-125',
+    request_id      VARCHAR(64)  DEFAULT NULL COMMENT '采集请求编号',
+    collect_time    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '接收时间',
+    PRIMARY KEY (collect_id),
+    KEY idx_weather_log_city (city_code, collect_time),
+    KEY idx_weather_log_status (collect_status, collect_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='M08 采集运行记录';
+
+-- 默认城市（成都/北京/上海），坐标供 Open-Meteo 采集使用
+INSERT INTO weather_city (city_code, city_name, latitude, longitude, enabled, data_source, create_by)
+SELECT * FROM (
+    SELECT '510100' AS city_code, '成都市' AS city_name, 30.66342 AS latitude, 104.07208 AS longitude, 1 AS enabled, 'open-meteo' AS data_source, 'admin' AS create_by
+    UNION ALL SELECT '110000', '北京市', 39.90420, 116.40740, 1, 'open-meteo', 'admin'
+    UNION ALL SELECT '310000', '上海市', 31.23040, 121.47370, 1, 'open-meteo', 'admin'
+) t WHERE NOT EXISTS (SELECT 1 FROM weather_city w WHERE w.city_code = t.city_code);
+
+START TRANSACTION;
+
+-- 菜单：气象管理（C）与权限点
+INSERT INTO sys_menu (menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT '气象管理',0,9,'/weather/list','menuItem','C','0','1','weatherQuery','fa fa-cloud','admin',NOW(),'m08-weather-001'
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE url='/weather/list');
+
+INSERT INTO sys_menu (menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT '气象查询',(SELECT menu_id FROM sys_menu WHERE url='/weather/list' LIMIT 1),1,'#','','F','0','1','weatherQuery','#','admin',NOW(),''
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE perms='weatherQuery' AND menu_type='F');
+
+INSERT INTO sys_menu (menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT '气象维护',(SELECT menu_id FROM sys_menu WHERE url='/weather/list' LIMIT 1),2,'#','','F','0','1','weatherManage','#','admin',NOW(),''
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE perms='weatherManage' AND menu_type='F');
+
+INSERT INTO sys_menu (menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT '气象导出',(SELECT menu_id FROM sys_menu WHERE url='/weather/list' LIMIT 1),3,'#','','F','0','1','weatherExport','#','admin',NOW(),''
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE perms='weatherExport' AND menu_type='F');
+
+INSERT INTO sys_menu (menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT '气象采集',(SELECT menu_id FROM sys_menu WHERE url='/weather/list' LIMIT 1),4,'#','','F','0','1','weatherCollect','#','admin',NOW(),''
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE perms='weatherCollect' AND menu_type='F');
+
+-- 管理员角色与普通角色默认可见（普通角色后续按需授予）
+INSERT INTO sys_role_menu (role_id, menu_id)
+SELECT 1, m.menu_id FROM sys_menu m
+WHERE (m.url='/weather/list' OR m.perms IN ('weatherQuery','weatherManage','weatherExport','weatherCollect'))
+  AND NOT EXISTS (SELECT 1 FROM sys_role_menu rm WHERE rm.role_id=1 AND rm.menu_id=m.menu_id);
+
+UPDATE sys_menu SET target='menuItem' WHERE url='/weather/list';
+
+COMMIT;
+
+
+-- M13 用户组兼容字段
+SET @qrs_ddl = (SELECT IF(COUNT(*)=0,
+    'ALTER TABLE arc_user_group ADD COLUMN group_type VARCHAR(8) NOT NULL DEFAULT ''TEAM''', 'DO 0') FROM information_schema.columns
+    WHERE table_schema=DATABASE() AND table_name='arc_user_group' AND column_name='group_type');
+PREPARE qrs_stmt FROM @qrs_ddl;
+EXECUTE qrs_stmt;
+DEALLOCATE PREPARE qrs_stmt;
+SET @qrs_ddl = (SELECT IF(COUNT(*)=0,
+    'ALTER TABLE arc_user_group ADD COLUMN dept_id BIGINT NULL', 'DO 0') FROM information_schema.columns
+    WHERE table_schema=DATABASE() AND table_name='arc_user_group' AND column_name='dept_id');
+PREPARE qrs_stmt FROM @qrs_ddl;
+EXECUTE qrs_stmt;
+DEALLOCATE PREPARE qrs_stmt;
+SET @qrs_ddl = (SELECT IF(COUNT(*)=0,
+    'ALTER TABLE arc_user_group ADD COLUMN include_children TINYINT NOT NULL DEFAULT 0', 'DO 0') FROM information_schema.columns
+    WHERE table_schema=DATABASE() AND table_name='arc_user_group' AND column_name='include_children');
+PREPARE qrs_stmt FROM @qrs_ddl;
+EXECUTE qrs_stmt;
+DEALLOCATE PREPARE qrs_stmt;
+
+
+-- M19 OCR 字段与页级结果（按列检查，支持重复执行）
+START TRANSACTION;
+
+-- 1) 附件：是否手写扫描件、整份识别状态、总页数、失败原因、完成时间
+SET @qrs_ddl = (SELECT IF(COUNT(*)=0,
+    'ALTER TABLE arc_file ADD COLUMN ocr_required TINYINT     NOT NULL DEFAULT 0     COMMENT ''是否手写扫描件（需OCR）''', 'DO 0') FROM information_schema.columns
+    WHERE table_schema=DATABASE() AND table_name='arc_file' AND column_name='ocr_required');
+PREPARE qrs_stmt FROM @qrs_ddl;
+EXECUTE qrs_stmt;
+DEALLOCATE PREPARE qrs_stmt;
+
+SET @qrs_ddl = (SELECT IF(COUNT(*)=0,
+    'ALTER TABLE arc_file ADD COLUMN ocr_status   VARCHAR(12) NOT NULL DEFAULT ''NONE'' COMMENT ''NONE未识别/RUNNING识别中/DONE完成/FAILED失败''', 'DO 0') FROM information_schema.columns
+    WHERE table_schema=DATABASE() AND table_name='arc_file' AND column_name='ocr_status');
+PREPARE qrs_stmt FROM @qrs_ddl;
+EXECUTE qrs_stmt;
+DEALLOCATE PREPARE qrs_stmt;
+
+SET @qrs_ddl = (SELECT IF(COUNT(*)=0,
+    'ALTER TABLE arc_file ADD COLUMN ocr_pages    INT         NOT NULL DEFAULT 0     COMMENT ''PDF总页数''', 'DO 0') FROM information_schema.columns
+    WHERE table_schema=DATABASE() AND table_name='arc_file' AND column_name='ocr_pages');
+PREPARE qrs_stmt FROM @qrs_ddl;
+EXECUTE qrs_stmt;
+DEALLOCATE PREPARE qrs_stmt;
+
+SET @qrs_ddl = (SELECT IF(COUNT(*)=0,
+    'ALTER TABLE arc_file ADD COLUMN ocr_error    VARCHAR(200) NULL                  COMMENT ''整份识别失败原因''', 'DO 0') FROM information_schema.columns
+    WHERE table_schema=DATABASE() AND table_name='arc_file' AND column_name='ocr_error');
+PREPARE qrs_stmt FROM @qrs_ddl;
+EXECUTE qrs_stmt;
+DEALLOCATE PREPARE qrs_stmt;
+
+SET @qrs_ddl = (SELECT IF(COUNT(*)=0,
+    'ALTER TABLE arc_file ADD COLUMN ocr_time     DATETIME    NULL                   COMMENT ''识别完成时间''', 'DO 0') FROM information_schema.columns
+    WHERE table_schema=DATABASE() AND table_name='arc_file' AND column_name='ocr_time');
+PREPARE qrs_stmt FROM @qrs_ddl;
+EXECUTE qrs_stmt;
+DEALLOCATE PREPARE qrs_stmt;
+
+
+-- 2) 页级识别结果：一页一行，TEXT=文本层抽取，OCR=识别结果
+CREATE TABLE IF NOT EXISTS arc_ocr_page (
+    file_id     BIGINT       NOT NULL COMMENT '附件ID',
+    page_no     INT          NOT NULL COMMENT '页码，从1开始',
+    source      VARCHAR(8)   NOT NULL COMMENT 'TEXT文本层 / OCR识别',
+    text        MEDIUMTEXT   NOT NULL COMMENT '该页文本',
+    char_count  INT          NOT NULL DEFAULT 0 COMMENT '字符数',
+    duration_ms INT          NOT NULL DEFAULT 0 COMMENT '该页耗时（毫秒）',
+    error       VARCHAR(200) NULL             COMMENT '该页失败原因',
+    create_time DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (file_id, page_no),
+    KEY idx_ocr_page_file (file_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='附件OCR页级结果';
+
+-- 3) 档案：附件识别文本汇总，供 M05 检索全文命中
+SET @qrs_ddl = (SELECT IF(COUNT(*)=0,
+    'ALTER TABLE arc_archive ADD COLUMN ocr_text LONGTEXT NULL COMMENT ''附件OCR汇总文本（M05检索用）''', 'DO 0') FROM information_schema.columns
+    WHERE table_schema=DATABASE() AND table_name='arc_archive' AND column_name='ocr_text');
+PREPARE qrs_stmt FROM @qrs_ddl;
+EXECUTE qrs_stmt;
+DEALLOCATE PREPARE qrs_stmt;
+
+
+COMMIT;
+
+
+-- M19B OCR 结构化结果
+-- ---------- 1. 扩展 arc_ocr_page：记录该页属于哪种单据模板 ----------
+SET @sql = (SELECT IF((SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'arc_ocr_page' AND COLUMN_NAME = 'template_code') = 0,
+    'ALTER TABLE arc_ocr_page ADD COLUMN template_code VARCHAR(20) NULL COMMENT ''单据模板编号，如 ZG-601''',
+    'SELECT 1'));
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @sql = (SELECT IF((SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'arc_ocr_page' AND COLUMN_NAME = 'page_kind') = 0,
+    'ALTER TABLE arc_ocr_page ADD COLUMN page_kind VARCHAR(16) NULL COMMENT ''页类型：PROBE 探伤/COATING 涂装/OTHER 其他''',
+    'SELECT 1'));
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @sql = (SELECT IF((SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'arc_ocr_page' AND COLUMN_NAME = 'figure_count') = 0,
+    'ALTER TABLE arc_ocr_page ADD COLUMN figure_count TINYINT NOT NULL DEFAULT 0 COMMENT ''该页裂纹位置图数量''',
+    'SELECT 1'));
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- ---------- 2. 探伤页字段（键值对） ----------
+CREATE TABLE IF NOT EXISTS arc_ocr_field (
+    id          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+    file_id     BIGINT       NOT NULL COMMENT '附件ID',
+    page_no     INT          NOT NULL COMMENT '页码（从1开始）',
+    field_key   VARCHAR(48)  NOT NULL COMMENT '字段标识，如 car_no',
+    field_label VARCHAR(64)  NULL COMMENT '字段中文名，如 车号',
+    raw_text    VARCHAR(255) NULL COMMENT '识别原文',
+    norm_value  VARCHAR(128) NULL COMMENT '归一化值（日期转 yyyy-MM-dd）',
+    confidence  DECIMAL(4,3) NULL COMMENT '置信度 0-1',
+    source      VARCHAR(8)   NOT NULL DEFAULT 'AUTO' COMMENT 'AUTO 自动 / MANUAL 人工',
+    create_time DATETIME     NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (id),
+    KEY idx_field_file_page (file_id, page_no, field_key)
+) ENGINE = INNODB DEFAULT CHARSET = utf8mb4 COMMENT = 'M19B 探伤页字段抽取结果';
+
+-- ---------- 3. 探伤标记（裂纹位置图上的 ○ / → / —） ----------
+CREATE TABLE IF NOT EXISTS arc_ocr_mark (
+    id            BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+    file_id       BIGINT       NOT NULL COMMENT '附件ID',
+    page_no       INT          NOT NULL COMMENT '页码（从1开始）',
+    template_code VARCHAR(20)  NULL COMMENT '单据模板编号',
+    figure_no     TINYINT      NOT NULL DEFAULT 1 COMMENT '位置图序号：1 上/正面，2 下/背面',
+    cell          VARCHAR(8)   NULL COMMENT '网格格号，如 B4',
+    x_norm        DECIMAL(6,4) NULL COMMENT '左上角 X，相对该图宽度的比例 0-1',
+    y_norm        DECIMAL(6,4) NULL COMMENT '左上角 Y，相对该图高度的比例 0-1',
+    w_norm        DECIMAL(6,4) NULL COMMENT '宽度比例',
+    h_norm        DECIMAL(6,4) NULL COMMENT '高度比例',
+    symbol        VARCHAR(8)   NULL COMMENT 'CIRCLE 圆 / ARROW 箭头 / DASH 短横',
+    meaning       VARCHAR(64)  NULL COMMENT '本页备注解析出的部位语义，如 反面缺陷',
+    source        VARCHAR(8)   NOT NULL DEFAULT 'AUTO' COMMENT 'AUTO 候选 / MANUAL 人工确认',
+    status        VARCHAR(12)  NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING 待确认 / CONFIRMED 已确认 / IGNORED 已忽略',
+    confidence    DECIMAL(4,3) NULL COMMENT '置信度',
+    reviewer_id   BIGINT       NULL COMMENT '确认人ID',
+    reviewer_name VARCHAR(64)  NULL COMMENT '确认人',
+    review_time   DATETIME     NULL COMMENT '确认时间',
+    create_time   DATETIME     NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (id),
+    KEY idx_mark_file_page (file_id, page_no, figure_no)
+) ENGINE = INNODB DEFAULT CHARSET = utf8mb4 COMMENT = 'M19B 探伤标记坐标与类型';
+
+-- ---------- 4. 涂装工序日期/起止时间 ----------
+CREATE TABLE IF NOT EXISTS arc_ocr_date (
+    id           BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+    file_id      BIGINT       NOT NULL COMMENT '附件ID',
+    page_no      INT          NOT NULL COMMENT '页码（从1开始）',
+    record_code  VARCHAR(64)  NULL COMMENT '记录编号，如 CDKTA4-ZLQR-KF-002',
+    table_name   VARCHAR(128) NULL COMMENT '表名',
+    row_no       INT          NULL COMMENT '表内行序号',
+    item_name    VARCHAR(255) NULL COMMENT '检查项目名称',
+    field_name   VARCHAR(32)  NULL COMMENT '字段：涂刮起止/打磨起止/自检日期/互检日期/专检日期/检查结果',
+    raw_text     VARCHAR(255) NULL COMMENT '手写原文',
+    start_time   VARCHAR(20)  NULL COMMENT '归一化开始时间 yyyy-MM-dd HH:mm',
+    end_time     VARCHAR(20)  NULL COMMENT '归一化结束时间 yyyy-MM-dd HH:mm',
+    parse_status VARCHAR(12)  NULL COMMENT 'OK / PARTIAL / FAILED',
+    confidence   DECIMAL(4,3) NULL COMMENT '置信度 0-1',
+    crop_path    VARCHAR(255) NULL COMMENT '原图小截图相对路径',
+    source       VARCHAR(8)   NOT NULL DEFAULT 'AUTO' COMMENT 'AUTO 自动 / MANUAL 人工',
+    create_time  DATETIME     NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (id),
+    KEY idx_date_file_page (file_id, page_no),
+    KEY idx_date_record (record_code)
+) ENGINE = INNODB DEFAULT CHARSET = utf8mb4 COMMENT = 'M19B 涂装工序日期起止抽取结果';
+
+
+-- 跨模块菜单与岗位功能权限补齐
+START TRANSACTION;
+
+-- M19 OCR 功能权限点（缺少菜单定义，代码已在用）
+INSERT INTO sys_menu(menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT x.n,parent.menu_id,x.s,'#','','F','0','1',x.perm,'#','admin',NOW(),'M19 OCR 功能权限（仓库补定义）'
+FROM (SELECT '查看识别结果' n,91 s,'archiveOcrRead' perm UNION ALL
+      SELECT '提交识别任务',92,'archiveOcrSubmit' UNION ALL
+      SELECT '人工校对识别结果',93,'archiveOcrCorrect' UNION ALL
+      SELECT '导出识别结果',94,'archiveOcrExport') x
+CROSS JOIN (SELECT MIN(menu_id) menu_id FROM sys_menu WHERE perms='archiveSearch') parent
+WHERE parent.menu_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys_menu m WHERE m.perms=x.perm);
+
+-- M07 借阅：申请与查询给普通用户、档案管理员；审批办理与导入导出给档案管理员
+INSERT INTO sys_role_menu(role_id,menu_id)
+SELECT r.role_id,m.menu_id FROM sys_role r JOIN sys_menu m ON (
+  (r.role_key IN ('arc_user','arc_archivist') AND m.perms IN (
+     'borrowApply','borrowView','borrowQuery'))
+  OR (r.role_key='arc_archivist' AND m.perms IN (
+     'borrowApprove','borrowLend','borrowReturn','borrowImport','borrowExport'))
+) WHERE NOT EXISTS (SELECT 1 FROM sys_role_menu rm WHERE rm.role_id=r.role_id AND rm.menu_id=m.menu_id);
+
+-- M06 阅览规则与档案复制/移动：按矩阵归档案管理员的配置类操作
+INSERT INTO sys_role_menu(role_id,menu_id)
+SELECT r.role_id,m.menu_id FROM sys_role r JOIN sys_menu m ON (
+  r.role_key='arc_archivist' AND m.perms IN (
+     'archivePreviewRule','archiveReadingCopy','archiveReadingMove')
+) WHERE NOT EXISTS (SELECT 1 FROM sys_role_menu rm WHERE rm.role_id=r.role_id AND rm.menu_id=m.menu_id);
+
+-- M19 OCR：识别文本查看给普通用户与档案管理员；提交、校对、导出归档案管理员
+INSERT INTO sys_role_menu(role_id,menu_id)
+SELECT r.role_id,m.menu_id FROM sys_role r JOIN sys_menu m ON (
+  (r.role_key IN ('arc_user','arc_archivist') AND m.perms IN ('archiveOcrRead'))
+  OR (r.role_key='arc_archivist' AND m.perms IN (
+     'archiveOcrSubmit','archiveOcrCorrect','archiveOcrExport'))
+) WHERE NOT EXISTS (SELECT 1 FROM sys_role_menu rm WHERE rm.role_id=r.role_id AND rm.menu_id=m.menu_id);
+
+COMMIT;
+
+
+-- M15 系统维护与 M03 档案集关联
+-- M15 配置、备份恢复与保存巡检；M03 档案集关联。
+CREATE TABLE IF NOT EXISTS arc_maintenance_setting (
+ setting_key VARCHAR(80) PRIMARY KEY, setting_name VARCHAR(100) NOT NULL,
+ setting_type VARCHAR(20) NOT NULL, value_json JSON NOT NULL, enabled TINYINT NOT NULL DEFAULT 1,
+ sort_no INT NOT NULL DEFAULT 0, revision INT NOT NULL DEFAULT 0,
+ create_by VARCHAR(64) NOT NULL, create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ update_by VARCHAR(64) NOT NULL, update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS arc_maintenance_job (
+ job_id VARCHAR(36) PRIMARY KEY, job_type VARCHAR(16) NOT NULL, status VARCHAR(20) NOT NULL,
+ source_id VARCHAR(36), actor_id BIGINT NOT NULL, actor_name VARCHAR(64) NOT NULL,
+ approved_by BIGINT, approved_name VARCHAR(64), approved_time DATETIME,
+ started_time DATETIME, finished_time DATETIME, result_json JSON, error_message VARCHAR(500),
+ revision INT NOT NULL DEFAULT 0, create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ KEY idx_arc_maintenance_job_query(job_type,status,create_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS arc_maintenance_inspection (
+ item_id BIGINT PRIMARY KEY AUTO_INCREMENT, job_id VARCHAR(36) NOT NULL,
+ archive_id BIGINT, file_id BIGINT, version_no INT, reference_kind VARCHAR(20) NOT NULL,
+ file_name VARCHAR(255) NOT NULL, store_key VARCHAR(500) NOT NULL,
+ expected_size BIGINT, expected_sha VARCHAR(64), actual_size BIGINT, actual_sha VARCHAR(64),
+ outcome VARCHAR(20) NOT NULL, issue VARCHAR(500) NOT NULL, format_check VARCHAR(30) NOT NULL,
+ resolved TINYINT NOT NULL DEFAULT 0, create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ KEY idx_arc_maintenance_item_query(job_id,outcome),
+ CONSTRAINT fk_arc_maintenance_item_job FOREIGN KEY(job_id) REFERENCES arc_maintenance_job(job_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS arc_maintenance_issue_action (
+ action_id BIGINT PRIMARY KEY AUTO_INCREMENT, item_id BIGINT NOT NULL, note VARCHAR(500) NOT NULL,
+ recheck_job_id VARCHAR(36) NOT NULL, passed TINYINT NOT NULL, actor_id BIGINT NOT NULL,
+ actor_name VARCHAR(64) NOT NULL, create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CONSTRAINT fk_arc_maintenance_action_item FOREIGN KEY(item_id) REFERENCES arc_maintenance_inspection(item_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS arc_maintenance_alert (
+ alert_id BIGINT PRIMARY KEY AUTO_INCREMENT, event_key VARCHAR(100) NOT NULL,
+ object_type VARCHAR(20) NOT NULL DEFAULT 'JOB', object_id VARCHAR(80),
+ job_id VARCHAR(36), severity VARCHAR(12) NOT NULL, title VARCHAR(100) NOT NULL,
+ message VARCHAR(500) NOT NULL, receiver_role VARCHAR(32) NOT NULL DEFAULT 'arc_system',
+ read_time DATETIME, resolved_time DATETIME, create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE KEY uk_arc_maintenance_alert(event_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS arc_maintenance_alert_read (
+ alert_id BIGINT NOT NULL,user_id BIGINT NOT NULL,read_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(alert_id,user_id), CONSTRAINT fk_arc_maintenance_alert_read FOREIGN KEY(alert_id) REFERENCES arc_maintenance_alert(alert_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS arc_maintenance_event (
+ event_id BIGINT PRIMARY KEY AUTO_INCREMENT, event_type VARCHAR(32) NOT NULL,
+ object_id VARCHAR(80) NOT NULL, actor_id BIGINT NOT NULL, actor_name VARCHAR(64) NOT NULL,
+ detail JSON NOT NULL, create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ KEY idx_arc_maintenance_event(object_id,create_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS arc_collection_member (
+ collection_id BIGINT NOT NULL, archive_id BIGINT NOT NULL, create_by VARCHAR(64) NOT NULL,
+ create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(collection_id,archive_id), KEY idx_arc_collection_archive(archive_id),
+ CONSTRAINT fk_arc_collection_node FOREIGN KEY(collection_id) REFERENCES arc_category(category_id),
+ CONSTRAINT fk_arc_collection_archive FOREIGN KEY(archive_id) REFERENCES arc_archive(archive_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT IGNORE INTO arc_maintenance_setting(setting_key,setting_name,setting_type,value_json,sort_no,create_by,update_by) VALUES
+ ('numbering','档号规则','NUMBERING',JSON_OBJECT('prefix','','separator','-','width',6),10,'admin','admin'),
+ ('archiving','归档规则','ARCHIVING',JSON_OBJECT('minimumFiles',1),20,'admin','admin'),
+ ('preservation','保存巡检','PRESERVATION',JSON_OBJECT('scheduled',false,'intervalDays',7,'minimumFreeMB',512),30,'admin','admin'),
+ ('reminder','期限提醒','REMINDER',JSON_OBJECT('advanceDays',30),40,'admin','admin'),
+ ('branding','系统标识','BRANDING',JSON_OBJECT('name','档案管理系统','logo',''),50,'admin','admin');
+INSERT INTO sys_dict_data(dict_sort,dict_label,dict_value,dict_type,is_default,status,create_by,create_time,remark)
+SELECT 99,'无法识别','UNKNOWN','arc_retention_period','N','0','admin',NOW(),'正式归档前须补正保管期限'
+WHERE NOT EXISTS(SELECT 1 FROM sys_dict_data WHERE dict_type='arc_retention_period' AND dict_value='UNKNOWN');
+INSERT INTO sys_menu(menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time)
+SELECT '系统维护',0,12,'/archive/maintenance','menuItem','C','0','1','arc:maintenance:view','fa fa-cogs','admin',NOW()
+WHERE NOT EXISTS(SELECT 1 FROM sys_menu WHERE perms='arc:maintenance:view');
+INSERT INTO sys_menu(menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time)
+SELECT x.label,p.menu_id,x.n,'#','','F','0','1',x.perm,'#','admin',NOW() FROM (
+ SELECT '配置维护' label,1 n,'arc:maintenance:config' perm UNION ALL
+ SELECT '执行备份',2,'arc:maintenance:backup' UNION ALL SELECT '校验备份',3,'arc:maintenance:verify' UNION ALL
+ SELECT '执行恢复',4,'arc:maintenance:restore' UNION ALL SELECT '核准恢复',5,'arc:maintenance:approve' UNION ALL
+ SELECT '执行巡检',6,'arc:maintenance:inspect' UNION ALL SELECT '处理异常',7,'arc:maintenance:resolve' UNION ALL
+ SELECT '导出维护记录',8,'arc:maintenance:export' UNION ALL SELECT '打印维护记录',9,'arc:maintenance:print'
+) x CROSS JOIN (SELECT MIN(menu_id) menu_id FROM sys_menu WHERE perms='arc:maintenance:view') p
+WHERE NOT EXISTS(SELECT 1 FROM sys_menu WHERE perms=x.perm);
+INSERT INTO sys_role_menu(role_id,menu_id)
+SELECT r.role_id,m.menu_id FROM sys_role r JOIN sys_menu m ON m.perms LIKE 'arc:maintenance:%'
+WHERE (r.role_key='arc_system' OR (r.role_key='arc_auditor' AND m.perms IN ('arc:maintenance:view','arc:maintenance:export','arc:maintenance:print')))
+AND NOT EXISTS(SELECT 1 FROM sys_role_menu rm WHERE rm.role_id=r.role_id AND rm.menu_id=m.menu_id);
+
+
+
+-- M14 日志管理表、视图及岗位菜单
 CREATE TABLE IF NOT EXISTS arc_runtime_log (
     log_id BIGINT PRIMARY KEY AUTO_INCREMENT,
     title VARCHAR(200) NOT NULL,
@@ -2171,8 +2618,8 @@ CREATE TABLE IF NOT EXISTS arc_log_policy (
     retention_days INT NOT NULL DEFAULT 180,
     auto_clean TINYINT NOT NULL DEFAULT 1
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- 仅补缺省策略与清理计划，保留管理员已有设置。
 INSERT IGNORE INTO arc_log_policy VALUES(1,180,1);
-UPDATE arc_log_policy SET auto_clean=1 WHERE policy_id=1;
 
 CREATE TABLE IF NOT EXISTS arc_log_cleanup (
     cleanup_id BIGINT PRIMARY KEY AUTO_INCREMENT,
@@ -2290,4 +2737,181 @@ DELETE FROM sys_menu WHERE menu_id IN (1039,1040,1041,1042,1043,1044,1045,1046);
 INSERT INTO sys_job(job_name,job_group,invoke_target,cron_expression,misfire_policy,concurrent,status,create_by,create_time,remark)
 SELECT '过期日志清理','SYSTEM','archiveLogTask.clean','0 0 3 * * ?','3','1','0','admin',NOW(),'按日志保存策略自动清理'
 WHERE NOT EXISTS(SELECT 1 FROM sys_job WHERE invoke_target='archiveLogTask.clean');
-UPDATE sys_job SET cron_expression='0 0 3 * * ?',remark='按日志保存策略自动清理' WHERE invoke_target='archiveLogTask.clean';
+
+-- M18 第三方只读档案接口
+-- 已有库增量脚本，可重复执行；不自动给普通角色分配接口管理权限。
+CREATE TABLE IF NOT EXISTS arc_api_client (
+    client_id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    client_code VARCHAR(48) NOT NULL,
+    client_name VARCHAR(80) NOT NULL,
+    user_id BIGINT NOT NULL,
+    contact VARCHAR(80) NOT NULL DEFAULT '',
+    allowed_apis VARCHAR(200) NOT NULL,
+    expires_at DATETIME NULL,
+    status VARCHAR(16) NOT NULL DEFAULT 'disabled',
+    remark VARCHAR(500) NOT NULL DEFAULT '',
+    token_digest CHAR(64) NULL,
+    key_version INT NOT NULL DEFAULT 0,
+    revision INT NOT NULL DEFAULT 1,
+    create_by VARCHAR(64) NOT NULL,
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_by VARCHAR(64),
+    update_time DATETIME,
+    UNIQUE KEY uk_api_client_code(client_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS arc_api_call (
+    call_id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    client_code VARCHAR(48) NOT NULL,
+    client_name VARCHAR(80) NOT NULL DEFAULT '',
+    api_code VARCHAR(32) NOT NULL,
+    actor_id BIGINT NULL,
+    archive_id BIGINT NULL,
+    http_status INT NOT NULL,
+    result VARCHAR(16) NOT NULL,
+    duration_ms BIGINT NOT NULL,
+    remote_ip VARCHAR(64) NOT NULL DEFAULT '',
+    reason VARCHAR(200) NOT NULL DEFAULT '',
+    source VARCHAR(16) NOT NULL DEFAULT 'live',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_api_call_time(create_time),
+    KEY idx_api_call_client(client_code,create_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT INTO sys_menu(menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time)
+SELECT '第三方档案接口',p.parent_id,18,'/records/open-api','menuItem','C','0','1','archiveApiView','fa fa-exchange','admin',NOW()
+FROM (SELECT parent_id FROM sys_menu WHERE url='/records/register' ORDER BY menu_id LIMIT 1) p
+WHERE NOT EXISTS(SELECT 1 FROM sys_menu WHERE url='/records/open-api');
+
+INSERT INTO sys_menu(menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time)
+SELECT a.name,p.menu_id,a.n,'#','','F','0','1',a.perms,'#','admin',NOW()
+FROM (SELECT '维护调用方' name,1 n,'archiveApiManage' perms
+      UNION ALL SELECT '导入导出清单',2,'archiveApiExport') a
+JOIN (SELECT menu_id FROM sys_menu WHERE url='/records/open-api' ORDER BY menu_id LIMIT 1) p
+WHERE NOT EXISTS(SELECT 1 FROM sys_menu WHERE perms=a.perms);
+
+-- 全部菜单安装后补齐岗位及父目录权限
+START TRANSACTION;
+-- 只绑定当前已存在的菜单。未实现模块不凭空增加可执行业务入口。
+INSERT INTO sys_role_menu(role_id,menu_id)
+SELECT r.role_id,m.menu_id FROM sys_role r JOIN sys_menu m ON (
+ (r.role_key IN ('arc_user','arc_archivist') AND m.perms IN (
+ 'archiveWorkbench','archiveQuery','archiveSearch','archiveAdd','archiveEdit','archiveDelete','archiveView',
+ 'archiveImport','archiveExport','archivePrint','archiveSubmit','archiveFileView','archiveFileUpload',
+ 'archiveFileDelete','archiveFilePreview','archiveFileDownload','archiveFilePrint'))
+ OR (r.role_key='arc_archivist' AND m.perms IN ('archiveArchivingQuery','archiveArchivingSubmit',
+ 'archiveArchivingReturn','archiveBatchQuery','archiveLocationQuery','archiveLocationManage',
+  'archiveOcrRead','archiveOcrSubmit','archiveOcrCorrect','archiveOcrExport',
+  'arc:category:view','arc:category:manage','arc:meta:view','arc:meta:manage'))
+ OR (r.role_key='arc_system' AND m.perms IN ('arc:permission:view','arc:permission:manage',
+ 'arc:permission:import','arc:permission:export','arc:permission:print','arc:permission:audit',
+ 'arc:account:view','arc:account:manage','arc:account:export',
+ 'system:dept:view','system:dept:list','system:dept:add','system:dept:edit','system:dept:remove',
+ 'system:role:view','system:role:list','system:role:add','system:role:edit',
+ 'archiveLocationQuery','archiveLocationManage','arc:category:view','arc:category:manage','arc:meta:view','arc:meta:manage'))
+ OR (r.role_key='arc_auditor' AND m.perms IN ('arc:permission:view','arc:permission:export',
+ 'arc:permission:print','arc:permission:audit','monitor:operlog:view','monitor:operlog:list',
+ 'monitor:operlog:detail','monitor:operlog:export','monitor:logininfor:view','monitor:logininfor:list','monitor:logininfor:export'))
+) WHERE NOT EXISTS(SELECT 1 FROM sys_role_menu rm WHERE rm.role_id=r.role_id AND rm.menu_id=m.menu_id);
+INSERT INTO sys_role_menu(role_id,menu_id)
+SELECT DISTINCT rm.role_id,@account_permission_root
+FROM sys_role_menu rm JOIN sys_menu m ON m.menu_id=rm.menu_id
+WHERE m.parent_id=@account_permission_root AND m.menu_type='C'
+AND NOT EXISTS(SELECT 1 FROM sys_role_menu old WHERE old.role_id=rm.role_id AND old.menu_id=@account_permission_root);
+COMMIT;
+
+-- ================= M13 ACCOUNTS BEGIN =================
+-- M13四岗位演示账号初始化，MySQL 8
+-- 四岗位开发账号在上方账号字段、业务角色与菜单安装完成后初始化
+-- 空库使用setup_qrs.sql，其中已合并本脚本，无需重复执行
+-- 密码为用户名+123：user123、archivist123、system123、auditor123
+-- 只创建不存在的登录账号，不重置已有账号密码或角色，不生成档案范围授权
+-- 角色键保留arc_前缀，登录账号不带前缀
+
+START TRANSACTION;
+CREATE TEMPORARY TABLE account_seed (
+    login_name VARCHAR(30),
+    user_name VARCHAR(30),
+    user_no VARCHAR(64),
+    role_key VARCHAR(100),
+    salt VARCHAR(6),
+    clearance VARCHAR(20),
+    archivist CHAR(1)
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+INSERT INTO account_seed VALUES
+('user','普通用户','USER','arc_user','u8K2p4','0','0'),
+('archivist','档案管理员','ARCHIVIST','arc_archivist','a7H3q5','0','1'),
+('system','系统管理员','SYSTEM','arc_system','s6J4r8','','0'),
+('auditor','安全审计员','AUDITOR','arc_auditor','d5L9t2','','0');
+
+-- 缺少有效岗位或部门时不创建，已有同名账号保持原样
+DELETE s FROM account_seed s
+WHERE EXISTS (SELECT 1 FROM sys_user u
+              WHERE u.login_name COLLATE utf8mb4_general_ci=s.login_name)
+   OR NOT EXISTS (SELECT 1 FROM sys_role r
+                  WHERE r.role_key COLLATE utf8mb4_general_ci=s.role_key AND r.status='0' AND r.del_flag='0')
+   OR NOT EXISTS (SELECT 1 FROM sys_dept WHERE dept_id=100 AND status='0' AND del_flag='0');
+
+INSERT INTO sys_user (user_no,dept_id,login_name,user_name,user_type,password,salt,
+    status,del_flag,pwd_update_date,create_by,create_time,remark,arc_archivist,arc_secret_level)
+SELECT user_no,100,login_name,user_name,'00',MD5(CONCAT(login_name,login_name,'123',salt)),salt,
+    '0','0',NOW(),'account_init',NOW(),'M13四岗位演示账号',archivist,clearance
+FROM account_seed;
+
+INSERT INTO sys_user_role (user_id,role_id)
+SELECT u.user_id,r.role_id FROM account_seed s
+JOIN sys_user u ON u.login_name COLLATE utf8mb4_general_ci=s.login_name
+JOIN sys_role r ON r.role_key COLLATE utf8mb4_general_ci=s.role_key
+WHERE r.status='0' AND r.del_flag='0';
+
+INSERT INTO arc_permission_grant_history
+    (grant_id,event_type,before_json,after_json,actor_id,actor_name,reason)
+SELECT NULL,'IDENTITY_MAINTENANCE',NULL,
+    JSON_OBJECT('userId',u.user_id,'loginName',u.login_name,'roleKey',s.role_key,
+                'deptId',100,'secret',s.clearance),
+    0,'account_init','初始化四岗位演示账号'
+FROM account_seed s JOIN sys_user u ON u.login_name COLLATE utf8mb4_general_ci=s.login_name;
+
+DROP TEMPORARY TABLE account_seed;
+COMMIT;
+
+SELECT u.user_id,u.login_name,u.user_name,r.role_key
+FROM sys_user u JOIN sys_user_role ur ON ur.user_id=u.user_id
+JOIN sys_role r ON r.role_id=ur.role_id
+WHERE u.login_name IN ('user','archivist','system','auditor')
+ORDER BY u.user_id;
+
+-- ================= M13 ACCOUNTS END =================
+-- M13：只保留 arc_user（普通用户），移除旧 common（普通角色）。可重复执行。
+-- 不复制 common 的菜单或部门数据范围，避免扩大普通用户权限。
+START TRANSACTION;
+SET @ordinary_role = (SELECT MIN(role_id) FROM sys_role
+    WHERE role_key='arc_user' AND status='0' AND del_flag='0');
+INSERT INTO sys_user_role(user_id,role_id)
+SELECT DISTINCT ur.user_id,@ordinary_role FROM sys_user_role ur
+JOIN sys_role r ON r.role_id=ur.role_id
+WHERE r.role_key='common' AND @ordinary_role IS NOT NULL
+AND NOT EXISTS(SELECT 1 FROM sys_user_role existing
+    WHERE existing.user_id=ur.user_id AND existing.role_id=@ordinary_role);
+-- 保留旧角色授权的完整范围元组，并记录迁移前后快照。
+INSERT INTO arc_permission_grant_history
+    (grant_id,event_type,before_json,after_json,actor_id,actor_name,reason)
+SELECT g.grant_id,'ROLE_MERGE',
+    JSON_OBJECT('subjectType','ROLE','subjectId',g.subject_id),
+    JSON_OBJECT('subjectType','ROLE','subjectId',@ordinary_role),
+    0,'m13_role_migration','普通角色合并到普通用户，原授权范围和状态保持不变'
+FROM arc_permission_grant g JOIN sys_role r ON r.role_id=g.subject_id
+WHERE g.subject_type='ROLE' AND r.role_key='common' AND @ordinary_role IS NOT NULL;
+UPDATE arc_permission_grant g JOIN sys_role r ON r.role_id=g.subject_id
+SET g.subject_id=@ordinary_role,g.update_by='m13_role_migration'
+WHERE g.subject_type='ROLE' AND r.role_key='common' AND @ordinary_role IS NOT NULL;
+DELETE ur FROM sys_user_role ur JOIN sys_role r ON r.role_id=ur.role_id
+WHERE r.role_key='common' AND @ordinary_role IS NOT NULL;
+DELETE rm FROM sys_role_menu rm JOIN sys_role r ON r.role_id=rm.role_id
+WHERE r.role_key='common' AND @ordinary_role IS NOT NULL;
+DELETE rd FROM sys_role_dept rd JOIN sys_role r ON r.role_id=rd.role_id
+WHERE r.role_key='common' AND @ordinary_role IS NOT NULL;
+DELETE FROM sys_role WHERE role_key='common' AND @ordinary_role IS NOT NULL;
+COMMIT;
+-- 执行后重新登录刷新角色及菜单缓存。

@@ -30,6 +30,10 @@ import org.springframework.transaction.annotation.Transactional;
 /** M10 归档与库位：待归档校验、批量归档、退回补正、批次台账。 */
 @Service
 public class ArchiveArchivingService {
+    private ArchiveSettingsService maintenanceSettings;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setMaintenanceSettings(ArchiveSettingsService settings) {this.maintenanceSettings=settings;}
+
     public static final String DRAFT = "DRAFT";
     public static final String SUBMITTED = "SUBMITTED";
     public static final String ARCHIVED = "ARCHIVED";
@@ -217,7 +221,8 @@ public class ArchiveArchivingService {
         items.add(new CheckItem("RETENTION", "保管期限可识别", retention.recognized(),
             retention.recognized() ? retention.display() : retention.message()));
         long fileCount = countFiles(record.getArchiveId());
-        items.add(new CheckItem("FILE", "至少一个附件", fileCount > 0, "附件 " + fileCount + " 个"));
+        int minimum=maintenanceSettings==null?1:maintenanceSettings.values("archiving").getIntValue("minimumFiles");
+        items.add(new CheckItem("FILE", "附件数量达标", fileCount >= minimum, "附件 " + fileCount + " 个，至少 " + minimum + " 个"));
         return items;
     }
 
@@ -325,7 +330,7 @@ public class ArchiveArchivingService {
                 record.getVersion() == null ? 0 : record.getVersion(), batchId, source, result,
                 checks.size(), failCount, writeItems(checks), actorId, actor);
         } catch (DataAccessException e) {
-            log.warn("校验报告未落库（请执行 sql/setup_qrs.sql 的 M10 校验报告建表段）：archiveId={}",
+            log.warn("校验报告未落库（请执行 sql/upgrade_qrs.sql 的归档校验报告段）：archiveId={}",
                 record.getArchiveId(), e);
         }
     }
@@ -356,7 +361,7 @@ public class ArchiveArchivingService {
                 + "from arc_archive_check_report where archive_id=? order by report_id desc limit ?",
                 REPORT_ROW, archiveId, Math.max(1, Math.min(limit, 200)));
         } catch (DataAccessException e) {
-            log.warn("读取校验报告失败（请执行 sql/setup_qrs.sql 的 M10 校验报告建表段）：archiveId={}", archiveId, e);
+            log.warn("读取校验报告失败（请执行 sql/upgrade_qrs.sql 的归档校验报告段）：archiveId={}", archiveId, e);
             return Collections.emptyList();
         }
     }
@@ -372,7 +377,7 @@ public class ArchiveArchivingService {
                 (RowCallbackHandler) rs -> states.put(rs.getLong("archive_id"), rs.getString("report_result")),
                 archiveIds.toArray());
         } catch (DataAccessException e) {
-            log.warn("读取校验状态失败（请执行 sql/setup_qrs.sql 的 M10 校验报告建表段）：{}", e.getMessage());
+            log.warn("读取校验状态失败（请执行 sql/upgrade_qrs.sql 的归档校验报告段）：{}", e.getMessage());
         }
         return states;
     }
@@ -394,7 +399,7 @@ public class ArchiveArchivingService {
                     reports.put(row.archiveId(), row);
                 }, archiveIds.toArray());
         } catch (DataAccessException e) {
-            log.warn("批量读取校验报告失败（请执行 sql/setup_qrs.sql 的 M10 校验报告建表段）：{}", e.getMessage());
+            log.warn("批量读取校验报告失败（请执行 sql/upgrade_qrs.sql 的归档校验报告段）：{}", e.getMessage());
         }
         return reports;
     }
@@ -1019,7 +1024,7 @@ public class ArchiveArchivingService {
                     nullSafe(rs.getString("location_path"))));
             }, archiveIds.toArray());
         } catch (DataAccessException e) {
-            log.warn("读取归档属性失败（请执行 sql/setup_qrs.sql 的 M10 阶段2 迁移段）：{}", e.getMessage());
+            log.warn("读取归档属性失败（请执行 sql/upgrade_qrs.sql 的 M10 阶段2 迁移段）：{}", e.getMessage());
         }
         return facts;
     }
@@ -1038,7 +1043,7 @@ public class ArchiveArchivingService {
                     new BatchFacts(nullSafe(rs.getString("source_type")), nullSafe(rs.getString("source_ref")),
                         nullSafe(rs.getString("location_code")))), batchIds.toArray());
         } catch (DataAccessException e) {
-            log.warn("读取批次来源失败（请执行 sql/setup_qrs.sql 的 M10 阶段2 迁移段）：{}", e.getMessage());
+            log.warn("读取批次来源失败（请执行 sql/upgrade_qrs.sql 的 M10 阶段2 迁移段）：{}", e.getMessage());
         }
         return facts;
     }

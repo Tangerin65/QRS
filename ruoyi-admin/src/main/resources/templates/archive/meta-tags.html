@@ -1,13 +1,309 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="csrf-token" th:content="${session.csrf_token}"><title>档案标签</title><link rel="stylesheet" th:href="@{/css/archive/catalog.css}"><link rel="stylesheet" th:href="@{/css/archive/meta-management.css}"><script defer th:src="@{/js/archive/meta-tools.js}"></script><script defer th:src="@{/js/archive/meta-tags.js}"></script></head>
-<body th:attr="data-base=@{/archive/meta-template/},data-manage=${canManage}"><main class="workspace">
-<header class="page-header"><div><h1>档案标签</h1><p>维护统一标签，登记档案时可选择多个标签。</p></div><a class="button" th:href="@{/archive/meta-template}">返回元数据模板</a></header>
-<section class="panel management-panel"><form id="tag-filters" class="filters"><label>标签名称<input name="keyword" maxlength="64" placeholder="输入关键词"></label><label>状态<select name="enabled"><option value="">全部</option><option value="true">启用</option><option value="false">停用</option></select></label><label>排序<select name="sort"><option value="name">名称升序</option><option value="nameDesc">名称降序</option><option value="state">状态</option></select></label><button class="button primary" type="submit">查询</button><button class="button" type="reset">重置</button></form>
-<div class="filters"><button class="button primary" id="tag-add" th:if="${canManage}" type="button">新增标签</button><button class="button" id="tag-import-open" th:if="${canManage}" type="button">导入标签</button><a class="button" th:href="@{/archive/meta-template/tags/export(form=true)}">下载导入模板</a><button class="button" id="tag-export" type="button">导出查询结果</button><button class="button" id="tag-print" type="button">打印预览</button><span id="tag-count" role="status"></span></div>
-<p class="feedback" id="tag-feedback" role="status" hidden></p><div class="content"><table><thead><tr><th>标签名称</th><th>颜色</th><th>状态</th><th>操作</th></tr></thead><tbody id="tag-list"></tbody></table></div><div class="pagination"><button class="button" id="tag-prev" type="button">上一页</button><span id="tag-page"></span><button class="button" id="tag-next" type="button">下一页</button></div></section>
-<section class="meta-chart-grid" aria-label="标签查询统计"><article class="panel"><h2>标签状态分布</h2><div id="tag-state-chart"></div></article><article class="panel"><h2>标签颜色分布</h2><div id="tag-color-chart"></div></article></section>
-<dialog id="tag-dialog"><form id="tag-form"><header class="dialog-header"><h2 id="tag-dialog-title">新增标签</h2><button class="button" data-close="tag-dialog" type="button">关闭</button></header><div class="dialog-body"><label>名称<input name="name" required maxlength="64"></label><label>颜色<select name="color"><option value="green">绿色</option><option value="blue">蓝色</option><option value="orange">橙色</option><option value="purple">紫色</option><option value="red">红色</option><option value="gray">灰色</option></select></label><label>状态<select name="enabled"><option value="true">启用</option><option value="false">停用</option></select></label><p>停用后不再用于新增关联，已有档案保留该标签。</p><p id="tag-form-feedback" class="feedback" role="status" hidden></p></div><footer class="dialog-footer"><button class="button primary" type="submit">保存标签</button></footer></form></dialog>
-<dialog id="tag-import-dialog"><form id="tag-import-form"><header class="dialog-header"><h2>导入标签</h2><button class="button" data-close="tag-import-dialog" type="button">关闭</button></header><div class="dialog-body"><label>Excel文件<input name="file" type="file" accept=".xlsx,.xls" required></label><p>按下载模板填写。标签名称重复或记录无效时整批不导入。</p><p id="tag-import-feedback" class="feedback" role="status" hidden></p></div><footer class="dialog-footer"><button class="button primary" type="submit">校验并导入</button></footer></form></dialog>
-<dialog id="tag-detail-dialog"><header class="dialog-header"><h2>标签详情</h2><button class="button" data-close="tag-detail-dialog" type="button">关闭</button></header><div class="dialog-body" id="tag-detail-content"></div><footer class="dialog-footer"><button class="button" id="tag-first" type="button">首条</button><button class="button" id="tag-before" type="button">上一条</button><button class="button" id="tag-after" type="button">下一条</button><button class="button" id="tag-last" type="button">末条</button><button class="button" id="tag-detail-print" type="button">打印</button><button class="button" id="tag-detail-export" type="button">导出</button></footer></dialog>
-</main></body></html>
+ <head>
+  <th:block th:include="include :: header('档案标签')">
+  </th:block>
+  <link rel="stylesheet" th:href="@{/css/archive/config.css(v='20261206-coordinated')}"/>
+ </head>
+ <body class="gray-bg archive-config-page" th:attr="data-base=@{/archive/meta-template/},data-manage=${canManage}">
+  <main class="workspace">
+   <header class="config-heading">
+    <div>
+     <h1>
+      档案标签
+     </h1>
+    </div>
+    <div class="actions">
+     <a class="btn btn-default btn-sm" th:href="@{/archive/catalog}" th:if="${canViewCatalog}">
+      返回分类管理
+     </a>
+     <a class="btn btn-default btn-sm" th:href="@{/archive/meta-template}" th:text="${canViewCatalog ? '元数据模板' : '返回模板清单'}">
+      返回模板清单
+     </a>
+    </div>
+   </header>
+   <ul class="nav nav-tabs" role="tablist">
+    <li class="active">
+     <a aria-controls="tag-manage" data-toggle="tab" href="#tag-manage" id="tag-manage-tab" role="tab">
+      标签管理
+     </a>
+    </li>
+    <li>
+     <a aria-controls="tag-statistics" data-toggle="tab" href="#tag-statistics" id="tag-statistics-tab" role="tab">
+      标签统计
+     </a>
+    </li>
+   </ul>
+   <div class="tab-content">
+    <section aria-labelledby="tag-manage-tab" class="tab-pane active" id="tag-manage" role="tabpanel">
+     <form class="config-filters search-collapse" id="tag-filters">
+      <label>
+       <span class="filter-label">
+        标签名称：
+       </span>
+       <input class="form-control input-sm" maxlength="64" name="keyword" placeholder="输入关键词"/>
+      </label>
+      <label>
+       <span class="filter-label">
+        状态：
+       </span>
+       <select class="form-control input-sm" name="enabled">
+        <option value="">
+         全部
+        </option>
+        <option value="true">
+         启用
+        </option>
+        <option value="false">
+         停用
+        </option>
+       </select>
+      </label>
+      <label>
+       <span class="filter-label">
+        排序：
+       </span>
+       <select class="form-control input-sm" name="sort">
+        <option value="name">
+         名称升序
+        </option>
+        <option value="nameDesc">
+         名称降序
+        </option>
+        <option value="state">
+         状态
+        </option>
+       </select>
+      </label>
+      <div class="filter-actions">
+       <button class="btn btn-success btn-sm" type="submit">
+        搜索
+       </button>
+       <button class="btn btn-default btn-sm" type="reset">
+        重置
+       </button>
+      </div>
+     </form>
+     <div class="select-table config-list-card">
+      <div class="config-toolbar">
+       <button class="btn btn-success btn-sm" id="tag-add" th:if="${canManage}" type="button">
+        新增标签
+       </button>
+       <button class="btn btn-default btn-sm" id="tag-import-open" th:if="${canManage}" type="button">
+        导入标签
+       </button>
+       <a class="btn btn-default btn-sm" th:href="@{/archive/meta-template/tags/export(form=true)}">
+        下载导入模板
+       </a>
+       <button class="btn btn-default btn-sm" id="tag-export" type="button">
+        导出查询结果
+       </button>
+       <button class="btn btn-default btn-sm" id="tag-print" type="button">
+        打印预览
+       </button>
+       <span id="tag-count" role="status">
+       </span>
+      </div>
+      <p class="feedback" hidden="" id="tag-feedback" role="status">
+      </p>
+      <div class="content">
+       <table class="table table-hover config-table">
+        <thead>
+         <tr>
+          <th>
+           标签名称
+          </th>
+          <th>
+           颜色
+          </th>
+          <th>
+           状态
+          </th>
+          <th>
+           操作
+          </th>
+         </tr>
+        </thead>
+        <tbody id="tag-list">
+        </tbody>
+       </table>
+      </div>
+      <div class="config-pagination">
+       <button class="btn btn-default btn-sm" id="tag-prev" type="button">
+        上一页
+       </button>
+       <span id="tag-page">
+       </span>
+       <button class="btn btn-default btn-sm" id="tag-next" type="button">
+        下一页
+       </button>
+      </div>
+     </div>
+    </section>
+    <section aria-labelledby="tag-statistics-tab" class="tab-pane" id="tag-statistics" role="tabpanel">
+     <section aria-label="标签查询统计" class="meta-chart-grid">
+      <article class="panel panel-default">
+       <h2>
+        标签状态分布
+       </h2>
+       <div id="tag-state-chart">
+       </div>
+      </article>
+      <article class="panel panel-default">
+       <h2>
+        标签颜色分布
+       </h2>
+       <div id="tag-color-chart">
+       </div>
+      </article>
+     </section>
+    </section>
+   </div>
+   <div class="modal fade config-modal" id="tag-dialog" role="dialog" tabindex="-1">
+    <div class="modal-dialog" role="document">
+     <div class="modal-content">
+      <form id="tag-form">
+       <header class="modal-header">
+        <button aria-label="关闭" class="close" data-close="tag-dialog" type="button">
+         ×
+        </button>
+        <h4 class="modal-title" id="tag-dialog-title">
+         新增标签
+        </h4>
+       </header>
+       <div class="modal-body">
+        <label>
+         名称
+         <span aria-hidden="true" class="text-danger">
+          *
+         </span>
+         <input class="form-control input-sm" maxlength="64" name="name" required=""/>
+        </label>
+        <label>
+         颜色
+         <select class="form-control input-sm" name="color">
+          <option value="green">
+           绿色
+          </option>
+          <option value="blue">
+           蓝色
+          </option>
+          <option value="orange">
+           橙色
+          </option>
+          <option value="purple">
+           紫色
+          </option>
+          <option value="red">
+           红色
+          </option>
+          <option value="gray">
+           灰色
+          </option>
+         </select>
+        </label>
+        <label>
+         状态
+         <select class="form-control input-sm" name="enabled">
+          <option value="true">
+           启用
+          </option>
+          <option value="false">
+           停用
+          </option>
+         </select>
+        </label>
+        <p class="feedback" hidden="" id="tag-form-feedback" role="status">
+        </p>
+       </div>
+       <footer class="modal-footer">
+        <button class="btn btn-success btn-sm" type="submit">
+         保存标签
+        </button>
+       </footer>
+      </form>
+     </div>
+    </div>
+   </div>
+   <div class="modal fade config-modal" id="tag-import-dialog" role="dialog" tabindex="-1">
+    <div class="modal-dialog" role="document">
+     <div class="modal-content">
+      <form id="tag-import-form">
+       <header class="modal-header">
+        <button aria-label="关闭" class="close" data-close="tag-import-dialog" type="button">
+         ×
+        </button>
+        <h4 class="modal-title">
+         导入标签
+        </h4>
+       </header>
+       <div class="modal-body">
+        <label>
+         Excel文件
+         <span aria-hidden="true" class="text-danger">
+          *
+         </span>
+         <input accept=".xlsx,.xls" class="form-control input-sm" name="file" required="" type="file"/>
+        </label>
+        <p>
+         按下载模板填写，错误时整批不导入。
+        </p>
+        <p class="feedback" hidden="" id="tag-import-feedback" role="status">
+        </p>
+       </div>
+       <footer class="modal-footer">
+        <button class="btn btn-success btn-sm" type="submit">
+         校验并导入
+        </button>
+       </footer>
+      </form>
+     </div>
+    </div>
+   </div>
+   <div class="modal fade config-modal" id="tag-detail-dialog" role="dialog" tabindex="-1">
+    <div class="modal-dialog" role="document">
+     <div class="modal-content">
+      <header class="modal-header">
+       <button aria-label="关闭" class="close" data-close="tag-detail-dialog" type="button">
+        ×
+       </button>
+       <h4 class="modal-title">
+        标签详情
+       </h4>
+      </header>
+      <div class="modal-body" id="tag-detail-content">
+      </div>
+      <footer class="modal-footer">
+       <button class="btn btn-default btn-sm" id="tag-first" type="button">
+        首条
+       </button>
+       <button class="btn btn-default btn-sm" id="tag-before" type="button">
+        上一条
+       </button>
+       <button class="btn btn-default btn-sm" id="tag-after" type="button">
+        下一条
+       </button>
+       <button class="btn btn-default btn-sm" id="tag-last" type="button">
+        末条
+       </button>
+       <button class="btn btn-default btn-sm" id="tag-detail-print" type="button">
+        打印
+       </button>
+       <button class="btn btn-default btn-sm" id="tag-detail-export" type="button">
+        导出
+       </button>
+      </footer>
+     </div>
+    </div>
+   </div>
+  </main>
+  <th:block th:include="include :: footer">
+  </th:block>
+  <script th:src="@{/js/archive/config.js(v='20261206-coordinated')}">
+  </script>
+  <script th:src="@{/js/archive/meta-tools.js(v='20261206-coordinated')}">
+  </script>
+  <script th:src="@{/js/archive/meta-tags.js(v='20261206-coordinated')}">
+  </script>
+ </body>
+</html>

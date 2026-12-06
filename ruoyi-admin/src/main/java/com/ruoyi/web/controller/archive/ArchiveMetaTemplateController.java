@@ -65,6 +65,18 @@ public class ArchiveMetaTemplateController extends BaseController {
     @GetMapping
     @RequiresPermissions(VIEW)
     public String page(Model model) {
+        pageModel(model);
+        return "archive/meta-template";
+    }
+
+    @GetMapping("/edit")
+    @RequiresPermissions(VIEW)
+    public String editPage(Model model) {
+        pageModel(model);
+        return "archive/meta-template-edit";
+    }
+
+    private void pageModel(Model model) {
         var subject = SecurityUtils.getSubject();
         var session = subject.getSession();
         if (session.getAttribute(ShiroConstants.CSRF_TOKEN) == null) {
@@ -75,7 +87,7 @@ public class ArchiveMetaTemplateController extends BaseController {
         model.addAttribute("canExportArchives", subject.isPermitted("archiveQuery") && subject.isPermitted("archiveExport"));
         model.addAttribute("canPrintArchives", subject.isPermitted("archiveQuery") && subject.isPermitted("archivePrint"));
         model.addAttribute("categories", catalog.registrationChoices("", categoryScope()));
-        return "archive/meta-template";
+        model.addAttribute("canViewCatalog", subject.isPermitted("arc:category:view"));
     }
 
     @GetMapping("/categories/{categoryId}")

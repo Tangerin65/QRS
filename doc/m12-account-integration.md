@@ -8,13 +8,8 @@
 
 环境：JDK 17、Maven、MySQL 8。
 
-1. 空库先依次导入 `sql/ry_20260319.sql`、`sql/quartz.sql`、`sql/records_framework_001.sql`。
-2. 执行本模块两个脚本，**顺序不能反**：
-   - `sql/m12_account_001.sql`：给 `sys_user` 增补档案业务字段与用户编号，并建 `wx_binding` 表。
-   - `sql/m12_account_menu.sql`：菜单与权限点。
-
-   两个脚本都可重复执行（DDL 用 `information_schema` 判断、菜单用 `WHERE NOT EXISTS` 防重），
-   重复执行不会报错，也不会产生重复菜单。
+1. 新空库完整执行 `sql/setup_qrs.sql`。
+2. 已有项目库备份后执行 `sql/upgrade_qrs.sql`，账号字段、微信绑定表和账号菜单均已包含，无需再逐个运行模块脚本。具体步骤参见 [数据库说明](../sql/README.md)。
 3. 构建并启动：
 
    ~~~powershell

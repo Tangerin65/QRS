@@ -4,7 +4,7 @@
 
 ## 部署
 
-已有数据库先确认最新 dev 的 M01、M02、M13 迁移及 `sql/arc_m02_version_use.sql` 已执行，再执行 `sql/m06_reading.sql`。该增量脚本可重复运行，不清空档案、版本或既有规则；不要在已有库重跑 `setup_qrs.sql`。检索正文现在也受 M06 格式规则约束，因此升级时须一并执行 M06 脚本。
+新空库执行 `sql/setup_qrs.sql`；已有项目库备份后执行 `sql/upgrade_qrs.sql`，其中已包含 M01、M02、M13 与 M06 的依赖顺序和阅览表结构。升级可重复执行，不清空档案、版本或既有规则。具体步骤参见 [数据库说明](../sql/README.md)。
 
 附件继续使用 `archive.file-root`。预览件使用独立的 `archive.preview-root`，默认是附件目录旁的 `archivePreviews`。两个目录均须放在私有位置，不配置为静态资源或公开下载目录。运行账号应具有相应读写权限。中文阅读副本和水印使用操作系统中文字体；Windows 使用 Microsoft YaHei，其他系统需安装可用中文字体。
 

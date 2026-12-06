@@ -4,7 +4,7 @@
 
 ## 安装与初始化
 
-1. 空库初始化只跑一个脚本：`sql/setup_qrs.sql`（含若依系统表、M01/M02/M03、M10 六张表与菜单、`arc_archive` 的阶段1/阶段2 归档列）。脚本开头的建表已包含全部列，条件 ALTER 在空库上自动跳过。
+1. 空库初始化只跑一个脚本：`sql/setup_qrs.sql`（含若依、Quartz 及当前业务表与菜单，包含 `arc_archive` 的阶段1/阶段2归档列）。脚本开头的建表已包含全部列，条件 ALTER 在空库上自动跳过。
 2. 已有库不要重跑全量脚本（含删表重建），按顺序跑脚本内的幂等迁移块即可：
    - `-- M10归档字段迁移`：给 `arc_archive` 补 `archive_date`、`retention_end_date`、`location_id` 与两个索引；
    - `-- M10阶段2归档属性迁移`：给 `arc_archive` 补 `storage_media`、`electronic_location`、`archived_by`、`archive_batch_id` 与 `idx_arc_archive_batch`；
@@ -94,7 +94,7 @@ retention_end_date = NULL                 （永久）
 | 初始化脚本 | 键值示例 | 说明 |
 | --- | --- | --- |
 | `sql/setup_qrs.sql` | `PERMANENT`、`Y30` | 标签为 `永久`/`30年`，按标签解析 |
-| `sql/arc_m01_dictionary.sql` | `1`=永久、`2`=30年 … `10`=50年 | 同上，键值不同不影响识别 |
+| 历史 M01 字典 | `1`=永久、`2`=30年 … `10`=50年 | 同上，键值不同不影响识别 |
 
 不同机器用了不同初始化脚本时，登记出来的 `retention_code` 会不同；上表两种都能正常计算到期日。
 
@@ -105,7 +105,7 @@ retention_end_date = NULL                 （永久）
 ## 保管期限字典约定
 
 - 字典类型固定 `arc_retention_period`，`arc_archive.retention_code` 存的是 `sys_dict_data.dict_value`；识别时只信任同一行的 `dict_label`，不硬编码任何 `dict_value`。
-- `dict_value` 只是键，允许管理员改：仓库种子 `sql/arc_m01_dictionary.sql` 用 `1`..`10`，部分机器用 `PERMANENT`/`Y30`/`Y20`/`Y10`/`Y5`，两种都靠标签解析，互不影响，不要求统一键值。
+- `dict_value` 只是键，允许管理员改：历史 M01 种子使用 `1`..`10`，当前统一脚本使用 `PERMANENT`/`Y30`/`Y20`/`Y10`/`Y5`，两种都靠标签解析，互不影响，不要求统一键值。
 - `dict_label` 约定：永久类必须含「永久」；有限年限必须是阿拉伯数字 +「年」（如 `30年`）。解析容忍 `Y30`、`30`、`30 年` 等写法。
 - 识别顺序：`dict_value` → `dict_label`；键在字典里查不到时退回直接解析编码（兼容字典未初始化或被改的机器）；再退到 `retention_name` 名称快照。
 - 失败分两种提示，便于定位：编码不在字典里 →「字典 arc_retention_period 中不存在该编码 X99」；标签解析不出 →「字典标签无法解析，应为「永久」或阿拉伯数字+年（编码 9，标签 长期）」。
@@ -117,7 +117,7 @@ retention_end_date = NULL                 （永久）
 - 报告记录写入时的 `arc_archive.version`；档案被修改（版本 +1）后旧报告标记「需复检」，页面的「报告」弹窗会提示档案已改版。
 - `submit()` 不复用列表页的旧报告，事务内一律重新校验并写新报告，所以归档结论永远对应当前版本，不存在拿旧报告归档。
 - 失败报告就是「失败项 + 当时取值」的凭据：档案留在待归档并标「待补正」，不自动回草稿；人工「退回补正」仍按需单独操作。
-- 报告表未建时（例如只升了代码没执行迁移），「报告」弹窗显示「校验报告未启用，请在数据库执行 sql/setup_qrs.sql 的 M10 段（arc_archive_check_report）后重试」，不会说成「暂无报告」。
+- 报告表未建时（例如只升了代码没执行迁移），「报告」弹窗显示「校验报告未启用，请在数据库执行 sql/upgrade_qrs.sql（归档校验报告）后重试」，不会说成「暂无报告」。
 - 降级说明：M02 版本变更事件尚不可用，本期按「每次提交前强制复检」实现；M02 能推送版本事件后，再补「版本变更即自动触发复检」，届时可省掉人工点校验。
 
 ## 接口
@@ -201,7 +201,7 @@ mvn -o -pl ruoyi-system -am test "-Dtest=ArchiveArchivingRetentionTest" "-Dsuref
 
 ## 已知边界
 
-- `arc_borrow`（M07）尚未建表（`sql/arc_borrow.sql` 是 M07 的建表脚本，未并入 `sql/setup_qrs.sql`），「无在借」校验暂不生效；建表后在校验项里补一条即可（当前 7 项，补后为 8 项）。
+- `arc_borrow`（M07）已纳入初始化与升级脚本；已有库通过 `sql/upgrade_qrs.sql` 补齐。归档流程是否执行在借校验，以当前归档服务实现为准。
 - `arc_destroy`（M11）尚未建表，校验项「无未结销毁申请」在表不存在时按通过处理，M11 落地后自动生效。
 - 校验报告只覆盖归档校验 7 项；M02 版本事件未接入，版本变更不会自动触发复检，需人工点「校验」或直接提交触发事务内复检。
 - 到期提醒只保留参数位，未挂 ruoyi-quartz 定时任务。

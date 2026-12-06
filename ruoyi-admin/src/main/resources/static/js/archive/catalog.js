@@ -12,16 +12,18 @@ const kinds = {fond:"全宗", category:"分类", collection:"档案集", folder:
 const statuses = {active:"启用", disabled:"停用"};
 const state = {rows:[], all:[], mode:"tree", page:1, params:"", request:0, onSave:null, busy:false, loading:false};
 const pageSize = 15;
+const collapsed = new Set();
 
 function element(tag, text, css) {
     const node = document.createElement(tag);
     if (text !== undefined) node.textContent = text;
     if (css) node.className = css;
+    if (tag === "i") node.setAttribute("aria-hidden", "true");
     return node;
 }
 
 function button(text, click, css = "") {
-    const node = element("button", text, "button " + css);
+    const node = css.includes("tree-toggle") ? element("button",text,"btn btn-default btn-xs tree-toggle") : archiveConfig.actionButton(text,{size:css.includes("small")?"sm":"xs"});
     node.type = "button";
     node.addEventListener("click", click);
     return node;
@@ -101,6 +103,10 @@ function render() {
     byId("metric-total").textContent = state.rows.length;
     byId("metric-active").textContent = active;
     byId("metric-disabled").textContent = state.rows.length - active;
+    if (window.metaTools) {
+        metaTools.chart(byId("catalog-status-chart"),"目录状态",[["启用",active],["停用",state.rows.length-active]]);
+        metaTools.chart(byId("catalog-kind-chart"),"目录类型",Object.entries(kinds).map(([key,label])=>[label,state.rows.filter(row=>row.kind===key).length]));
+    }
     const navigation = byId("pagination");
     navigation.replaceChildren();
     navigation.hidden = true;
@@ -128,7 +134,7 @@ function render() {
 }
 
 function makeTable(rows, interactive) {
-    const table = element("table");
+    const table = element("table", undefined, "table table-bordered table-hover config-table");
     const head = table.createTHead().insertRow();
     for (const label of ["名称","编码","类型","目录路径","状态","显示顺序",...(interactive ? ["操作"] : [])]) {
         const header = element("th",label);
@@ -142,42 +148,64 @@ function makeTable(rows, interactive) {
         for (const value of [row.name,row.code,kinds[row.kind],catalogPath(row,index),statuses[row.status],row.sortOrder]) {
             item.insertCell().textContent = value;
         }
-        if (interactive) item.insertCell().append(button("详情",() => openDetails(row.id),"small"));
+        if (interactive) item.insertCell().append(rowActions(row));
     }
     return table;
 }
 
+function templateEligible(row) {
+    if (section.dataset.templates !== "true" || row.kind !== "category" || row.status !== "active") return false;
+    if (state.all.some(child => child.parentId === row.id && child.kind === "category" && child.status === "active")) return false;
+    const index = new Map(state.all.map(item => [item.id,item])), seen = new Set([row.id]);
+    for (let id = row.parentId; id !== null;) {
+        const parent=index.get(id);
+        if (!parent || seen.has(id) || parent.status !== "active") return false;
+        seen.add(id);id=parent.parentId;
+    }
+    return true;
+}
+function rowActions(row) {
+    const actions=element("div",undefined,"meta-actions");
+    actions.append(button("详情",()=>void openDetails(row.id)));
+    if(canManage)actions.append(button("编辑",()=>openEditor(row)));
+    if(["collection","folder"].includes(row.kind)&&section.dataset.collections==="true")actions.append(button("档案成员",()=>window.archiveCollections.open(row)));
+    if(templateEligible(row)) {
+        const link=element("a",undefined,"btn btn-primary btn-xs");
+        link.append(element("i",undefined,"fa fa-cog"),document.createTextNode(" 配置模板"));
+        archiveConfig.styleButton(link,"配置模板",{size:"xs"});
+        link.href=section.dataset.templateUrl+"?categoryId="+row.id;
+        actions.append(link);
+    }
+    return actions;
+}
 function renderTree() {
-    const visible = new Set(state.rows.map(row => row.id));
-    const index = new Map(state.all.map(row => [row.id,row]));
-    const byParent = new Map();
-    for (const row of state.rows) {
-        const parent = visible.has(row.parentId) ? row.parentId : null;
-        if (!byParent.has(parent)) byParent.set(parent,[]);
-        byParent.get(parent).push(row);
+    const table=element("table",undefined,"table table-bordered table-hover tree-table config-table");
+    const head=table.createTHead().insertRow();
+    ["目录名称","编码","类型","状态","操作"].forEach(text=>head.append(element("th",text)));
+    const body=table.createTBody(),visible=new Set(state.rows.map(row=>row.id)),parents=new Map();
+    for(const row of state.rows) {
+        const key=visible.has(row.parentId)?row.parentId:null;
+        if(!parents.has(key))parents.set(key,[]);
+        parents.get(key).push(row);
     }
-    function branch(parentId) {
-        const list = element("ul",undefined,parentId === null ? "tree" : "");
-        for (const row of byParent.get(parentId) || []) {
-            const item = element("li");
-            const hasChildren = byParent.has(row.id);
-            const line = element(hasChildren ? "summary" : "div",undefined,"line");
-            const status = element("span",statuses[row.status],"status " + row.status);
-            line.append(element("strong",row.name),element("span",row.code),element("span",kinds[row.kind]),status,
-                button("详情",event => { event.preventDefault(); void openDetails(row.id); },"small"));
-            if (hasChildren) {
-                const nested = element("details");
-                nested.open = true;
-                nested.append(line,branch(row.id));
-                item.append(nested);
-            } else item.append(line);
-            if (parentId === null && row.parentId !== null)
-                item.append(element("small",catalogPath(row,index),"path"));
-            list.append(item);
+    const index=new Map(state.all.map(row=>[row.id,row]));
+    function branch(parent,depth) {
+        for(const row of parents.get(parent)||[]) {
+            const tr=body.insertRow(),cell=tr.insertCell(),name=element("div",undefined,"tree-name");
+            name.style.paddingLeft=depth*22+"px";name.title=catalogPath(row,index);
+            const children=parents.has(row.id),toggle=button(children?(collapsed.has(row.id)?"▸":"▾"):"",()=>{
+                if(collapsed.has(row.id))collapsed.delete(row.id);else collapsed.add(row.id);render();
+            },"tree-toggle");
+            toggle.disabled=!children;toggle.setAttribute("aria-label",(collapsed.has(row.id)?"展开":"收起")+row.name);
+            if(children)toggle.setAttribute("aria-expanded",String(!collapsed.has(row.id)));
+            name.append(toggle,element("span",row.name));cell.append(name);
+            tr.append(element("td",row.code,"tree-code"),element("td",kinds[row.kind]));
+            const status=tr.insertCell();status.append(element("span",statuses[row.status],"status "+row.status));
+            tr.insertCell().append(rowActions(row));
+            if(children&&!collapsed.has(row.id))branch(row.id,depth+1);
         }
-        return list;
     }
-    return branch(null);
+    branch(null,0);return table;
 }
 
 function openDialog(title, parts, submit, label = "保存") {
@@ -185,9 +213,9 @@ function openDialog(title, parts, submit, label = "保存") {
     byId("dialog-content").replaceChildren(...parts);
     byId("dialog-error").hidden = true;
     byId("save").hidden = !submit;
-    byId("save").textContent = label;
+    archiveConfig.styleButton(byId("save"),label);
     state.onSave = submit;
-    if (!dialog.open) dialog.showModal();
+    if (!archiveConfig.isOpen(dialog)) archiveConfig.open(dialog);
 }
 
 async function openDetails(id) {
@@ -195,7 +223,7 @@ async function openDetails(id) {
     openDialog("目录详情",[loading]);
     try {
         const row = await request("entries/" + id);
-        if (!loading.isConnected || !dialog.open) return;
+        if (!loading.isConnected || !archiveConfig.isOpen(dialog)) return;
         const index = new Map(state.all.map(item => [item.id,item]));
         const details = element("dl");
         for (const [label,value] of [["名称",row.name],["编码",row.code],["类型",kinds[row.kind]],
@@ -219,13 +247,20 @@ async function openDetails(id) {
             }));
             items.push(actions);
         }
+        if (templateEligible(row)) {
+            const link = element("a", "配置元数据模板", "btn btn-primary btn-sm");
+            link.href = section.dataset.templateUrl + "?categoryId=" + row.id;
+            items.push(link);
+        }
         openDialog("目录详情",items);
     } catch (error) { loading.textContent = error.message; }
 }
 
 function field(label, control) {
     const wrapper = element("label",label);
-    wrapper.append(control);
+    control.classList.add("form-control", "input-sm");
+    const required=element("span"," *","text-danger field-required");required.hidden=!control.required;required.setAttribute("aria-hidden","true");
+    wrapper.append(required,control);
     return wrapper;
 }
 
@@ -269,6 +304,7 @@ function openEditor(row, inheritedParent = null) {
     function updateParent() {
         parentField.hidden = kind.value === "fond";
         parent.required = !parentField.hidden;
+        parentField.querySelector(".field-required").hidden=!parent.required;
         for (const option of parent.options) {
             option.disabled = option.value !== "" &&
                 ((kind.value === "category" && !["fond","category"].includes(option.dataset.kind)) ||
@@ -321,7 +357,8 @@ form.addEventListener("submit",event => {
 byId("clear").addEventListener("click",() => { form.reset(); feedback(""); void load(""); });
 byId("mode").addEventListener("click",event => {
     state.mode = state.mode === "tree" ? "list" : "tree";
-    event.currentTarget.textContent = state.mode === "tree" ? "切换列表" : "切换目录树";
+    const icon=element("i",undefined,state.mode === "tree" ? "fa fa-list" : "fa fa-sitemap");
+    event.currentTarget.replaceChildren(icon,document.createTextNode(state.mode === "tree" ? " 切换列表" : " 切换目录树"));
     event.currentTarget.setAttribute("aria-pressed",String(state.mode === "list"));
     render();
 });
@@ -336,7 +373,7 @@ if (canManage) {
     byId("add").addEventListener("click",() => openEditor(null));
     byId("import").addEventListener("click",openImport);
 }
-for (const id of ["cancel-dialog","close-dialog"]) byId(id).addEventListener("click",() => dialog.close());
+for (const id of ["cancel-dialog","close-dialog"]) byId(id).addEventListener("click",() => archiveConfig.close(dialog));
 dialog.addEventListener("cancel",event => { if (state.busy) event.preventDefault(); });
 byId("editor").addEventListener("submit", async event => {
     event.preventDefault();
@@ -348,7 +385,7 @@ byId("editor").addEventListener("submit", async event => {
     errorBox.hidden = true;
     try {
         const done = await state.onSave();
-        dialog.close();
+        archiveConfig.close(dialog);
         feedback(done);
         await load();
     } catch (error) {

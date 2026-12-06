@@ -29,6 +29,9 @@ import jakarta.servlet.http.HttpServletResponse;
 @Controller
 public class SysLoginController extends BaseController
 {
+    @Autowired
+    private com.ruoyi.system.service.ArchiveSettingsService archiveSettings;
+
     /**
      * 是否开启记住我功能
      */
@@ -48,6 +51,7 @@ public class SysLoginController extends BaseController
         }
         // 是否开启记住我
         mmap.put("isRemembered", rememberMe);
+        mmap.put("branding", archiveSettings.values("branding"));
         // 是否开启用户注册
         mmap.put("isAllowRegister", Convert.toBool(configService.getKey("sys.account.registerUser"), false));
         return "login";

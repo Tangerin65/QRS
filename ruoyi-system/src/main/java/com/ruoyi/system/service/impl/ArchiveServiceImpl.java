@@ -31,6 +31,12 @@ import org.springframework.transaction.annotation.Isolation;
 @Service
 public class ArchiveServiceImpl implements IArchiveService {
     private static final int MAX_IMPORT_ROWS = 1000;
+    private com.ruoyi.system.service.ArchiveSettingsService maintenanceSettings;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setMaintenanceSettings(com.ruoyi.system.service.ArchiveSettingsService settings) {this.maintenanceSettings=settings;}
+    private com.ruoyi.system.service.ArchiveSettingsService.NumberRule numberRule() {
+        return maintenanceSettings==null?new com.ruoyi.system.service.ArchiveSettingsService.NumberRule("","-",6):maintenanceSettings.numberRule();
+    }
     private final ArchiveMapper mapper;
     private final ArchiveCatalogService catalog;
     private final ISysDictTypeService dictTypes;
@@ -209,7 +215,7 @@ public class ArchiveServiceImpl implements IArchiveService {
         Catalog category = catalog.requireRegistrationCategory(categoryId, id -> true);
         int year = formingDate == null ? LocalDate.now().getYear() : formingDate.getYear();
         Integer next = mapper.selectSequence(categoryId, year);
-        return String.format("%s-%d-%06d", category.code(), year, next == null ? 1 : next);
+        return numberRule().format(category.code(),year,next == null ? 1 : next);
     }
 
     @Override
@@ -356,7 +362,7 @@ public class ArchiveServiceImpl implements IArchiveService {
         mapper.insertSequence(category.id(), year);
         int sequence = mapper.selectNextSequence(category.id(), year);
         mapper.incrementSequence(category.id(), year);
-        return String.format("%s-%d-%06d", category.code(), year, sequence);
+        return numberRule().format(category.code(),year,sequence);
     }
 
     private String displaySecretName(Integer secretLevel) {

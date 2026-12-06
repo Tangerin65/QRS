@@ -23,13 +23,7 @@
 
 ### 2.1 数据库
 
-在 `sql/m12_account_001.sql` 之后执行：
-
-~~~powershell
-mysql -u root -p qrs < sql/m12_binding_001.sql
-~~~
-
-脚本可重复执行。它会建（或复用）两张表 `wx_binding`、`wx_token`。
+新空库执行 `sql/setup_qrs.sql`；已有项目库执行 `sql/upgrade_qrs.sql`。入口脚本已按依赖顺序补齐账号字段、`wx_binding` 和 `wx_token`，无需单独导入绑定脚本。具体步骤参见 [数据库说明](../sql/README.md)。
 
 ### 2.2 微信凭证
 

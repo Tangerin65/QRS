@@ -45,7 +45,7 @@ PENDING --withdraw-> WITHDRAWN
 | `arc_destroy_item` | 销毁单明细：申请时的档案事实快照 + 逐件执行结果 | `uk_arc_destroy_item(destroy_id, archive_id)` |
 | `arc_retention_extend` | 延期申请：原到期日、新到期日、年限、理由、状态、审批 | `uk_arc_extend_pending(archive_id, original_due_date, status)` |
 
-建表与菜单已并入 `sql/setup_qrs.sql`；独立增量脚本为 `sql/m11_destroy.sql`（可重复执行，不含 DROP）。
+建表与菜单已并入 `sql/setup_qrs.sql`；已有库统一执行 `sql/upgrade_qrs.sql`（可重复执行，不重建系统表）。
 
 **未改动** `arc_archive` 结构：逻辑销毁只更新 `archive_status='DESTROYED'`，目录与元数据保留。
 
