@@ -1,4 +1,4 @@
-﻿package com.ruoyi.web.controller.message;
+package com.ruoyi.web.controller.message;
 
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
@@ -201,6 +201,11 @@ public class MessageCenterController extends BaseController {
         long ownerId = Long.parseLong(String.valueOf(owner));
         String businessKey = String.valueOf(body.get("businessKey"));
         String title = String.valueOf(body.get("title"));
+        // 业务事件关闭待办：action=cancel，按 (owner, businessKey) 关闭未办结的待办
+        if ("cancel".equals(String.valueOf(body.get("action")))) {
+            messages.cancelTodo(businessKey, str(body.get("sender"), "system"));
+            return AjaxResult.success("待办已关闭");
+        }
         if ("true".equals(String.valueOf(body.get("todo")))) {
             BizTodo todo = new BizTodo();
             todo.setOwnerId(ownerId);
