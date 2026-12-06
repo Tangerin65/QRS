@@ -170,6 +170,17 @@ var messagePage = (function () {
             initMsgTable();
             loadNotices();
             loadCounts();
+            // 页签切换时刷新：隐藏容器里的表格初次渲染宽度为 0，切过去要重算
+            $('a[data-toggle="tab"]').on('shown.bs.tab', function (e) {
+                var target = $(e.target).attr('href');
+                if (target === '#tab-message') {
+                    $.table.refresh('msg-table');
+                    loadCounts();
+                }
+                if (target === '#tab-notice') {
+                    loadNotices();
+                }
+            });
         },
         finish: finish,
         read: read,
