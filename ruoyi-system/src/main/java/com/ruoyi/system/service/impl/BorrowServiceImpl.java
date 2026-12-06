@@ -1,4 +1,4 @@
-package com.ruoyi.system.service.impl;
+﻿package com.ruoyi.system.service.impl;
 
 import com.github.pagehelper.PageHelper;
 import com.ruoyi.common.core.domain.entity.SysUser;
@@ -225,6 +225,12 @@ public class BorrowServiceImpl implements IBorrowService {
         result.put("expireAt", endDate);
         result.put("actions", valid ? List.of("VIEW") : java.util.Collections.emptyList());
         return result;
+    }
+
+    @Override
+    public int archiveSecretLevel(long archiveId) {
+        Integer level = mapper.selectArchiveSecretLevel(archiveId);
+        return level == null ? 0 : level;
     }
 
     /** 借阅申请：给所有具备 borrowApprove 权限的用户生成审批待办（M16）。 */

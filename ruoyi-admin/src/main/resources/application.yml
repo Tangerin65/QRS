@@ -64,6 +64,11 @@ weather:
 message:
   receive-token: ${QRS_MESSAGE_TOKEN:qrs-message-dev-token}
 
+# M07 借阅密级（M13）：档案管理员审批时脱敏，普通用户可借上限为 1
+borrow:
+  secret-mask: true
+  max-user-secret-level: 1
+
 # 开发环境配置
 server:
   # 开发环境端口，避免与IIS占用的端口冲突

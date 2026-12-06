@@ -1,4 +1,4 @@
-package com.ruoyi.system.domain;
+﻿package com.ruoyi.system.domain;
 
 import com.ruoyi.common.core.domain.BaseEntity;
 import java.time.LocalDate;
@@ -13,6 +13,8 @@ public class BorrowRecord extends BaseEntity {
     private Long archiveId;
     private String archiveCode;
     private String archiveTitle;
+    /** 档案密级，用于按 M13 规则脱敏。 */
+    private Integer archiveSecretLevel;
     private Long applicantId;
     private String applicantName;
     private Long applicantDeptId;
@@ -43,6 +45,9 @@ public class BorrowRecord extends BaseEntity {
     public void setArchiveId(Long archiveId) { this.archiveId = archiveId; }
     public String getArchiveCode() { return archiveCode; }
     public void setArchiveCode(String archiveCode) { this.archiveCode = archiveCode; }
+    public Integer getArchiveSecretLevel() { return archiveSecretLevel; }
+    public void setArchiveSecretLevel(Integer archiveSecretLevel) { this.archiveSecretLevel = archiveSecretLevel; }
+
     public String getArchiveTitle() { return archiveTitle; }
     public void setArchiveTitle(String archiveTitle) { this.archiveTitle = archiveTitle; }
     public Long getApplicantId() { return applicantId; }

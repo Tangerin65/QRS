@@ -48,4 +48,7 @@ public interface IBorrowService {
      * 返回 allowed、actions、expireAt、borrowNo、status；无有效借阅时 allowed=false。
      */
     Map<String, Object> authorization(long archiveId, long userId);
+
+    /** 档案密级（M13）：借阅申请与列表脱敏使用。 */
+    int archiveSecretLevel(long archiveId);
 }
