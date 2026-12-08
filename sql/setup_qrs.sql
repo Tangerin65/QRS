@@ -1677,14 +1677,25 @@ COMMIT;
 -- 已有库升级：在 M12 账号菜单和 M13 权限菜单安装后执行，可重复执行。
 -- 保留页面菜单ID、按钮权限及角色关联；只增加无权限标识的父目录。
 START TRANSACTION;
-INSERT INTO sys_menu(menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
-SELECT '档案账号管理',0,10,'#','','M','0','1','','fa fa-users','admin',NOW(),'M13_ACCOUNT_PERMISSION_ROOT'
-WHERE NOT EXISTS(SELECT 1 FROM sys_menu WHERE remark='M13_ACCOUNT_PERMISSION_ROOT');
-SET @account_permission_root = (SELECT MIN(menu_id) FROM sys_menu WHERE remark='M13_ACCOUNT_PERMISSION_ROOT');
-UPDATE sys_menu SET parent_id=@account_permission_root,menu_name='账号管理',order_num=1
+-- 统一使用若依原有“系统管理”目录，避免出现两个同名一级菜单。
+SET @account_permission_root = (SELECT MIN(menu_id) FROM sys_menu WHERE menu_name='系统管理' AND parent_id=0 AND menu_type='M');
+UPDATE sys_menu SET parent_id=@account_permission_root,menu_name='账号管理',order_num=20
 WHERE url='/archive/account' AND menu_type='C';
-UPDATE sys_menu SET parent_id=@account_permission_root,menu_name='权限管理',order_num=2
+UPDATE sys_menu SET parent_id=@account_permission_root,menu_name='权限管理',order_num=21
 WHERE url='/archive/permission' AND menu_type='C';
+UPDATE sys_menu SET parent_id=@account_permission_root,order_num=22
+WHERE menu_id=108;
+UPDATE sys_menu SET order_num=23
+WHERE url='/weather/list' AND menu_type='C';
+-- 合并此前已创建的重复目录：迁移其子菜单和角色关联后删除空目录。
+INSERT INTO sys_role_menu(role_id,menu_id)
+SELECT rm.role_id,m.menu_id FROM sys_role_menu rm
+JOIN sys_menu m ON m.parent_id=(SELECT menu_id FROM sys_menu WHERE remark='M13_ACCOUNT_PERMISSION_ROOT')
+WHERE NOT EXISTS(SELECT 1 FROM sys_role_menu x WHERE x.role_id=rm.role_id AND x.menu_id=m.menu_id);
+DELETE FROM sys_role_menu WHERE menu_id=(SELECT menu_id FROM sys_menu WHERE remark='M13_ACCOUNT_PERMISSION_ROOT');
+UPDATE sys_menu SET parent_id=@account_permission_root
+WHERE parent_id=(SELECT menu_id FROM sys_menu WHERE remark='M13_ACCOUNT_PERMISSION_ROOT');
+DELETE FROM sys_menu WHERE remark='M13_ACCOUNT_PERMISSION_ROOT';
 -- 为已有子菜单的角色补父目录，不增加任何账号或授权操作权限。
 
 COMMIT;
@@ -2915,3 +2926,67 @@ WHERE r.role_key='common' AND @ordinary_role IS NOT NULL;
 DELETE FROM sys_role WHERE role_key='common' AND @ordinary_role IS NOT NULL;
 COMMIT;
 -- 执行后重新登录刷新角色及菜单缓存。
+
+-- ================= 侧边栏分组（四角色共用菜单骨架） =================
+-- 只调整页面菜单的父目录和顺序，不改变页面菜单ID、按钮权限或角色授权。
+-- 父目录本身无 perms；角色通过子菜单授权后自动补齐父目录授权。
+START TRANSACTION;
+INSERT INTO sys_menu(menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT '档案管理',0,1,'#','','M','0','1','','fa fa-folder-open','admin',NOW(),'SIDEBAR_GROUP_ARCHIVE'
+WHERE NOT EXISTS(SELECT 1 FROM sys_menu WHERE remark='SIDEBAR_GROUP_ARCHIVE');
+INSERT INTO sys_menu(menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT '归档与库房',0,2,'#','','M','0','1','','fa fa-archive','admin',NOW(),'SIDEBAR_GROUP_STORAGE'
+WHERE NOT EXISTS(SELECT 1 FROM sys_menu WHERE remark='SIDEBAR_GROUP_STORAGE');
+INSERT INTO sys_menu(menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT '借阅与处置',0,3,'#','','M','0','1','','fa fa-exchange','admin',NOW(),'SIDEBAR_GROUP_LIFECYCLE'
+WHERE NOT EXISTS(SELECT 1 FROM sys_menu WHERE remark='SIDEBAR_GROUP_LIFECYCLE');
+INSERT INTO sys_menu(menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT '档案配置',0,4,'#','','M','0','1','','fa fa-sliders','admin',NOW(),'SIDEBAR_GROUP_CONFIG'
+WHERE NOT EXISTS(SELECT 1 FROM sys_menu WHERE remark='SIDEBAR_GROUP_CONFIG');
+SET @sidebar_archive=(SELECT MIN(menu_id) FROM sys_menu WHERE remark='SIDEBAR_GROUP_ARCHIVE');
+SET @sidebar_storage=(SELECT MIN(menu_id) FROM sys_menu WHERE remark='SIDEBAR_GROUP_STORAGE');
+SET @sidebar_lifecycle=(SELECT MIN(menu_id) FROM sys_menu WHERE remark='SIDEBAR_GROUP_LIFECYCLE');
+SET @sidebar_config=(SELECT MIN(menu_id) FROM sys_menu WHERE remark='SIDEBAR_GROUP_CONFIG');
+SET @sidebar_system=(SELECT MIN(menu_id) FROM sys_menu WHERE menu_name='系统管理' AND parent_id=0 AND menu_type='M');
+UPDATE sys_menu SET menu_name='系统管理',order_num=5,icon='fa fa-cogs'
+WHERE menu_id=@sidebar_system;
+UPDATE sys_menu SET parent_id=@sidebar_archive,order_num=1
+WHERE menu_type='C' AND url IN ('/records/register','/records/search','/records/reading');
+UPDATE sys_menu SET parent_id=@sidebar_storage,order_num=1
+WHERE menu_type='C' AND url='/records/archiving';
+UPDATE sys_menu SET parent_id=@sidebar_storage,order_num=2
+WHERE menu_type='C' AND url='/records/batch';
+UPDATE sys_menu SET parent_id=@sidebar_storage,order_num=3
+WHERE menu_type='C' AND url='/records/location';
+UPDATE sys_menu SET parent_id=@sidebar_lifecycle,order_num=1
+WHERE menu_type='C' AND url='/borrow/list';
+UPDATE sys_menu SET parent_id=@sidebar_lifecycle,order_num=2
+WHERE menu_type='C' AND url='/records/appraisal';
+UPDATE sys_menu SET parent_id=@sidebar_lifecycle,order_num=3
+WHERE menu_type='C' AND url='/records/destroy';
+UPDATE sys_menu SET parent_id=@sidebar_config,order_num=1
+WHERE menu_type='C' AND url='/archive/catalog';
+UPDATE sys_menu SET parent_id=@sidebar_config,order_num=2
+WHERE menu_type='C' AND url='/archive/meta-template';
+UPDATE sys_menu SET parent_id=@sidebar_config,order_num=3
+WHERE menu_type='C' AND url='/records/preview-rules';
+UPDATE sys_menu SET parent_id=@sidebar_system,order_num=1
+WHERE menu_type='C' AND url='/archive/account';
+UPDATE sys_menu SET parent_id=@sidebar_system,order_num=2
+WHERE menu_type='C' AND url='/archive/permission';
+UPDATE sys_menu SET parent_id=@sidebar_system,order_num=3
+WHERE menu_id=108 AND menu_type='M';
+UPDATE sys_menu SET parent_id=@sidebar_system,order_num=4
+WHERE menu_type='C' AND url='/archive/maintenance';
+UPDATE sys_menu SET parent_id=@sidebar_system,order_num=5
+WHERE menu_type='C' AND url='/records/open-api';
+UPDATE sys_menu SET parent_id=@sidebar_system,order_num=6
+WHERE menu_type='C' AND url='/weather/list';
+-- 父目录仅对实际拥有子菜单的角色显示，避免普通用户看到空分组。
+INSERT INTO sys_role_menu(role_id,menu_id)
+SELECT DISTINCT rm.role_id,m.parent_id
+FROM sys_role_menu rm JOIN sys_menu m ON m.menu_id=rm.menu_id
+WHERE m.menu_type IN ('C','M') AND m.parent_id IN (@sidebar_archive,@sidebar_storage,@sidebar_lifecycle,@sidebar_config,@sidebar_system)
+  AND NOT EXISTS(SELECT 1 FROM sys_role_menu old WHERE old.role_id=rm.role_id AND old.menu_id=m.parent_id);
+COMMIT;
+

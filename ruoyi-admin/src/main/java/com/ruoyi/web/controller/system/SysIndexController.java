@@ -57,16 +57,6 @@ public class SysIndexController extends BaseController
         List<SysMenu> menus = menuService.selectMenusByUser(user);
         menus.removeIf(menu -> "/records/workbench".equals(menu.getUrl()) || "若依官网".equals(menu.getMenuName())
             || (menu.getUrl() != null && menu.getUrl().matches("https?://(www\\.)?ruoyi\\.vip/?")));
-        // 分类和模板共用导航，权限节点继续分别保留。
-        boolean hasCatalog = menus.stream().anyMatch(menu -> "/archive/catalog".equals(menu.getUrl()));
-        if (hasCatalog) {
-            menus.removeIf(menu -> "/archive/meta-template".equals(menu.getUrl()));
-        } else {
-            menus.stream().filter(menu -> "/archive/meta-template".equals(menu.getUrl())).forEach(menu -> {
-                menu.setMenuName("档案分类管理");
-                menu.setUrl("/archive/catalog");
-            });
-        }
         mmap.put("menus", menus);
         mmap.put("user", user);
         mmap.put("branding", archiveSettings.values("branding"));
