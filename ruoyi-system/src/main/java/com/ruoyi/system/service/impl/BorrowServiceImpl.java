@@ -252,6 +252,16 @@ public class BorrowServiceImpl implements IBorrowService {
         todo.setLinkUrl("/borrow/list");
         todo.setCreateBy(record.getApplicantName());
         messages.notifyByPermission("borrowApprove", todo);
+        BizMessage notice = new BizMessage();
+        notice.setBusinessKey("borrow:apply:" + record.getBorrowId());
+        notice.setMessageType("BORROW");
+        notice.setTitle("有借阅申请待审批");
+        notice.setContent(record.getApplicantName() + " 申请借阅《" + record.getArchiveTitle() + "》，请到借阅管理审批。");
+        notice.setBusinessType("BORROW");
+        notice.setBusinessId(String.valueOf(record.getBorrowId()));
+        notice.setLinkUrl("/borrow/list");
+        notice.setCreateBy(record.getApplicantName());
+        messages.notifyMessageByPermission("borrowApprove", notice);
     }
 
     /** 审批结果：给申请人发站内消息（M16）。 */

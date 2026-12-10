@@ -90,6 +90,19 @@ public class MessageCenterServiceImpl implements IMessageCenterService {
     }
 
     @Override
+    @Transactional
+    public int notifyMessageByPermission(String perm, BizMessage template) {
+        List<Long> userIds = mapper.selectUserIdsByPerm(perm);
+        int count = 0;
+        for (Long userId : userIds) {
+            BizMessage message = copyMessage(template);
+            message.setOwnerId(userId);
+            count += sendMessage(message);
+        }
+        return count;
+    }
+
+    @Override
     public List<BizMessage> selectMessages(MessageQuery query) {
         PageHelper.startPage(query.getPageNum() == null ? 1 : query.getPageNum(),
                 query.getPageSize() == null ? 10 : query.getPageSize());

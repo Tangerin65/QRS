@@ -23,6 +23,9 @@ public interface IMessageCenterService {
 
     int pendingCount(long ownerId);
 
+    /** 给拥有指定权限点的用户批量发消息。 */
+    int notifyMessageByPermission(String perm, BizMessage template);
+
     /** 发送站内消息；按 (owner, businessKey) 幂等。 */
     int sendMessage(BizMessage message);
 
