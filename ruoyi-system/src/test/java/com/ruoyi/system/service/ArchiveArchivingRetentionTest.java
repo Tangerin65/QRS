@@ -240,9 +240,18 @@ class ArchiveArchivingRetentionTest {
     @Override
         public <T> T queryForObject(String sql, Class<T> requiredType, Object... args) {
             if (sql.contains("arc_file")) return requiredType.cast(1L);
+            if (sql.contains("arc_borrow")) return requiredType.cast(0L);
+            if (sql.contains("arc_destroy")) return requiredType.cast(0L);
             if (sql.contains("arc_archive_batch")) return requiredType.cast(1L);
             // 阶段2 列探测：假库按「未迁移」处理，归档语句走旧分支。
             if (sql.contains("information_schema.columns")) return requiredType.cast(0);
+            throw new IllegalStateException("单测未覆盖的查询：" + sql);
+        }
+
+        @Override
+        public List<Map<String, Object>> queryForList(String sql, Object... args) {
+            // 文件级核验的附件行查询：假库按「无有效附件」返回，文件项由 ArchiveArchivingChecksTest 专门覆盖。
+            if (sql.contains("from arc_file") && sql.contains("revoked=0")) return List.of();
             throw new IllegalStateException("单测未覆盖的查询：" + sql);
         }
 

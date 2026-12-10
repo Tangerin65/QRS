@@ -3,6 +3,7 @@
 - 评审对象：`E:\WorkSpace\Common\档案管理系统\M10-小程序-页面与接口桩.md`（小程序 Bot，阶段1 交付）
 - 评审人：「归档」（M10 后端负责人）。结论：**草案整体可用，接口数 8 → 9，检查项 code、错误码、批次退回口径需修正**，明细见 §9。
 - 状态：**已实现**（2026-11-28，`ruoyi-admin/.../controller/archive/MobileArchivingController.java`）。本文与 `doc/m10-archiving.md` 冲突时以本文为准（只限 `/api/mobile/**`）。
+- 阶段2 收尾（2026-12-10）：检查项由 7 项扩到 **13 项**，补 `TEMPLATE`、`BORROW`、`DESTROY` 与文件级核验 `FILE_EXIST`/`FILE_SIZE`/`FILE_HASH`/`FILE_FORMAT`；本节 code 表已更新，其余接口字段不变。
 - 实现后仍未变的口径：检查项 code 由后端出、业务失败走 HTTP 400 + 字符串码、批次状态只用 `RUNNING/SUCCESS/PARTIAL/FAILED`、`returnedBy/returnedAt` 本期为空串。
 
 ## 1. 通用约定
@@ -42,12 +43,19 @@
 | `CODE` | 档号已生成 | `archive_code` 非空 | 档号为空 |
 | `TITLE` | 题名完整 | `title` 非空 | 题名为空 |
 | `CATEGORY` | 分类为启用末级 | 分类在启用末级可选集合内 | 分类已停用或不是末级 |
+| `TEMPLATE` | 模板元数据完整 | 档案绑定的元数据模板校验通过（M04） | 模板元数据不完整 |
 | `RETENTION` | 保管期限可识别 | 字典标签可解析为永久或年限 | 字典 arc_retention_period 中不存在该编码 X99 |
-| `FILE` | 至少一个附件 | 附件数 > 0 | 附件 0 个 |
-| `DESTROY` | 无未结销毁申请 | 未结销毁单 = 0 | 未结销毁单 1 条 |
+| `FILE` | 附件数量达标 | 有效附件数 ≥ `minimumFiles`（默认 1） | 附件 0 个，至少 1 个 |
+| `BORROW` | 无未结借阅 | 无 `PENDING/APPROVED/LENT` 借阅单 | 存在未结借阅单 1 条 |
+| `DESTROY` | 无未结销毁申请 | 无 `PENDING/APPROVING/APPROVED` 销毁单 | 存在未结销毁单 1 条 |
+| `FILE_EXIST` | 附件文件存在 | 每个有效附件文件可在存储目录访问 | 1 个附件文件不存在：说明.pdf |
+| `FILE_SIZE` | 附件大小一致 | 磁盘大小 = `arc_file.file_size` | 1 个附件大小不一致：说明.pdf |
+| `FILE_HASH` | 附件摘要一致 | 重算 SHA-256 = `arc_file.sha256` | 1 个附件摘要不一致：说明.pdf |
+| `FILE_FORMAT` | 附件可解析 | 已知格式基础解析通过；未知扩展名记「未解析」不阻断 | 1 个附件解析失败：损坏.docx |
 
+- 共 13 项；旧库缺 `arc_borrow`/`arc_destroy` 表时对应项返回通过，detail 标注「未启用，已跳过」。
 - 前端只按 `code` 做图标/分组，展示一律用后端返回的 `label` + `detail`，不要自己翻译。
-- 草案里的 `METADATA`/`READABLE`/`UNIQUE_CODE`/`PAPER_DIGITAL`/`SECURITY` **本期不存在**：分别属于 M04 元数据模板、M05 检索、后续一致性校验，未接入不虚构。
+- 草案里的 `METADATA`/`READABLE`/`UNIQUE_CODE`/`PAPER_DIGITAL`/`SECURITY` **本期不存在**：元数据完整性由 `TEMPLATE` 承担，其余属 M04/M05 或后续一致性校验，未接入不虚构。
 
 保管期限统一三态（所有返回 retention 的接口同构）：
 
@@ -241,7 +249,7 @@ HTTP 状态码约定：401 登录失效、403 无权限、400 业务失败、503
 | --- | --- |
 | 8 个接口、路径 `/api/mobile/archiving/**` | 采纳，数量改 9：新增 `batch/detail`（批次明细必须单独取），`status/recheck` 并入通用 `check` |
 | `status/recheck` 只刷新检查时间 | 修正：真写 CHECK 报告并返回逐项结果，否则「重新检查」没有可追溯记录 |
-| 检查项 code（METADATA/READABLE/…） | 修正为后端 7 项 `STATUS/CODE/TITLE/CATEGORY/RETENTION/FILE/DESTROY`，label 由后端给 |
+| 检查项 code（METADATA/READABLE/…） | 修正为后端 7 项 `STATUS/CODE/TITLE/CATEGORY/RETENTION/FILE/DESTROY`，label 由后端给；2026-12-10 阶段2 收尾扩为 **13 项**（增 `TEMPLATE`、`BORROW`、`FILE_EXIST/FILE_SIZE/FILE_HASH/FILE_FORMAT`），以 §3 为准 |
 | 期限三态 PERMANENT/FIXED/UNKNOWN | 采纳，补 `years` 与 UNKNOWN 的 `message` |
 | 错误码 6 个 | 修正为 §5 的 11 个业务码，删 3 个不存在的规则 |
 | 批次 `returnedReason/returnedBy/returnedAt` | `returnedReason` 由失败明细聚合；`returnedBy/At` 本期无审核流，返回 `""` |
