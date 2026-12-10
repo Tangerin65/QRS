@@ -1688,13 +1688,15 @@ WHERE menu_id=108;
 UPDATE sys_menu SET order_num=23
 WHERE url='/weather/list' AND menu_type='C';
 -- 合并此前已创建的重复目录：迁移其子菜单和角色关联后删除空目录。
+SET @old_account_permission_root = (SELECT MIN(menu_id) FROM sys_menu WHERE remark='M13_ACCOUNT_PERMISSION_ROOT');
 INSERT INTO sys_role_menu(role_id,menu_id)
-SELECT rm.role_id,m.menu_id FROM sys_role_menu rm
-JOIN sys_menu m ON m.parent_id=(SELECT menu_id FROM sys_menu WHERE remark='M13_ACCOUNT_PERMISSION_ROOT')
-WHERE NOT EXISTS(SELECT 1 FROM sys_role_menu x WHERE x.role_id=rm.role_id AND x.menu_id=m.menu_id);
-DELETE FROM sys_role_menu WHERE menu_id=(SELECT menu_id FROM sys_menu WHERE remark='M13_ACCOUNT_PERMISSION_ROOT');
+SELECT DISTINCT rm.role_id,m.menu_id FROM sys_role_menu rm
+JOIN sys_menu m ON m.parent_id=@old_account_permission_root
+WHERE rm.menu_id=@old_account_permission_root
+  AND NOT EXISTS(SELECT 1 FROM sys_role_menu x WHERE x.role_id=rm.role_id AND x.menu_id=m.menu_id);
+DELETE FROM sys_role_menu WHERE menu_id=@old_account_permission_root;
 UPDATE sys_menu SET parent_id=@account_permission_root
-WHERE parent_id=(SELECT menu_id FROM sys_menu WHERE remark='M13_ACCOUNT_PERMISSION_ROOT');
+WHERE parent_id=@old_account_permission_root;
 DELETE FROM sys_menu WHERE remark='M13_ACCOUNT_PERMISSION_ROOT';
 -- 为已有子菜单的角色补父目录，不增加任何账号或授权操作权限。
 
