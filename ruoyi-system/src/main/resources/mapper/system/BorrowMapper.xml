@@ -307,6 +307,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectArchiveSecretLevel" resultType="java.lang.Integer">
         select secret_level from arc_archive where archive_id = #{archiveId}
     </select>
+
+    <select id="selectOverdueList" resultMap="BorrowResult">
         select <include refid="borrowColumns"/>
         from arc_borrow b
         join arc_archive a on a.archive_id = b.archive_id
