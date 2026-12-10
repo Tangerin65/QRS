@@ -1,4 +1,4 @@
-﻿var weather = (function () {
+var weather = (function () {
     var prefix = ctx + "weather";
 
     function escape(value) {

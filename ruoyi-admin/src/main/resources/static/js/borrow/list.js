@@ -1,4 +1,4 @@
-﻿var borrow = (function () {
+var borrow = (function () {
     var prefix = ctx + "borrow";
     var flags = window.borrowFlags || {};
     var LABELS = {

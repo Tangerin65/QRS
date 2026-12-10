@@ -1,4 +1,4 @@
-﻿package com.ruoyi.system.service.collector;
+package com.ruoyi.system.service.collector;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;

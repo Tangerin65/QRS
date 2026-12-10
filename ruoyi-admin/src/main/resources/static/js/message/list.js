@@ -1,4 +1,4 @@
-﻿var messagePage = (function () {
+var messagePage = (function () {
     var prefix = ctx + "message";
 
     function escape(value) {

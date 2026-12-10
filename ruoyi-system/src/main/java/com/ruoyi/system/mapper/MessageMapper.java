@@ -1,4 +1,4 @@
-﻿package com.ruoyi.system.mapper;
+package com.ruoyi.system.mapper;
 
 import com.ruoyi.system.domain.BizMessage;
 import com.ruoyi.system.domain.BizNotice;
