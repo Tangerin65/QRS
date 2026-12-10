@@ -143,6 +143,10 @@ private:
         case 63: return QStringLiteral("中雨");
         case 65: return QStringLiteral("大雨");
         case 71: case 73: case 75: return QStringLiteral("雪");
+        case 77: return QStringLiteral("雪粒");
+        case 85: case 86: return QStringLiteral("阵雪");
+        case 56: case 57: return QStringLiteral("冻毛毛雨");
+        case 66: case 67: return QStringLiteral("冻雨");
         case 80: case 81: case 82: return QStringLiteral("阵雨");
         case 95: case 96: case 99: return QStringLiteral("雷阵雨");
         default: return QStringLiteral("未知(%1)").arg(code);

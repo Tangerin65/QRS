@@ -55,6 +55,13 @@ public class WeatherCollector {
         WMO.put(71, "小雪");
         WMO.put(73, "中雪");
         WMO.put(75, "大雪");
+        WMO.put(77, "雪粒");
+        WMO.put(85, "阵雪");
+        WMO.put(86, "强阵雪");
+        WMO.put(56, "冻毛毛雨");
+        WMO.put(57, "强冻毛毛雨");
+        WMO.put(66, "冻雨");
+        WMO.put(67, "强冻雨");
         WMO.put(80, "阵雨");
         WMO.put(81, "强阵雨");
         WMO.put(82, "暴雨");
