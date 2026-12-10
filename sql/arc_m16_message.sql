@@ -91,3 +91,8 @@ WHERE (m.url IN ('/message/list','/notice/list') OR m.perms IN ('todoQuery','tod
   AND NOT EXISTS (SELECT 1 FROM sys_role_menu rm WHERE rm.role_id=1 AND rm.menu_id=m.menu_id);
 
 COMMIT;
+
+-- 菜单挂载：复用团队统一分组变量（不创建父级）；待办与消息置顶，公告管理挂系统管理
+SET @sidebar_system := (SELECT MIN(menu_id) FROM sys_menu WHERE menu_name='系统管理' AND parent_id=0 AND menu_type='M');
+UPDATE sys_menu SET parent_id=0, order_num=1, target='menuItem' WHERE url='/message/list' AND menu_type='C';
+UPDATE sys_menu SET parent_id=COALESCE(@sidebar_system,0), order_num=7, target='menuItem' WHERE url='/notice/list' AND menu_type='C';
