@@ -3,6 +3,7 @@ package com.ruoyi.system.service.impl;
 import com.github.pagehelper.PageHelper;
 import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.common.utils.ShiroUtils;
 import com.ruoyi.system.domain.ApprovalRecord;
 import com.ruoyi.system.domain.BizMessage;
 import com.ruoyi.system.domain.BizTodo;
@@ -175,7 +176,8 @@ public class BorrowServiceImpl implements IBorrowService {
         BorrowRenew renew = mapper.selectRenewById(renewId);
         if (renew == null) throw new ServiceException("续借申请不存在");
         if (!PENDING.equals(renew.getRenewStatus())) throw new ServiceException("该续借申请已处理");
-        if (renew.getApplicantId() != null && renew.getApplicantId() == userId && !allowSelfApprove) {
+        if (renew.getApplicantId() != null && renew.getApplicantId() == userId
+                && !allowSelfApprove && !ShiroUtils.isAdmin(userId)) {
             throw new ServiceException("不能审批自己的续借申请");
         }
         BorrowRecord borrow = requireBorrow(renew.getBorrowId());
@@ -364,7 +366,8 @@ public class BorrowServiceImpl implements IBorrowService {
         if (REJECTED.equals(result) && (opinion == null || opinion.isBlank())) throw new ServiceException("驳回必须填写意见");
         BorrowRecord record = requireBorrow(borrowId);
         if (!PENDING.equals(record.getBorrowStatus())) throw new ServiceException("当前状态不能审批");
-        if (record.getApplicantId() != null && record.getApplicantId() == userId && !allowSelfApprove) {
+        if (record.getApplicantId() != null && record.getApplicantId() == userId
+                && !allowSelfApprove && !ShiroUtils.isAdmin(userId)) {
             throw new ServiceException("不能审批自己的借阅申请");
         }
 

@@ -69,7 +69,7 @@ borrow:
   secret-mask: true
   max-user-secret-level: 1
   max-renew-count: 2
-  allow-self-approve: false   # true 时允许本人审批自己的借阅/续借（仅演示用）
+  allow-self-approve: false   # true 时允许任何人自批；超级管理员始终例外（不受此限制）
 
 # 开发环境配置
 server:
