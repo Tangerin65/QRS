@@ -43,17 +43,6 @@ import org.springframework.stereotype.Service;
 
 /**
  * M19B 结构化抽取服务：把探伤记录页的字段与标记、涂装页的起止日期抽出来入库。
- *
- * <p>识别链路只有一条：视觉大模型。逐页先用 PDF 文字层（有就免费）判类型，
- * 判不出来就送版头小图让模型分类；探伤页送“表头+签字区”拼图取字段、送位置图取标记，
- * 涂装页整页送一次，同时取表头字段与表体日期。</p>
- *
- * <p>相比上一版，删掉了百度手写 OCR、文字块坐标系、固定字段框、按 x 坐标归列、
- * 标签右侧配对、年份众数纠错等一整套解析逻辑——这些都是在替 OCR 的“只会给文本框”补课，
- * 视觉模型直接给语义结果，不需要了。</p>
- *
- * <p>原则：只识别、不判断合规；字段、日期、标记都允许人工复核改动。</p>
- *
  * @author member6
  */
 @Service
@@ -371,32 +360,31 @@ public class StructOcrService {
         structMapper.deleteDates(fileId);
     }
 
-    // ------------------------------------------------------------------
-    // 后台任务
-    // ------------------------------------------------------------------
+    //读取一个 PDF 文件，逐页处理 PDF，将每一页交给 processPage() 进行识别，并发处理模型调用，最后记录任务执行结果
     private void runJob(long archiveId, long fileId, String storeKey, String archiveCode, String actor, long actorId) {
-        Path path = root.resolve(storeKey).normalize();
-        AtomicInteger probePages = new AtomicInteger();
-        AtomicInteger coatingPages = new AtomicInteger();
+        Path path = root.resolve(storeKey).normalize();//获取 PDF 文件的真实路径
+        AtomicInteger probePages = new AtomicInteger();//识别出来的探伤页面数量。
+        AtomicInteger coatingPages = new AtomicInteger();//识别出来的涂装页面数量。
         try {
             if (!path.startsWith(root)) throw new ServiceException("附件路径非法");
             if (!Files.exists(path)) throw new ServiceException("附件文件不存在");
-            try (PDDocument document = Loader.loadPDF(path.toFile())) {
-                int total = document.getNumberOfPages();
+            try (PDDocument document = Loader.loadPDF(path.toFile())) {//读取 PDF 文件
+                int total = document.getNumberOfPages();//获取总页数
                 if (total == 0) throw new ServiceException("PDF 没有页面");
-                if (total > maxPages)
+                if (total > maxPages)//检查 PDF 页数是否超过上限
                     throw new ServiceException("PDF 共 " + total + " 页，超过上限 " + maxPages + " 页");
-                PDFRenderer renderer = new PDFRenderer(document);
-                // PDFRenderer / PDFTextStripper 都不是线程安全的：渲染与取文字串行，模型调用并行
+                PDFRenderer renderer = new PDFRenderer(document);//创建 PDFRenderer
                 Object renderLock = new Object();
-                int threads = Math.max(1, Math.min(pageWorkers, total));
-                ExecutorService pool = Executors.newFixedThreadPool(threads);
-                CountDownLatch latch = new CountDownLatch(total);
-                for (int pageNo = 1; pageNo <= total; pageNo++) {
-                    final int current = pageNo;
-                    pool.execute(() -> {
+                //线程同步锁,不能让多个线程同时使用同一个 renderer 渲染 PDF
+                int threads = Math.max(1, Math.min(pageWorkers, total));//计算线程池的线程数
+                ExecutorService pool = Executors.newFixedThreadPool(threads);//创建线程池
+                CountDownLatch latch = new CountDownLatch(total);//等待所有页面处理完成
+                for (int pageNo = 1; pageNo <= total; pageNo++) {//循环提交每一页的处理任务
+                    final int current = pageNo;//保存当前页码
+                    pool.execute(() -> {//提交任务到线程池
                         try {
                             processPage(fileId, current, document, renderer, renderLock, probePages, coatingPages);
+                            //调用 processPage(),当前页面交给真正的页面处理方法
                         } catch (Exception pageError) {
                             structMapper.upsertPageMeta(fileId, current, null, KIND_OTHER, 0);
                             log.warn("M19B 第{}页处理失败：{}", current, brief(pageError));
@@ -405,11 +393,12 @@ public class StructOcrService {
                         }
                     });
                 }
-                latch.await();
-                pool.shutdown();
+                latch.await();//等待所有页面完成
+                pool.shutdown();//关闭线程池
             }
             archives.insertAudit(archiveId, archiveCode, "FILE_STRUCT", actorId, actor,
                 "结构化抽取完成：探伤页 " + probePages.get() + " 页，涂装页 " + coatingPages.get() + " 页");
+            //“审计日志”，存放在 `arc_audit_event` 表中,它保存的是**一句话摘要**，不是字段、标记、日期本身
             log.info("M19B 抽取完成：fileId={} 探伤{}页 涂装{}页", fileId, probePages.get(), coatingPages.get());
         } catch (Exception e) {
             archives.insertAudit(archiveId, archiveCode, "FILE_STRUCT", actorId, actor,
@@ -418,114 +407,128 @@ public class StructOcrService {
         }
     }
 
-    /** 单页：先看文字层关键词，没有再让模型看版头 */
+    //真正负责处理 PDF 单独一页的核心方法
+    //读取页面文字 → 判断页面类型 → 必要时调用视觉大模型分类 → 根据类型执行不同的处理逻辑 → 更新统计数量
     private void processPage(long fileId, int pageNo, PDDocument document, PDFRenderer renderer, Object renderLock,
                              AtomicInteger probePages, AtomicInteger coatingPages) throws IOException {
-        String text = pageText(document, pageNo, renderLock);
-        String kind = kindOfText(text);
+        String text = pageText(document, pageNo, renderLock);//提取当前页面的文字
+        String kind = kindOfText(text);//根据文字判断页面类型
         TemplateRegistry.StructTemplate template = templates.match(text);
-        if (kind == null) {
-            BufferedImage header;
-            synchronized (renderLock) {
+        //根据当前页面的文字内容，匹配一个适合当前页面的结构化抽取模板
+        if (kind == null) {//如果文字无法判断，就调用视觉大模型
+            BufferedImage header;//声明一个图片变量
+            synchronized (renderLock) {//对 PDF 页面加锁并渲染
                 header = renderRegion(renderer, pageNo, CLASSIFY_DPI, 0f, HEADER_BOTTOM);
             }
-            kind = vision.classify(VisionStructClient.toJpeg(header, 0.85f));
+            kind = vision.classify(VisionStructClient.toJpeg(header, 0.85f));//调用视觉大模型分类
         }
-        if (KIND_PROBE.equals(kind)) {
+        //根据页面类型执行不同的处理方法
+        if (KIND_PROBE.equals(kind)) {//情况一：探伤页面
             processProbe(fileId, pageNo, renderer, renderLock, template == null ? templates.defaultProbe() : template);
-            probePages.incrementAndGet();
-        } else if (KIND_COATING.equals(kind)) {
-            processCoating(fileId, pageNo, renderer, renderLock);
-            coatingPages.incrementAndGet();
+            //processProbe() 专门负责处理探伤页面
+            probePages.incrementAndGet();//探伤页面数量加一
+        } else if (KIND_COATING.equals(kind)) {//情况二：涂装页面
+            processCoating(fileId, pageNo, renderer, renderLock);//调用 processCoating()专门处理涂装页面的方法
+            coatingPages.incrementAndGet();//涂装页面数量加一
         } else {
             structMapper.upsertPageMeta(fileId, pageNo, null, KIND_OTHER, 0);
         }
     }
 
-    /** 探伤页：字段带 + 签字带拼一张图取字段，位置图叠网格取标记 */
+    //专门负责对探伤报告进行结构化识别
     private void processProbe(long fileId, int pageNo, PDFRenderer renderer, Object renderLock,
                               TemplateRegistry.StructTemplate template) throws IOException {
-        if (template == null) throw new ServiceException("探伤模板未配置");
-        BufferedImage page;
-        synchronized (renderLock) {
-            page = renderer.renderImageWithDPI(pageNo - 1, PROBE_DPI);
+        if (template == null) throw new ServiceException("探伤模板未配置");//检查探伤模板是否存在
+        BufferedImage page;//声明图片变量
+        synchronized (renderLock) {//获取同步锁,保证同一个 PDFRenderer 在同一时刻不会被多个线程同时使用
+            page = renderer.renderImageWithDPI(pageNo - 1, PROBE_DPI);//将 PDF 页面转换成高清图片
         }
-        // 整页送模型会被压到看不清手写；只送上下两条横带，字更大也更省 token
-        BufferedImage band = fit(probeBand(page), MAX_SIDE);
+        //提取探伤报告中的文字字段
+        BufferedImage band = fit(probeBand(page), MAX_SIDE);//从整页图片中截取探伤报告上下两条横向区域
         List<VisionStructClient.FieldValue> values =
             vision.readFields(VisionStructClient.toJpeg(band, 0.92f), template.getFields());
-        saveFields(fileId, pageNo, values);
+            //调用视觉大模型识别字段
+        saveFields(fileId, pageNo, values);//保存识别出来的字段
 
-        int rows = templates.getGridRows();
-        int cols = templates.getGridCols();
-        int figures = template.getFigures().size();
-        for (int i = 0; i < figures; i++) {
-            TemplateRegistry.Figure region = template.getFigures().get(i);
-            double bottom = Math.min(0.78d, region.getY1() + LEGEND_PAD);
+        int rows = templates.getGridRows();//获取网格行数
+        int cols = templates.getGridCols();//获取网格列数
+        int figures = template.getFigures().size();//获取图形区域数量
+        for (int i = 0; i < figures; i++) {//循环处理每一个图形区域
+            TemplateRegistry.Figure region = template.getFigures().get(i);//获取当前图形区域
+            double bottom = Math.min(0.78d, region.getY1() + LEGEND_PAD);//计算图形区域的下边界
             BufferedImage figure = crop(page, region.getX0(), region.getY0(), region.getX1(), bottom);
+            //从整页图片中截取检测图
             int legendPx = (int) Math.round((bottom - region.getY1()) * page.getHeight());
+            //计算刚刚截取的图片中，图例区域占多少像素高度
             VisionStructClient.MarkResult result = vision.detectMarks(figure, rows, cols, legendPx, markTiles);
+            //调用视觉大模型识别检测标记
             Map<String, String> symbolMeaning = reverseLegend(result.getLegend());
-            for (VisionStructClient.MarkHit candidate : result.getMarks()) {
-                double anchorX = clamp(candidate.getxPct(), 0d, 1d);
+            //将图例反转，方便根据符号查询含义
+            for (VisionStructClient.MarkHit candidate : result.getMarks()) {//遍历视觉模型识别出的所有标记
+                double anchorX = clamp(candidate.getxPct(), 0d, 1d);//获取标记的坐标
                 double anchorY = clamp(candidate.getyPct(), 0d, 1d);
-                ArchiveOcrMark mark = new ArchiveOcrMark();
-                mark.setFileId(fileId);
-                mark.setPageNo(pageNo);
-                mark.setTemplateCode(template.getCode());
-                mark.setFigureNo(i + 1);
-                // 分块识别后给的是整图比例坐标，直接落点；框比一格小，避免盖住隔壁笔迹
+                ArchiveOcrMark mark = new ArchiveOcrMark();//创建一个数据库实体对象
+                mark.setFileId(fileId);//设置文件 ID
+                mark.setPageNo(pageNo);//设置页面编号
+                mark.setTemplateCode(template.getCode());//设置模板编号
+                mark.setFigureNo(i + 1);//设置图形编号
                 mark.setxPct(round(clamp(anchorX - 0.015d, 0d, 0.96d)));
                 mark.setyPct(round(clamp(anchorY - 0.017d, 0d, 0.95d)));
-                mark.setwPct(0.03);
+                //设置标记在图片上的位置
+                mark.setwPct(0.03);//设置标记框的宽度和高度
                 mark.sethPct(0.035);
-                mark.setCell(cell(anchorX, anchorY));
-                mark.setSymbol(candidate.getSymbol());
+                mark.setCell(cell(anchorX, anchorY));//计算标记属于哪个网格单元格
+                mark.setSymbol(candidate.getSymbol());//保存标记符号
                 String meaning = candidate.getSymbol() == null ? null : symbolMeaning.get(candidate.getSymbol());
-                mark.setMeaning(truncate(meaning, 120));
-                mark.setSource(ArchiveOcrMark.SOURCE_AUTO);
-                mark.setStatus(ArchiveOcrMark.STATUS_PENDING);
-                mark.setConfidence(round(candidate.getConfidence()));
+                //根据符号获取中文含义
+                mark.setMeaning(truncate(meaning, 120));//限制含义的字符串长度
+                mark.setSource(ArchiveOcrMark.SOURCE_AUTO);//设置标记来源
+                mark.setStatus(ArchiveOcrMark.STATUS_PENDING);//设置标记状态
+                mark.setConfidence(round(candidate.getConfidence()));//保存模型的置信度
                 structMapper.insertMark(mark);
             }
         }
         structMapper.upsertPageMeta(fileId, pageNo, template.getCode(), KIND_PROBE, figures);
     }
 
-    /** 涂装页：整页一次调用，表头字段与表体日期一起返回 */
+    //处理 PDF 中的一页内容，然后调用视觉大模型提取信息，最后保存到数据库
+    //主要识别涂装记录中的字段和日期，并把日期转换成系统能够处理的标准格式
     private void processCoating(long fileId, int pageNo, PDFRenderer renderer, Object renderLock) throws IOException {
         BufferedImage page;
         synchronized (renderLock) {
-            page = renderer.renderImageWithDPI(pageNo - 1, PAGE_DPI);
+            page = renderer.renderImageWithDPI(pageNo - 1, PAGE_DPI);//把 PDF 页面转换成图片
         }
-        BufferedImage image = fit(page, MAX_SIDE);
+        BufferedImage image = fit(page, MAX_SIDE);//调用 fit() 对图片进行缩放
         VisionStructClient.CoatingResult result =
             vision.readCoating(VisionStructClient.toJpeg(image, 0.88f), templates.coatingFields());
-
-        List<VisionStructClient.FieldValue> values = new ArrayList<>(result.getFields().values());
-        saveFields(fileId, pageNo, values);
+        //调用视觉大模型识别涂装信息
+        List<VisionStructClient.FieldValue> values = new ArrayList<>(result.getFields().values());//保存普通字段
+        saveFields(fileId, pageNo, values);//保存这些表头字段
 
         // 同一页里“年份”多数是对的，用它把 2013 这类明显写错的年份改回来
-        List<VisionStructClient.DateHit> hits = result.getDates();
-        int mode = modeYear(hits);
-        Set<String> seen = new HashSet<>();
+        List<VisionStructClient.DateHit> hits = result.getDates();//从视觉模型的识别结果中，取出所有日期信息
+        int mode = modeYear(hits);//mode 是统计学中的众数,众数就是一组数据中出现次数最多的值
+        //就是利用同一页中的其他日期，推断这一页最可能使用的年份
+        Set<String> seen = new HashSet<>();//记录已经处理过的日期位置，避免重复保存
         int sequence = 0;
-        for (VisionStructClient.DateHit hit : hits) {
-            String text = truncate(hit.getText(), 240);
+        for (VisionStructClient.DateHit hit : hits) {//逐条处理日期
+            String text = truncate(hit.getText(), 240);//获取当前日期记录的原始文字，并限制长度最多为 240 个字符
             if (text == null || text.isEmpty()) continue;
             int row = hit.getRow() == null || hit.getRow() <= 0 ? ++sequence : hit.getRow();
+            //如果模型没有识别出行号，或者行号小于等于 0，就自己生成一个行号,识别出了有效行号，就直接使用模型给出的行号
             String column = hit.getColumn() == null ? "自检时间" : hit.getColumn();
+            //如果模型没有识别出列名，就默认使用 "自检时间",识别出了列名，就使用模型识别出的列名
             if (!seen.add(row + "|" + column)) continue;
-            DateParser.Span span = DateParser.parse(fixYear(text, mode), 0);
-            ArchiveOcrDate date = new ArchiveOcrDate();
-            date.setFileId(fileId);
-            date.setPageNo(pageNo);
-            date.setRecordCode(truncate(result.getRecordCode(), 60));
-            date.setTableName(truncate(result.getTableName(), 120));
-            date.setRowNo(row);
-            date.setItemName(truncate(hit.getItem(), 200));
-            date.setFieldName(column);
-            date.setRawText(text);
+            DateParser.Span span = DateParser.parse(fixYear(text, mode), 0);//修正年份,并解析日期
+            ArchiveOcrDate date = new ArchiveOcrDate();//创建数据库日期对象
+            date.setFileId(fileId);//文件 ID
+            date.setPageNo(pageNo);//PDF 页码
+            date.setRecordCode(truncate(result.getRecordCode(), 60));//设置记录编号
+            date.setTableName(truncate(result.getTableName(), 120));//设置表格名称
+            date.setRowNo(row);//表格行号
+            date.setItemName(truncate(hit.getItem(), 200));//项目名称
+            date.setFieldName(column);//设置字段名称
+            date.setRawText(text);//设置原始日期文本
             date.setStartTime(span.getStart());
             date.setEndTime(span.getEnd());
             date.setParseStatus(span.getStatus());
@@ -533,7 +536,7 @@ public class StructOcrService {
             Double confidence = hit.getConfidence();
             date.setConfidence(round(confidence == null || confidence <= 0
                 ? span.getConfidence() : Math.min(0.9d, confidence)));
-            date.setSource(SOURCE_VISION);
+            date.setSource(SOURCE_VISION);//设置数据来源并保存
             structMapper.insertDate(date);
         }
         structMapper.upsertPageMeta(fileId, pageNo, null, KIND_COATING, 0);
