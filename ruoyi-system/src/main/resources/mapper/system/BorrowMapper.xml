@@ -10,8 +10,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="archiveId" column="archive_id"/>
         <result property="archiveCode" column="archive_code"/>
         <result property="archiveTitle" column="archive_title"/>
-        <result property="archiveSecretLevel" column="archive_secret_level"/>
-        <result property="borrowState" column="borrow_state"/>
         <result property="applicantId" column="applicant_id"/>
         <result property="applicantName" column="applicant_name"/>
         <result property="applicantDeptId" column="applicant_dept_id"/>
@@ -185,8 +183,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="borrowId" column="borrow_id"/>
         <result property="borrowNo" column="borrow_no"/>
         <result property="archiveTitle" column="archive_title"/>
-        <result property="archiveSecretLevel" column="archive_secret_level"/>
-        <result property="borrowState" column="borrow_state"/>
         <result property="applicantId" column="applicant_id"/>
         <result property="applicantName" column="applicant_name"/>
         <result property="oldEndDate" column="old_end_date"/>
@@ -203,8 +199,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="renewColumns">
-        r.renew_id, r.borrow_id, b.borrow_no, a.title as archive_title, a.secret_level as archive_secret_level,
-    case when b.borrow_status = 'LENT' then '借阅中' else '在库' end as borrow_state, r.applicant_id, r.applicant_name,
+        r.renew_id, r.borrow_id, b.borrow_no, a.title as archive_title, r.applicant_id, r.applicant_name,
         r.old_end_date, r.requested_end_date, r.reason, r.renew_status, r.approver_id, r.approver_name,
         r.opinion, r.handled_at, r.version, r.create_by, r.create_time
     </sql>
