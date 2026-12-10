@@ -35,10 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** M10 归档与库位：待归档校验、批量归档、退回补正、批次台账。 */
 @Service
 public class ArchiveArchivingService {
-    private IMessageCenterService messages;
-
-    @org.springframework.beans.factory.annotation.Autowired
-    public void setMessageCenter(IMessageCenterService messages) { this.messages = messages; }
+    private final IMessageCenterService messages;
     private ArchiveSettingsService maintenanceSettings;
     @org.springframework.beans.factory.annotation.Autowired
     public void setMaintenanceSettings(ArchiveSettingsService settings) {this.maintenanceSettings=settings;}
@@ -63,12 +60,14 @@ public class ArchiveArchivingService {
     private final ArchiveMetadataService metadata;
 
     public ArchiveArchivingService(JdbcTemplate jdbc, IArchiveService archives,
-                                   ArchiveCatalogService catalog, ArchivePermissionService permissions, ArchiveMetadataService metadata) {
+                                   ArchiveCatalogService catalog, ArchivePermissionService permissions, ArchiveMetadataService metadata,
+            IMessageCenterService messages) {
         this.jdbc = jdbc;
         this.archives = archives;
         this.catalog = catalog;
         this.permissions = permissions;
         this.metadata = metadata;
+        this.messages = messages;
     }
 
     public record CheckItem(String code, String label, boolean passed, String detail) {}
@@ -720,7 +719,7 @@ public class ArchiveArchivingService {
     }
 
     private void notifySubmit(long batchId, String batchNo, int ok) {
-        if (messages == null || ok <= 0) return;
+        if (ok <= 0) return;
         BizMessage message = new BizMessage();
         message.setBusinessKey("archive:submit:" + batchId);
         message.setMessageType("ARCHIVE");
@@ -734,7 +733,6 @@ public class ArchiveArchivingService {
     }
 
     private void notifyReturn(long archiveId, String title, String reason, String actor) {
-        if (messages == null) return;
         String creator;
         try {
             creator = jdbc.queryForObject("select create_by from arc_archive where archive_id=?", String.class, archiveId);

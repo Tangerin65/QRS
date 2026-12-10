@@ -221,19 +221,6 @@ public class MessageCenterServiceImpl implements IMessageCenterService {
         return result;
     }
 
-    private BizMessage copyMessage(BizMessage template) {
-        BizMessage message = new BizMessage();
-        message.setBusinessKey(template.getBusinessKey());
-        message.setMessageType(template.getMessageType());
-        message.setTitle(template.getTitle());
-        message.setContent(template.getContent());
-        message.setBusinessType(template.getBusinessType());
-        message.setBusinessId(template.getBusinessId());
-        message.setLinkUrl(template.getLinkUrl());
-        message.setCreateBy(template.getCreateBy());
-        return message;
-    }
-
     private BizTodo copy(BizTodo template) {
         BizTodo todo = new BizTodo();
         todo.setBusinessKey(template.getBusinessKey());
