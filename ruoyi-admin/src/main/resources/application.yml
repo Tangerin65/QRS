@@ -55,6 +55,21 @@ weather:
   data-source: open-meteo
   collect-token: ${QRS_WEATHER_TOKEN:qrs-weather-dev-token}
   source-url: ${QRS_WEATHER_URL:https://api.open-meteo.com/v1/forecast}
+  collect:
+    enabled: true
+    days: 7
+    cron: "0 0/30 * * * ?"
+
+# M16 统一提醒投递：其他模块/外部服务用它创建待办与消息
+message:
+  receive-token: ${QRS_MESSAGE_TOKEN:qrs-message-dev-token}
+
+# M07 借阅密级（M13）：档案管理员审批时脱敏，普通用户可借上限为 1
+borrow:
+  secret-mask: true
+  max-user-secret-level: 1
+  max-renew-count: 2
+  allow-self-approve: false   # true 时允许任何人自批；超级管理员始终例外（不受此限制）
 
 # 开发环境配置
 server:

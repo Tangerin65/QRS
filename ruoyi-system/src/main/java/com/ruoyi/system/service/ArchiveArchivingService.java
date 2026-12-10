@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.system.domain.ArchiveQuery;
 import com.ruoyi.system.domain.ArchiveRecord;
+import com.ruoyi.system.domain.BizMessage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -34,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** M10 归档与库位：待归档校验、批量归档、退回补正、批次台账。 */
 @Service
 public class ArchiveArchivingService {
+    private final IMessageCenterService messages;
     private ArchiveSettingsService maintenanceSettings;
     @org.springframework.beans.factory.annotation.Autowired
     public void setMaintenanceSettings(ArchiveSettingsService settings) {this.maintenanceSettings=settings;}
@@ -58,12 +60,14 @@ public class ArchiveArchivingService {
     private final ArchiveMetadataService metadata;
 
     public ArchiveArchivingService(JdbcTemplate jdbc, IArchiveService archives,
-                                   ArchiveCatalogService catalog, ArchivePermissionService permissions, ArchiveMetadataService metadata) {
+                                   ArchiveCatalogService catalog, ArchivePermissionService permissions, ArchiveMetadataService metadata,
+            IMessageCenterService messages) {
         this.jdbc = jdbc;
         this.archives = archives;
         this.catalog = catalog;
         this.permissions = permissions;
         this.metadata = metadata;
+        this.messages = messages;
     }
 
     public record CheckItem(String code, String label, boolean passed, String detail) {}
@@ -691,6 +695,7 @@ public class ArchiveArchivingService {
         String status = fail == 0 ? "SUCCESS" : (ok == 0 ? "FAILED" : "PARTIAL");
         jdbc.update("update arc_archive_batch set success_count=?,fail_count=?,batch_status=?,finish_time=now() where batch_id=?",
             ok, fail, status, batchId);
+        notifySubmit(batchId, batchNo, ok);
         return new SubmitResult(batchId, batchNo, archiveIds.size(), ok, fail, items);
     }
 
@@ -710,6 +715,50 @@ public class ArchiveArchivingService {
             + "where archive_id=? and version=? and archive_status='SUBMITTED' and del_flag='0'", actor, archiveId, version);
         if (updated == 0) throw new ServiceException("档案已被修改，刷新后重试");
         audit(archiveId, record.getArchiveCode(), "ARCHIVE_RETURN", actorId, actor, "退回补正：" + reason);
+        notifyReturn(archiveId, record.getTitle(), reason, actor);
+    }
+
+    private void notifySubmit(long batchId, String batchNo, int ok) {
+        if (ok <= 0) return;
+        BizMessage message = new BizMessage();
+        message.setBusinessKey("archive:submit:" + batchId);
+        message.setMessageType("ARCHIVE");
+        message.setTitle("有新的档案待归档");
+        message.setContent("批次 " + batchNo + " 提交了 " + ok + " 件档案，请到档案归档处理。");
+        message.setBusinessType("ARCHIVE");
+        message.setBusinessId(String.valueOf(batchId));
+        message.setLinkUrl("/archive/archiving");
+        message.setCreateBy("archiving");
+        messages.notifyMessageByPermission("archiveArchivingSubmit", message);
+    }
+
+    private void notifyReturn(long archiveId, String title, String reason, String actor) {
+        String creator;
+        try {
+            creator = jdbc.queryForObject("select create_by from arc_archive where archive_id=?", String.class, archiveId);
+        } catch (DataAccessException e) {
+            return;
+        }
+        if (creator == null || creator.isBlank()) return;
+        List<Long> ids;
+        try {
+            ids = jdbc.queryForList("select user_id from sys_user where user_name=? and del_flag='0'", Long.class, creator);
+        } catch (DataAccessException e) {
+            return;
+        }
+        for (Long userId : ids) {
+            BizMessage message = new BizMessage();
+            message.setOwnerId(userId);
+            message.setBusinessKey("archive:return:" + archiveId + ":" + reason.hashCode());
+            message.setMessageType("ARCHIVE");
+            message.setTitle("档案被退回补正");
+            message.setContent("《" + title + "》被退回补正：" + reason);
+            message.setBusinessType("ARCHIVE");
+            message.setBusinessId(String.valueOf(archiveId));
+            message.setLinkUrl("/records/register");
+            message.setCreateBy(actor);
+            messages.sendMessage(message);
+        }
     }
 
     /** 归档统计：待归档、已归档、本月归档、失败批次。 */

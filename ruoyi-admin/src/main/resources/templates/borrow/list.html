@@ -36,6 +36,7 @@
         <div class="btn-group-sm" id="toolbar" role="group">
             <a class="btn btn-success" shiro:hasPermission="borrowApply" onclick="borrow.openApply()"><i class="fa fa-plus"></i> 申请借阅</a>
             <a class="btn btn-primary" shiro:hasPermission="borrowApprove" onclick="borrow.openRenewals()"><i class="fa fa-clock-o"></i> 续借审批</a>
+            <a class="btn btn-warning" shiro:hasPermission="borrowApprove" onclick="borrow.remindOverdue()"><i class="fa fa-bell"></i> 逾期提醒</a>
             <a class="btn btn-info" shiro:hasPermission="borrowImport" onclick="borrow.openImport()"><i class="fa fa-upload"></i> Excel导入</a>
             <a class="btn btn-warning" shiro:hasPermission="borrowExport" onclick="borrow.exportExcel()"><i class="fa fa-download"></i> 导出</a>
             <a class="btn btn-default" onclick="borrow.print()"><i class="fa fa-print"></i> 打印</a>
@@ -156,6 +157,6 @@
         canReturn: /*[[${canReturn}]]*/ false
     };
 </script>
-<script th:src="@{/js/borrow/list.js(v='20261126-a')}"></script>
+<script th:src="@{/js/borrow/list.js(v='20261206-z')}"></script>
 </body>
 </html>

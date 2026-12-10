@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <title>待办与消息打印</title>
+    <style>
+        body { font-family: "Microsoft YaHei", sans-serif; margin: 24px; color: #222; }
+        h2 { text-align: center; }
+        .meta { text-align: center; color: #666; font-size: 12px; margin-bottom: 14px; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        th, td { border: 1px solid #999; padding: 6px 8px; }
+        th { background: #f2f2f2; }
+        .footer { margin-top: 14px; font-size: 12px; color: #666; display: flex; justify-content: space-between; }
+        @media print { .no-print { display: none; } }
+    </style>
+</head>
+<body>
+<h2 th:text="${type == 'message' ? '个人消息清单' : '个人待办清单'}"></h2>
+<div class="meta">共 <span th:text="${type == 'message' ? #lists.size(mails) : #lists.size(todos)}"></span> 条</div>
+
+<table th:if="${type != 'message'}">
+    <thead><tr><th>类型</th><th>标题</th><th>说明</th><th>状态</th><th>期限</th><th>创建时间</th></tr></thead>
+    <tbody>
+    <tr th:each="t : ${todos}">
+        <td th:text="${t.todoType}"></td>
+        <td th:text="${t.title}"></td>
+        <td th:text="${t.content}"></td>
+        <td th:text="${t.todoStatus}"></td>
+        <td th:text="${t.dueAt}"></td>
+        <td th:text="${t.createTime}"></td>
+    </tr>
+    <tr th:if="${#lists.isEmpty(todos)}"><td colspan="6">没有数据</td></tr>
+    </tbody>
+</table>
+
+<table th:if="${type == 'message'}">
+    <thead><tr><th>类型</th><th>标题</th><th>内容</th><th>状态</th><th>时间</th></tr></thead>
+    <tbody>
+    <tr th:each="m : ${mails}">
+        <td th:text="${m.messageType}"></td>
+        <td th:text="${m.title}"></td>
+        <td th:text="${m.content}"></td>
+        <td th:text="${m.readFlag == 1 ? '已读' : '未读'}"></td>
+        <td th:text="${m.createTime}"></td>
+    </tr>
+    <tr th:if="${#lists.isEmpty(mails)}"><td colspan="5">没有数据</td></tr>
+    </tbody>
+</table>
+
+<div class="footer">
+    <span>操作者：<span th:text="${operator}"></span></span>
+    <span>打印时间：<span th:text="${printedAt}"></span></span>
+</div>
+<div class="no-print" style="margin-top:16px"><button onclick="window.print()">打印</button></div>
+<script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 300); });</script>
+</body>
+</html>
