@@ -1,6 +1,6 @@
 # M10 归档与库位管理
 
-负责人：成员5（孙立家）。对应需求：FR-10（归档部分）。状态：PC 端已完成；阶段1 整改（保管期限 UNKNOWN 阻断、校验报告可追溯）已完成；阶段2（批次/操作人、存储介质、电子存储位置、批次来源）数据模型、PC 页面与 9 个移动端接口已完成（2026-11-28）。
+负责人：成员5（孙立家）。对应需求：FR-10（归档部分）。状态：PC 端已完成；阶段1 整改（保管期限 UNKNOWN 阻断、校验报告可追溯）已完成；阶段2（批次/操作人、存储介质、电子存储位置、批次来源、9 个移动端接口）已完成；阶段2 收尾（国标 5.2 文件级核验、无未结借阅、无未结销毁申请）已于 2026-12-10 补齐，归档校验共 13 项。
 
 ## 安装与初始化
 
@@ -33,11 +33,11 @@
 
 - 列表默认只显示 `archive_status='SUBMITTED'`（待归档），状态筛选切到「已归档」可查看归档结果（同一张表，同一个数据范围）。
 - 列表字段：档号、题名、形成日期、分类、密级、保管期限、状态、**批次号、介质、电子存储位置、归档人**、登记人、登记时间。最新一份校验报告为 FAIL 且未换版本的行，状态列显示黄色「待补正」；已归档显示绿色「已归档」。
-- 「归档校验」：勾选后逐条返回 7 个校验项（状态、档号、题名、分类启用末级、保管期限可识别、至少一个附件、无未结销毁），并把逐项结果与当时档案版本落库为一份校验报告。
+- 「归档校验」：勾选后逐条返回 13 个校验项（状态、档号、题名、分类启用末级、模板元数据完整、保管期限可识别、附件数量达标、无未结借阅、无未结销毁申请、附件文件存在、附件大小一致、附件摘要一致、附件可解析），并把逐项结果与当时档案版本落库为一份校验报告。
 - 「提交归档」：选择库位（柜架，可空）、**存储介质（纸质/电子/混合）与电子存储位置**后批量归档。介质为电子或混合时电子存储位置必填（与小程序「加入批次」同一字段、同一错误码 `STORAGE_UNBOUND`）。每条成功/失败分别落批次明细，失败的给出原因，不会静默成功。失败时同时写一份 FAIL 报告，档案留在待归档（标「待补正」），不自动回草稿。
 - 「退回补正」：待归档档案退回草稿，必填原因，写审计 `ARCHIVE_RETURN`；已归档档案不显示该操作。
 - 「报告」：查看该档案最新校验报告与历史报告（来源 CHECK/SUBMIT、校验时版本、逐项结果、校验人）；档案改版后报告标记「需复检」。
-- 「详情」：档案字段 + 7 项校验 + 最近校验结论 + 归档属性（批次号、介质、电子存储位置、归档人、库位路径、归档日期）；未归档的显示「未登记」。
+- 「详情」：档案字段 + 13 项校验 + 最近校验结论 + 归档属性（批次号、介质、电子存储位置、归档人、库位路径、归档日期）；未归档的显示「未登记」。
 - 支持导出 xlsx（跟随当前状态筛选）、打印当前列表、按档号/题名/分类/状态筛选与排序。
 - 统计卡片：待归档、已归档、本月归档、归档批次数、部分失败批次数。
 
@@ -120,6 +120,32 @@ retention_end_date = NULL                 （永久）
 - 报告表未建时（例如只升了代码没执行迁移），「报告」弹窗显示「校验报告未启用，请在数据库执行 sql/upgrade_qrs.sql（归档校验报告）后重试」，不会说成「暂无报告」。
 - 降级说明：M02 版本变更事件尚不可用，本期按「每次提交前强制复检」实现；M02 能推送版本事件后，再补「版本变更即自动触发复检」，届时可省掉人工点校验。
 
+## 校验项与文件级核验（阶段2 收尾，2026-12-10）
+
+归档校验共 13 项，`code` 由后端唯一给出，PC 与小程序共用（小程序按 `code` 只做图标/分组，展示一律用 `label` + `detail`）：
+
+| code | 标签 | 通过条件 |
+| --- | --- | --- |
+| `STATUS` | 档案处于待归档状态 | `archive_status='SUBMITTED'` |
+| `CODE` | 档号已生成 | `archive_code` 非空 |
+| `TITLE` | 题名完整 | `title` 非空 |
+| `CATEGORY` | 分类为启用末级 | 分类在启用末级可选集合内 |
+| `TEMPLATE` | 模板元数据完整 | 档案绑定的元数据模板校验通过（M04） |
+| `RETENTION` | 保管期限可识别 | 字典标签可解析为永久或年限 |
+| `FILE` | 附件数量达标 | 有效附件数 ≥ 归档配置 `minimumFiles`（默认 1） |
+| `BORROW` | 无未结借阅 | `arc_borrow` 中不存在 `PENDING/APPROVED/LENT` 借阅单 |
+| `DESTROY` | 无未结销毁申请 | 经 `arc_destroy_item` 关联的销毁单中不存在 `PENDING/APPROVING/APPROVED` 状态 |
+| `FILE_EXIST` | 附件文件存在 | 每个有效附件的 `store_key` 都能解析到存储目录内的普通文件 |
+| `FILE_SIZE` | 附件大小一致 | 磁盘文件大小 = `arc_file.file_size` |
+| `FILE_HASH` | 附件摘要一致 | 重算 SHA-256 = `arc_file.sha256` |
+| `FILE_FORMAT` | 附件可解析 | PDF/图片/Office/文本能通过基础解析；未知扩展名记「未解析」但不阻断 |
+
+- 有效附件口径：`arc_file.revoked=0`；文件核验复用 M15 维护巡检的 `ArchiveStorageFiles`（存储根 `archive.file-root`，`application.yml` 默认 `C:/ruoyi/archiveFiles`），路径按 `store_key` 做目录穿越与符号链接校验。
+- 文件项判定：任一有效附件缺失 → `FILE_EXIST` 不通过，且大小/摘要/格式三项同步不通过（无法核验），归档被拒并写 FAIL 报告；附件内容被篡改 → `FILE_SIZE`/`FILE_HASH` 不通过；未知扩展名只记「未解析」，不阻断（已核对存在性、大小与摘要）。
+- 旧库未升级（缺 `arc_borrow`/`arc_destroy` 表）时，对应项按通过处理并在 detail 写「未启用，已跳过」，不因表缺失阻断归档；两表已纳入 `sql/setup_qrs.sql` 与 `sql/upgrade_qrs.sql`，正常库不会走降级分支。
+- 「目录与元数据完整性」由 `CATEGORY` + `CODE` + `TEMPLATE` 三项共同覆盖，不新增冗余项。
+- 文件核验需要读盘并计算 SHA-256，单批归档上限 200 条（`MAX_BATCH`），提交时在事务内复检并落报告。
+
 ## 接口
 
 | 方法 | 路径 | 权限 | 说明 |
@@ -157,11 +183,15 @@ retention_end_date = NULL                 （永久）
 5. **库位保护**：删除被档案引用的柜架 → 拒绝；删除有下级的库房 → 拒绝；编码重复保存 → 拒绝。
 6. **期限计算**：Y10 档案归档后 `retention_end_date` = 归档日 + 10 年；PERMANENT 档案为 NULL。
 7. **期限无法识别阻断**：把 `retention_code` 改成字典里没有的值（如 `X99`）并清空 `retention_name` → 校验第 5 项「保管期限可识别」不通过，详情为「字典 arc_retention_period 中不存在该编码 X99」，提交归档失败且 `reason_code=RETENTION`，档案仍为 SUBMITTED、列表标「待补正」；改回 `Y30` 或 `30` 后重新校验通过，可正常归档。把字典标签改成「长期」这类写法，则提示「字典标签无法解析，应为「永久」或阿拉伯数字+年」。
-8. **报告可追溯**：点「校验」→ `arc_archive_check_report` 新增一行 `report_source=CHECK`，`items_json` 含 7 项；点「报告」能看到逐项结果、校验人和校验时版本。
+8. **报告可追溯**：点「校验」→ `arc_archive_check_report` 新增一行 `report_source=CHECK`，`items_json` 含 13 项（含文件级核验结果）；点「报告」能看到逐项结果、校验人和校验时版本。
 9. **换版本强制复检**：校验通过后修改该档案（`version+1`）→「报告」弹窗提示「档案已改版，需复检」；此时直接提交归档会在事务内重新校验并写新的 `SUBMIT` 报告，不会用旧报告放行。
 10. **阶段2 归档属性**：提交归档时选「电子」但不填电子存储位置 → 弹窗提示「存储介质为电子或混合时，必须填写电子存储位置」，不产生批次；填写后归档 → `arc_archive.storage_media`/`electronic_location`/`archived_by`/`archive_batch_id` 有值，`arc_archive_batch.source_type='MANUAL'`，把状态筛选切到「已归档」能看到批次号、介质、电子存储位置、归档人四列。
 11. **库位介质聚合**：把一个已归档档案的介质分别设为纸质/电子 → 库位页该柜架的「介质」列从「纸质」变为「混合」，电子存储位置列显示档案的电子路径。
 12. **存量回填**：迁移段执行后，`arc_archive` 里 `archive_status='ARCHIVED'` 的存量行 `archive_batch_id`、`archived_by` 有值（分别取自批次明细最近一条 OK 记录与批次申请人），`storage_media` 仍为空、页面显示「未登记」；重跑迁移段影响 0 行。
+13. **无未结借阅阻断**：给待归档档案造一条 `borrow_status='LENT'` 的借阅单 → 校验第 8 项 `BORROW` 不通过、提交被拒；把该单改为 `RETURNED` 后重新校验通过。
+14. **无未结销毁阻断**：造一条 `status='PENDING'` 的销毁单 → 校验第 9 项 `DESTROY` 不通过；驳回或撤回后通过。
+15. **文件级核验**：删除某个有效附件的磁盘文件 → `FILE_EXIST`/`FILE_SIZE`/`FILE_HASH`/`FILE_FORMAT` 全部不通过，提交被拒且报告 FAIL；恢复文件但改写内容 → `FILE_SIZE`/`FILE_HASH` 不通过、`FILE_EXIST` 通过；恢复原文件后重新校验全绿。
+16. **未知格式不阻断**：给档案挂一个 `.bin` 附件 → `FILE_FORMAT` 通过并在 detail 标注「格式未解析，仅核对存在/大小/摘要」，归档可正常提交。
 
 ### 阶段2 演示脚本（真数据，2026-11-28 库状态）
 
@@ -189,21 +219,21 @@ retention_end_date = NULL                 （永久）
 ## 单元测试
 
 ```
-mvn -o -pl ruoyi-system -am test "-Dtest=ArchiveArchivingRetentionTest" "-Dsurefire.failIfNoSpecifiedTests=false"
+mvn -o -pl ruoyi-system -am test "-Dtest=ArchiveArchivingRetentionTest,ArchiveArchivingChecksTest" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
-依赖已缓存时加 `-o` 可离线跑；首次运行需联网拉 surefire 插件与 JUnit。PowerShell 里 `-Dsurefire...` 含点号，必须加引号。
+依赖已缓存时加 `-o` 可离线跑；首次运行需联网拉 surefire 插件与 JUnit。PowerShell 里 `-Dsurefire...` 含点号，必须加引号。2026-12-10 实跑 16 例全绿（10 + 6）。
 
-- 位置：`ruoyi-system/src/test/java/com/ruoyi/system/service/ArchiveArchivingRetentionTest.java`，10 个用例。
-- 覆盖：setup_qrs 键值（`PERMANENT`/`Y30`/`Y20`/`Y10`/`Y5`）与 M01 数字键值（`1`..`10`）的永久/年限识别、字典缺项退回直接解析、编码不在字典的提示、标签无法解析的提示、未知期限在 `check()` 中失败且 `submit()` 被拒、契约 §3 期限三态、阶段2 介质/来源/批次状态标签、`STORAGE_UNBOUND` 与 `PARAM_INVALID` 在提交前拦截。
-- 不连库、不动字典：字典通过测试内覆写 `dictLabel` 注入；`submit()` 用假 `JdbcTemplate` + 动态代理的 `IArchiveService`，只回答归档流程用到的几条 SQL（含阶段2 列探测，假库按「未迁移」返回），遇到新查询直接失败。
+- `ArchiveArchivingRetentionTest`，10 个用例：setup_qrs 键值（`PERMANENT`/`Y30`/`Y20`/`Y10`/`Y5`）与 M01 数字键值（`1`..`10`）的永久/年限识别、字典缺项退回直接解析、编码不在字典的提示、标签无法解析的提示、未知期限在 `check()` 中失败且 `submit()` 被拒、契约 §3 期限三态、阶段2 介质/来源/批次状态标签、`STORAGE_UNBOUND` 与 `PARAM_INVALID` 在提交前拦截。
+- `ArchiveArchivingChecksTest`，6 个用例（2026-12-10 新增）：13 项校验全通过、存在未结借阅、存在未结销毁、附件文件缺失、附件被篡改、未知扩展名只记「未解析」；附件放在 JUnit 临时目录，用反射把 `ArchiveStorageFiles.file-root` 指向临时目录，不写本机真实存储。
+- 不连库、不动字典：字典通过测试内覆写 `dictLabel` 注入；`submit()` 用假 `JdbcTemplate` + 动态代理的 `IArchiveService`，只回答归档流程用到的几条 SQL（含阶段2 列探测，假库按「未迁移」返回），遇到未覆盖查询直接失败。
 - 依赖：`ruoyi-system/pom.xml` 增 `junit-jupiter`（test 作用域）与 `maven-surefire-plugin 3.5.4`（Maven 默认 3.2.5 带不动 JUnit 5.12 的 Platform 1.12）。
 
 ## 已知边界
 
-- `arc_borrow`（M07）已纳入初始化与升级脚本；已有库通过 `sql/upgrade_qrs.sql` 补齐。归档流程是否执行在借校验，以当前归档服务实现为准。
-- `arc_destroy`（M11）尚未建表，校验项「无未结销毁申请」在表不存在时按通过处理，M11 落地后自动生效。
-- 校验报告只覆盖归档校验 7 项；M02 版本事件未接入，版本变更不会自动触发复检，需人工点「校验」或直接提交触发事务内复检。
+- `arc_borrow`（M07）与 `arc_destroy`（M11）都已纳入初始化与升级脚本，归档校验的 `BORROW`/`DESTROY` 默认生效；仅当旧库未执行升级、表缺失时按通过处理，并在 detail 标注「未启用，已跳过」。
+- 校验报告覆盖全部 13 项（含文件级核验）；M02 版本事件未接入，版本变更不会自动触发复检，需人工点「校验」或直接提交触发事务内复检。
+- 文件级核验需要读盘并计算 SHA-256，属逐件 I/O；存储根由 `archive.file-root` 指定，换机器部署时必须与附件实际目录一致，否则全部附件会被判「文件不存在」。
 - 到期提醒只保留参数位，未挂 ruoyi-quartz 定时任务。
 - 小程序待归档的 `NEED_FIX`/`UNKNOWN` 筛选与归档状态查询的期限筛选要按字典标签判定期限，SQL 无法等价表达，实现为「先按 1000 条上限扫描再内存分页」；数据量超过上限时 `total` 取上限值（`hub/summary` 响应带 `scanCapped` 标记）。
 - 批次介质与电子存储位置是批次级入参，不做逐件差异化；真正「多件陆续入池、统一提交」的批次暂存池、批次审核/退回人留痕仍属后续排期（契约 §10）。

@@ -6,6 +6,10 @@ import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.system.domain.ArchiveQuery;
 import com.ruoyi.system.domain.ArchiveRecord;
 import com.ruoyi.system.domain.BizMessage;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -35,6 +39,10 @@ public class ArchiveArchivingService {
     private ArchiveSettingsService maintenanceSettings;
     @org.springframework.beans.factory.annotation.Autowired
     public void setMaintenanceSettings(ArchiveSettingsService settings) {this.maintenanceSettings=settings;}
+
+    private ArchiveStorageFiles storageFiles;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setStorageFiles(ArchiveStorageFiles files) {this.storageFiles=files;}
 
     public static final String DRAFT = "DRAFT";
     public static final String SUBMITTED = "SUBMITTED";
@@ -227,7 +235,151 @@ public class ArchiveArchivingService {
         long fileCount = countFiles(record.getArchiveId());
         int minimum=maintenanceSettings==null?1:maintenanceSettings.values("archiving").getIntValue("minimumFiles");
         items.add(new CheckItem("FILE", "附件数量达标", fileCount >= minimum, "附件 " + fileCount + " 个，至少 " + minimum + " 个"));
+        addAvailabilityChecks(items, record.getArchiveId());
+        addFileChecks(items, record.getArchiveId());
         return items;
+    }
+
+    //5.2/5.3：无未结借阅、无未结销毁；对应表未启用时按通过处理，避免旧库未升级时阻断归档
+    private void addAvailabilityChecks(List<CheckItem> items, long archiveId) {
+        try {
+            Long active = jdbc.queryForObject("select count(*) from arc_borrow where archive_id=? "
+                + "and borrow_status in ('PENDING','APPROVED','LENT')", Long.class, archiveId);
+            long count = active == null ? 0 : active;
+            items.add(new CheckItem("BORROW", "无未结借阅", count == 0,
+                count == 0 ? "无未结借阅单" : "存在未结借阅单 " + count + " 条"));
+        } catch (DataAccessException e) {
+            log.warn("借阅表未启用，跳过无未结借阅校验：{}", e.getMessage());
+            items.add(new CheckItem("BORROW", "无未结借阅", true, "借阅表未启用，已跳过"));
+        }
+        try {
+            Long open = jdbc.queryForObject("select count(*) from arc_destroy d join arc_destroy_item i "
+                + "on i.destroy_id=d.destroy_id where i.archive_id=? and d.status in ('PENDING','APPROVING','APPROVED')",
+                Long.class, archiveId);
+            long count = open == null ? 0 : open;
+            items.add(new CheckItem("DESTROY", "无未结销毁申请", count == 0,
+                count == 0 ? "无未结销毁单" : "存在未结销毁单 " + count + " 条"));
+        } catch (DataAccessException e) {
+            log.warn("销毁表未启用，跳过无未结销毁校验：{}", e.getMessage());
+            items.add(new CheckItem("DESTROY", "无未结销毁申请", true, "销毁表未启用，已跳过"));
+        }
+    }
+
+    //5.2 文件级核验：有效附件（revoked=0）逐个检查存在性、大小、SHA-256 与基础可解析性
+    private void addFileChecks(List<CheckItem> items, long archiveId) {
+        List<Map<String, Object>> rows;
+        try {
+            rows = jdbc.queryForList("select file_id,display_name,store_key,file_size,sha256 from arc_file "
+                + "where archive_id=? and revoked=0 order by file_id", archiveId);
+        } catch (DataAccessException e) {
+            log.warn("读取有效附件失败，跳过文件级核验：{}", e.getMessage());
+            rows = Collections.emptyList();
+        }
+        int total = rows == null ? 0 : rows.size();
+        if (total == 0) {
+            addFileItems(items, true, "无有效附件（由附件数量项判定）", true, "无有效附件",
+                true, "无有效附件", true, "无有效附件");
+            return;
+        }
+        Path root = storageFiles == null ? null : storageFiles.uploads();
+        if (root == null) {
+            String detail = "附件核验服务未启用，无法核验 " + total + " 个有效附件";
+            addFileItems(items, false, detail, false, detail, false, detail, false, detail);
+            return;
+        }
+        int missing = 0, sizeBad = 0, hashBad = 0, formatBad = 0, unsupported = 0;
+        List<String> missingNames = new ArrayList<>(), sizeNames = new ArrayList<>(),
+            hashNames = new ArrayList<>(), formatNames = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            String name = text(row.get("display_name"));
+            String key = text(row.get("store_key"));
+            Long bytes = number(row.get("file_size"));
+            String sha = text(row.get("sha256"));
+            Path file;
+            boolean exists;
+            try {
+                file = ArchiveStorageFiles.safeFile(root, key);
+                exists = Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS);
+            } catch (Exception e) {
+                file = null;
+                exists = false;
+            }
+            if (!exists) {
+                missing++;
+                remember(missingNames, name);
+                continue;
+            }
+            try {
+                if (bytes == null || Files.size(file) != bytes) {
+                    sizeBad++;
+                    remember(sizeNames, name);
+                }
+            } catch (IOException e) {
+                sizeBad++;
+                remember(sizeNames, name);
+            }
+            try {
+                if (sha == null || sha.isBlank() || !ArchiveStorageFiles.hash(file).equalsIgnoreCase(sha)) {
+                    hashBad++;
+                    remember(hashNames, name);
+                }
+            } catch (IOException e) {
+                hashBad++;
+                remember(hashNames, name);
+            }
+            try {
+                if ("UNSUPPORTED".equals(ArchiveStorageFiles.readFormat(file, name))) unsupported++;
+            } catch (IOException e) {
+                formatBad++;
+                remember(formatNames, name);
+            }
+        }
+        boolean existOk = missing == 0;
+        addFileItems(items,
+            existOk, existOk ? total + " 个有效附件均可访问"
+                : missing + " 个附件文件不存在：" + nameText(missingNames, missing),
+            existOk && sizeBad == 0, !existOk ? missing + " 个附件文件缺失，大小无法核验"
+                : sizeBad == 0 ? total + " 个附件大小与登记一致"
+                : sizeBad + " 个附件大小不一致：" + nameText(sizeNames, sizeBad),
+            existOk && hashBad == 0, !existOk ? missing + " 个附件文件缺失，摘要无法核验"
+                : hashBad == 0 ? total + " 个附件 SHA-256 与登记一致"
+                : hashBad + " 个附件摘要不一致：" + nameText(hashNames, hashBad),
+            existOk && formatBad == 0, !existOk ? missing + " 个附件文件缺失，格式无法核验"
+                : formatBad == 0 ? total + " 个附件基础可解析"
+                    + (unsupported > 0 ? "（" + unsupported + " 个格式未解析，仅核对存在/大小/摘要）" : "")
+                : formatBad + " 个附件解析失败：" + nameText(formatNames, formatBad));
+    }
+
+    private static void addFileItems(List<CheckItem> items, boolean existOk, String existDetail, boolean sizeOk,
+                                     String sizeDetail, boolean hashOk, String hashDetail, boolean formatOk,
+                                     String formatDetail) {
+        items.add(new CheckItem("FILE_EXIST", "附件文件存在", existOk, existDetail));
+        items.add(new CheckItem("FILE_SIZE", "附件大小一致", sizeOk, sizeDetail));
+        items.add(new CheckItem("FILE_HASH", "附件摘要一致", hashOk, hashDetail));
+        items.add(new CheckItem("FILE_FORMAT", "附件可解析", formatOk, formatDetail));
+    }
+
+    private static void remember(List<String> names, String name) {
+        if (names.size() < 3) names.add(name == null || name.isBlank() ? "未命名附件" : name);
+    }
+
+    private static String nameText(List<String> names, int total) {
+        String text = String.join("、", names);
+        return total > names.size() ? text + " 等 " + total + " 个" : text;
+    }
+
+    private static String text(Object value) {
+        return value == null ? "" : String.valueOf(value);
+    }
+
+    private static Long number(Object value) {
+        if (value instanceof Number n) return n.longValue();
+        if (value == null) return null;
+        try {
+            return Long.parseLong(String.valueOf(value));
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     /**
