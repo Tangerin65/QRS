@@ -42,6 +42,9 @@ public class BorrowServiceImpl implements IBorrowService {
     private final BorrowMapper mapper;
     private final ISysUserService users;
     private final IMessageCenterService messages;
+    @Value("${borrow.allow-self-approve:false}")
+    private boolean allowSelfApprove;
+
     @Value("${borrow.max-renew-count:2}")
     private int maxRenewCount;
 
@@ -172,7 +175,7 @@ public class BorrowServiceImpl implements IBorrowService {
         BorrowRenew renew = mapper.selectRenewById(renewId);
         if (renew == null) throw new ServiceException("续借申请不存在");
         if (!PENDING.equals(renew.getRenewStatus())) throw new ServiceException("该续借申请已处理");
-        if (renew.getApplicantId() != null && renew.getApplicantId() == userId) {
+        if (renew.getApplicantId() != null && renew.getApplicantId() == userId && !allowSelfApprove) {
             throw new ServiceException("不能审批自己的续借申请");
         }
         BorrowRecord borrow = requireBorrow(renew.getBorrowId());
@@ -361,7 +364,7 @@ public class BorrowServiceImpl implements IBorrowService {
         if (REJECTED.equals(result) && (opinion == null || opinion.isBlank())) throw new ServiceException("驳回必须填写意见");
         BorrowRecord record = requireBorrow(borrowId);
         if (!PENDING.equals(record.getBorrowStatus())) throw new ServiceException("当前状态不能审批");
-        if (record.getApplicantId() != null && record.getApplicantId() == userId) {
+        if (record.getApplicantId() != null && record.getApplicantId() == userId && !allowSelfApprove) {
             throw new ServiceException("不能审批自己的借阅申请");
         }
 

@@ -69,6 +69,7 @@ borrow:
   secret-mask: true
   max-user-secret-level: 1
   max-renew-count: 2
+  allow-self-approve: false   # true 时允许本人审批自己的借阅/续借（仅演示用）
 
 # 开发环境配置
 server:
