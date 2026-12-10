@@ -98,6 +98,7 @@ public class OnlineSessionDAO extends EnterpriseCacheSessionDAO
         {
             onlineSession.resetAttributeChanged();
         }
+        super.update(onlineSession);
         AsyncManager.me().execute(AsyncFactory.syncSessionToDb(onlineSession));
     }
 

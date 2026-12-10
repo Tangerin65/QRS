@@ -11,6 +11,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -18,10 +20,14 @@ import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.LongPredicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -32,12 +38,32 @@ public class ArchivePermissionService {
     private static final String ARCHIVIST = "arc_archivist";
     private static final String SYSTEM = "arc_system";
     private static final String AUDITOR = "arc_auditor";
+    private static final String REQUEST_CACHE_KEY = ArchivePermissionService.class.getName() + ".CACHE";
     private static final String GRANT_COLUMNS = """
             grant_id,subject_type,subject_id,
             dept_mode,dept_rules,category_mode,category_rules,
             max_secret_level,actions,title_only,no_download,no_print,
             valid_from,valid_until,status,revoke_reason
             """;
+
+    private record CategoryPath(long id, String path) { }
+
+    private static final class UserSnapshot {
+        Actor actor;
+        List<ArchiveGrant> activeGrants;
+        Set<String> perms;
+        final Map<Action, String> scopes = new EnumMap<>(Action.class);
+    }
+
+    private static final class RequestCache {
+        final Map<Long, UserSnapshot> users = new HashMap<>();
+        Integer lowestSecretLevel;
+        List<CategoryPath> categoryPaths;
+
+        UserSnapshot user(long userId) {
+            return users.computeIfAbsent(userId, ignored -> new UserSnapshot());
+        }
+    }
 
     private final JdbcTemplate db;
 
@@ -125,14 +151,45 @@ public class ArchivePermissionService {
                     r.getString("revoke_reason")
             );
 
-    //数据库->可信身份对象。
-    public Actor actor() {
+    private RequestCache requestCache() {
+        RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
+        if (attrs == null) {
+            return null;
+        }
+        Object existing = attrs.getAttribute(REQUEST_CACHE_KEY, RequestAttributes.SCOPE_REQUEST);
+        if (existing instanceof RequestCache cache) {
+            return cache;
+        }
+        RequestCache created = new RequestCache();
+        attrs.setAttribute(REQUEST_CACHE_KEY, created, RequestAttributes.SCOPE_REQUEST);
+        return created;
+    }
+
+    private void clearRequestCache() {
+        RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
+        if (attrs != null) {
+            attrs.removeAttribute(REQUEST_CACHE_KEY, RequestAttributes.SCOPE_REQUEST);
+        }
+    }
+
+    private long currentUserId() {
         Long id = mobileUser.get();
 
         if (id == null) {
             SysUser user = ShiroUtils.getSysUser();
             check(user != null, "请先登录");
             id = user.getUserId();
+        }
+        return id;
+    }
+
+    //数据库->可信身份对象。
+    public Actor actor() {
+        long id = currentUserId();
+        RequestCache cache = requestCache();
+        UserSnapshot snapshot = cache == null ? null : cache.user(id);
+        if (snapshot != null && snapshot.actor != null) {
+            return snapshot.actor;
         }
 
         List<Map<String, Object>> rows = db.queryForList("""
@@ -167,8 +224,12 @@ public class ArchivePermissionService {
                 secret = Math.max(secret, grant.maxSecret());
             }
         }
-        return new Actor(current.id(), current.name(), current.dept(),
+        Actor resolved = new Actor(current.id(), current.name(), current.dept(),
                 id == 1L ? Integer.MAX_VALUE : secret, roles);
+        if (snapshot != null) {
+            snapshot.actor = resolved;
+        }
+        return resolved;
     }
 
     //在当前请求中临时指定用户，小程序用
@@ -194,17 +255,30 @@ public class ArchivePermissionService {
     //检查用户是否拥有对应功能
     private boolean hasFunction(Actor a, String perm) {
         if (a.isAdmin()) return true;
-        Integer count = db.queryForObject("""
-                select count(*)
+        if (perm == null) return false;
+        return userPerms(a.id()).contains(perm);
+    }
+
+    private Set<String> userPerms(long userId) {
+        RequestCache cache = requestCache();
+        UserSnapshot snapshot = cache == null ? null : cache.user(userId);
+        if (snapshot != null && snapshot.perms != null) {
+            return snapshot.perms;
+        }
+        List<String> rows = db.queryForList("""
+                select distinct m.perms
                 from sys_user_role ur
                 join sys_role r on r.role_id=ur.role_id
                 join sys_role_menu rm on rm.role_id=r.role_id
                 join sys_menu m on m.menu_id=rm.menu_id
                 where ur.user_id=? and r.status='0' and r.del_flag='0'
-                  and m.perms=?
-                """, Integer.class, a.id(), perm);
-
-        return count != null && count > 0;
+                  and m.perms is not null and m.perms<>''
+                """, String.class, userId);
+        Set<String> perms = new HashSet<>(rows);
+        if (snapshot != null) {
+            snapshot.perms = perms;
+        }
+        return perms;
     }
 
     //控制权限管理页面：管理员可维护，审计员只读。
@@ -360,21 +434,33 @@ public class ArchivePermissionService {
         q.getParams().remove("visibleScope");
         q.getParams().remove("previewScope");
         q.getParams().remove("fullScope");
+        q.getParams().remove("fullMatchesVisible");
 
-        String visible = scope(a, action);
-        if (!export && action == Action.TITLE) {
-            visible = "(" + scope(a, Action.TITLE) + ") or (" + scope(a, Action.VIEW) + ")";
+        String visible;
+        String full;
+        String preview;
+        if (a.isAdmin()) {
+            visible = "1=1";
+            full = "1=1";
+            preview = "1=1";
+        } else {
+            String base = scope(a, action);
+            String view = scope(a, Action.VIEW);
+            visible = !export && action == Action.TITLE
+                    ? orScope(base, view)
+                    : export
+                    ? andScope(andScope(base, scope(a, Action.EXPORT)), view)
+                    : base;
+            full = export ? visible
+                    : action == Action.REVIEW ? visible
+                    : action == Action.TITLE ? view
+                    : andScope(visible, view);
+            preview = andScope(visible, scope(a, Action.PREVIEW));
         }
-        if (export) {
-            visible = "(" + scope(a, action) + ") and (" + scope(a, Action.EXPORT)
-                    + ") and (" + scope(a, Action.VIEW) + ")";
-        }
-        String full = action == Action.REVIEW && !export ? visible
-                : action == Action.TITLE && !export ? "(" + scope(a, Action.VIEW) + ")"
-                : "(" + visible + ") and (" + scope(a, Action.VIEW) + ")";
         q.getParams().put("visibleScope", visible);
         q.getParams().put("fullScope", full);
-        q.getParams().put("previewScope", "(" + visible + ") and (" + scope(a, Action.PREVIEW) + ")");
+        q.getParams().put("previewScope", preview);
+        q.getParams().put("fullMatchesVisible", "1=1".equals(full) || full.equals(visible));
 
         //debug：兼容若依旧字段
         q.setAdmin(false);
@@ -383,21 +469,88 @@ public class ArchivePermissionService {
         q.setMaxSecretLevel(a.secret());
     }
 
+    private static String orScope(String left, String right) {
+        if (left.equals(right)) return left;
+        if ("1=1".equals(left) || "1=1".equals(right)) return "1=1";
+        if ("1=0".equals(left)) return right;
+        if ("1=0".equals(right)) return left;
+        return "(" + left + ") or (" + right + ")";
+    }
+
+    private static String andScope(String left, String right) {
+        if (left.equals(right)) return left;
+        if ("1=0".equals(left) || "1=0".equals(right)) return "1=0";
+        if ("1=1".equals(left)) return right;
+        if ("1=1".equals(right)) return left;
+        return "(" + left + ") and (" + right + ")";
+    }
+
+    private int lowestSecretLevel() {
+        RequestCache cache = requestCache();
+        if (cache != null && cache.lowestSecretLevel != null) {
+            return cache.lowestSecretLevel;
+        }
+        int lowest = db.queryForList("select dict_value from sys_dict_data "
+                + "where dict_type='arc_secret_level' and status='0'", String.class).stream()
+                .filter(v -> v.matches("\\d{1,3}"))
+                .mapToInt(Integer::parseInt).min().orElse(-1);
+        if (cache != null) {
+            cache.lowestSecretLevel = lowest;
+        }
+        return lowest;
+    }
+
+    public LongPredicate allowedCategoryPredicate(Action action) {
+        if (action == null) return id -> false;
+        Actor a = actor();
+        if (a.isAdmin()) {
+            Set<Long> activeIds = new HashSet<>(db.queryForList(
+                    "select category_id from arc_category where status=0", Long.class));
+            return activeIds::contains;
+        }
+        if (action != Action.CREATE && action != Action.EDIT) {
+            String visible = action == Action.TITLE
+                    ? orScope(scope(a, Action.TITLE), scope(a, Action.VIEW))
+                    : scope(a, action);
+            if ("1=0".equals(visible)) {
+                return id -> false;
+            }
+            Set<Long> ids = new HashSet<>(db.queryForList(
+                    "select distinct a.category_id from arc_archive a where a.del_flag='0' and ("
+                            + visible + ")", Long.class));
+            return ids::contains;
+        }
+        int lowest = lowestSecretLevel();
+        if (lowest < 0) return id -> false;
+        String scopeSql = scope(a, action);
+        if ("1=0".equals(scopeSql)) {
+            return id -> false;
+        }
+        if (!scopeSql.contains("category_id")) {
+            try {
+                target(a.dept(), 0L, lowest, action);
+                return id -> true;
+            } catch (ServiceException denied) {
+                return id -> false;
+            }
+        }
+        return id -> allowedCategory(id, action);
+    }
+
     //检查档案分类是否可用于当前操作
     public boolean allowedCategory(long categoryId, Action action) {
         if (action == null) return false;
         Actor a = actor();
         if (a.isAdmin()) return count("select count(*) from arc_category where category_id=? and status=0", categoryId) > 0;
         if (action != Action.CREATE && action != Action.EDIT) {
-            String visible = scope(a, action);
-            if (action == Action.TITLE) visible = "(" + visible + ") or (" + scope(a, Action.VIEW) + ")";
+            String visible = action == Action.TITLE
+                    ? orScope(scope(a, Action.TITLE), scope(a, Action.VIEW))
+                    : scope(a, action);
+            if ("1=0".equals(visible)) return false;
             return count("select count(*) from arc_archive a where a.del_flag='0' and a.category_id=? and ("
                     + visible + ")", categoryId) > 0;
         }
-        int lowest = db.queryForList("select dict_value from sys_dict_data "
-                + "where dict_type='arc_secret_level' and status='0'", String.class).stream()
-                .filter(v -> v.matches("\\d{1,3}"))
-                .mapToInt(Integer::parseInt).min().orElse(-1);
+        int lowest = lowestSecretLevel();
         if (lowest < 0) return false;
         try {
             target(a.dept(), categoryId, lowest, action);
@@ -460,6 +613,22 @@ public class ArchivePermissionService {
     //SQL条件仅使用内部枚举和数值ID
     private String scope(Actor a, Action action) {
         if (a.isAdmin()) return "1=1";
+        RequestCache cache = requestCache();
+        UserSnapshot snapshot = cache == null ? null : cache.user(a.id());
+        if (snapshot != null) {
+            String cached = snapshot.scopes.get(action);
+            if (cached != null) {
+                return cached;
+            }
+        }
+        String resolved = computeScope(a, action);
+        if (snapshot != null) {
+            snapshot.scopes.put(action, resolved);
+        }
+        return resolved;
+    }
+
+    private String computeScope(Actor a, Action action) {
         if (action == Action.OCR) return ocrScope(a);
         if (!can(a, action)) return "1=0";
         //档案管理员办理他人已提交档案时不限制密级和授权范围
@@ -676,6 +845,7 @@ public class ArchivePermissionService {
                     where m.perms in (%s)
                     """.formatted(selectedPlaceholders), prepend(roleId, selectedPermissions.toArray()));
         }
+        clearRequestCache();
 
         history(null, "ROLE_PERMISSION_MATRIX", Map.of("roleId", roleId, "permissions", before),
                 Map.of("roleId", roleId, "permissions", Set.copyOf(selectedPermissions)), "档案角色权限矩阵调整");
@@ -713,7 +883,16 @@ public class ArchivePermissionService {
 
     //读取用户、角色和用户组的有效授权
     private List<ArchiveGrant> active(Actor a) {
-        return db.query(
+        return active(a.id());
+    }
+
+    private List<ArchiveGrant> active(long userId) {
+        RequestCache cache = requestCache();
+        UserSnapshot snapshot = cache == null ? null : cache.user(userId);
+        if (snapshot != null && snapshot.activeGrants != null) {
+            return snapshot.activeGrants;
+        }
+        List<ArchiveGrant> grants = db.query(
                 "select " + GRANT_COLUMNS + """
                  from arc_permission_grant g
                  where g.status='0'
@@ -738,7 +917,25 @@ public class ArchivePermissionService {
                        )
                      )
                    )
-                """, GRANT, a.id(), a.id(), a.id());
+                """, GRANT, userId, userId, userId);
+        if (snapshot != null) {
+            snapshot.activeGrants = grants;
+        }
+        return grants;
+    }
+
+    private List<CategoryPath> categoryPaths() {
+        RequestCache cache = requestCache();
+        if (cache != null && cache.categoryPaths != null) {
+            return cache.categoryPaths;
+        }
+        List<CategoryPath> rows = db.query(
+                "select category_id,category_path from arc_category",
+                (rs, index) -> new CategoryPath(rs.getLong("category_id"), rs.getString("category_path")));
+        if (cache != null) {
+            cache.categoryPaths = rows;
+        }
+        return rows;
     }
 
     //合并单条授权的部门、分类和密级条件
@@ -751,6 +948,34 @@ public class ArchivePermissionService {
     private String nodes(String mode, List<Node> nodes, boolean dept) {
         if ("ALL".equals(mode)) {
             return "1=1";
+        }
+        if (nodes == null || nodes.isEmpty()) {
+            return "1=0";
+        }
+        if (!dept && db != null) {
+            Set<Long> ids = new LinkedHashSet<>();
+            List<CategoryPath> allPaths = null;
+            for (Node n : nodes) {
+                ids.add(n.id());
+                if (n.children()) {
+                    if (allPaths == null) {
+                        allPaths = categoryPaths();
+                    }
+                    String marker = "/" + n.id() + "/";
+                    for (CategoryPath c : allPaths) {
+                        if (c.path() != null && (c.path() + "/").contains(marker)) {
+                            ids.add(c.id());
+                        }
+                    }
+                }
+            }
+            if (ids.isEmpty()) {
+                return "1=0";
+            }
+            if (ids.size() == 1) {
+                return "a.category_id=" + ids.iterator().next();
+            }
+            return "a.category_id in (" + ids.stream().map(String::valueOf).collect(Collectors.joining(",")) + ")";
         }
 
         List<String> parts = new ArrayList<>();

@@ -125,7 +125,7 @@ public class MobileArchiveSearchController extends BaseController {
             return rejected(403, "当前账号没有查档权限");
         }
         var categories = m13.withUser(user.getUserId(), () -> catalog.registrationChoices("",
-                id -> m13.allowedCategory(id, Action.VIEW)));
+                m13.allowedCategoryPredicate(Action.VIEW)));
         if (query.getKeyword() != null && query.getKeyword().length() > 200) {
             return rejected(400, "关键词最长为200个字符");
         }

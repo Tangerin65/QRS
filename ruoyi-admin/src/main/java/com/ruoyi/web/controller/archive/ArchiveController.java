@@ -61,7 +61,7 @@ public class ArchiveController extends BaseController {
     private final ArchiveTagService tags;
     private final com.ruoyi.system.service.ArchivePermissionService permissions;
 
-    private record AccessScope(LongPredicate categoryAllowed, List<Long> categoryIds, int maxSecretLevel) {}
+    private record AccessScope(LongPredicate categoryAllowed, int maxSecretLevel) {}
 
     public ArchiveController(IArchiveService archives, ArchiveCatalogService catalog, ISysDictTypeService dictTypes,
                              ArchiveSecretLevels secretLevels, ArchiveAttachmentIndexer attachmentIndex,
@@ -80,14 +80,13 @@ public class ArchiveController extends BaseController {
 
     private AccessScope accessScope() {
         int maxSecretLevel = permissions.actor().secret();
-        LongPredicate canCreate = id -> permissions.allowedCategory(id,
+        LongPredicate canCreate = permissions.allowedCategoryPredicate(
                 com.ruoyi.system.service.ArchivePermissionService.Action.CREATE);
-        List<Long> categoryIds = catalog.registrationChoices("", canCreate).stream().map(Choice::id).toList();
-        return new AccessScope(canCreate, categoryIds, maxSecretLevel);
+        return new AccessScope(canCreate, maxSecretLevel);
     }
 
     private LongPredicate categoryScope(com.ruoyi.system.service.ArchivePermissionService.Action action) {
-        return id -> permissions.allowedCategory(id, action);
+        return permissions.allowedCategoryPredicate(action);
     }
 
     private ArchiveQuery scopedQuery(ArchiveQuery query) {
@@ -375,8 +374,8 @@ public class ArchiveController extends BaseController {
     @ResponseBody
     @RequiresPermissions(QUERY)
     public AjaxResult categories(String keyword) {
-        AccessScope scope = accessScope();
-        return AjaxResult.success(catalog.registrationChoices(keyword, scope.categoryAllowed()));
+        return AjaxResult.success(catalog.registrationChoices(keyword, permissions.allowedCategoryPredicate(
+                com.ruoyi.system.service.ArchivePermissionService.Action.CREATE)));
     }
 
     @GetMapping("/code-preview")

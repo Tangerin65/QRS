@@ -185,7 +185,12 @@ public class SysRoleController extends BaseController
     @ResponseBody
     public AjaxResult remove(String ids)
     {
-        return toAjax(roleService.deleteRoleByIds(ids));
+        int rows = roleService.deleteRoleByIds(ids);
+        if (rows > 0)
+        {
+            AuthorizationUtils.clearAllCachedAuthorizationInfo();
+        }
+        return toAjax(rows);
     }
 
     /**
@@ -228,7 +233,12 @@ public class SysRoleController extends BaseController
     {
         roleService.checkRoleAllowed(role);
         roleService.checkRoleDataScope(role.getRoleId());
-        return toAjax(roleService.changeStatus(role));
+        int rows = roleService.changeStatus(role);
+        if (rows > 0)
+        {
+            AuthorizationUtils.clearAllCachedAuthorizationInfo();
+        }
+        return toAjax(rows);
     }
 
     /**
@@ -265,7 +275,12 @@ public class SysRoleController extends BaseController
     @ResponseBody
     public AjaxResult cancelAuthUser(SysUserRole userRole)
     {
-        return toAjax(roleService.deleteAuthUser(userRole));
+        int rows = roleService.deleteAuthUser(userRole);
+        if (rows > 0)
+        {
+            AuthorizationUtils.clearAllCachedAuthorizationInfo();
+        }
+        return toAjax(rows);
     }
 
     /**
@@ -277,7 +292,12 @@ public class SysRoleController extends BaseController
     @ResponseBody
     public AjaxResult cancelAuthUserAll(Long roleId, String userIds)
     {
-        return toAjax(roleService.deleteAuthUsers(roleId, userIds));
+        int rows = roleService.deleteAuthUsers(roleId, userIds);
+        if (rows > 0)
+        {
+            AuthorizationUtils.clearAllCachedAuthorizationInfo();
+        }
+        return toAjax(rows);
     }
 
     /**
@@ -314,7 +334,12 @@ public class SysRoleController extends BaseController
     public AjaxResult selectAuthUserAll(Long roleId, String userIds)
     {
         roleService.checkRoleDataScope(roleId);
-        return toAjax(roleService.insertAuthUsers(roleId, userIds));
+        int rows = roleService.insertAuthUsers(roleId, userIds);
+        if (rows > 0)
+        {
+            AuthorizationUtils.clearAllCachedAuthorizationInfo();
+        }
+        return toAjax(rows);
     }
 
     /**

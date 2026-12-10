@@ -62,10 +62,9 @@ public class ArchiveArchivingController extends BaseController {
     private record AccessScope(LongPredicate categoryAllowed, List<Long> categoryIds, int maxSecretLevel) {}
 
     private AccessScope accessScope() {
-        LongPredicate canCreate = id -> permissions.allowedCategory(id,
+        LongPredicate canCreate = permissions.allowedCategoryPredicate(
                 com.ruoyi.system.service.ArchivePermissionService.Action.CREATE);
-        List<Long> categoryIds = catalog.registrationChoices("", canCreate).stream().map(Choice::id).toList();
-        return new AccessScope(canCreate, categoryIds, permissions.actor().secret());
+        return new AccessScope(canCreate, List.of(), permissions.actor().secret());
     }
 
     private ArchiveQuery scopedQuery(ArchiveQuery query) {

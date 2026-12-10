@@ -132,6 +132,24 @@ public class UserRealm extends AuthorizingRealm
         return info;
     }
 
+    @Override
+    protected Object getAuthorizationCacheKey(PrincipalCollection principals)
+    {
+        if (principals != null)
+        {
+            Object primary = principals.getPrimaryPrincipal();
+            if (primary instanceof SysUser user && user.getUserId() != null)
+            {
+                return user.getUserId();
+            }
+            if (primary instanceof Long userId)
+            {
+                return userId;
+            }
+        }
+        return super.getAuthorizationCacheKey(principals);
+    }
+
     /**
      * 清理指定用户授权信息缓存
      */

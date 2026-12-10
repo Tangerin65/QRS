@@ -33,6 +33,7 @@ import com.ruoyi.common.core.domain.entity.SysDept;
 import com.ruoyi.common.core.domain.entity.SysRole;
 import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.core.page.TableDataInfo;
+import com.ruoyi.framework.shiro.util.AuthorizationUtils;
 import com.ruoyi.common.enums.BusinessType;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.ServletUtils;
@@ -159,6 +160,7 @@ public class ArchiveAccountController extends BaseController
     public AjaxResult edit(@RequestBody SysUser input)
     {
         accountService.saveAccount(input, getLoginName());
+        AuthorizationUtils.clearAllCachedAuthorizationInfo();
         return AjaxResult.success("账号已更新");
     }
 
@@ -172,6 +174,7 @@ public class ArchiveAccountController extends BaseController
     public AjaxResult changeStatus(@RequestBody SysUser input)
     {
         accountService.changeStatus(input.getUserId(), input.getStatus(), getLoginName());
+        AuthorizationUtils.clearAllCachedAuthorizationInfo();
         return AjaxResult.success("1".equals(input.getStatus()) ? "账号已停用" : "账号已启用");
     }
 
@@ -284,6 +287,7 @@ public class ArchiveAccountController extends BaseController
                     row.archivist(), row.status()));
         }
         Map<String, Object> result = accountService.importAccounts(rows, getLoginName());
+        AuthorizationUtils.clearAllCachedAuthorizationInfo();
         return AjaxResult.success(result);
     }
 
@@ -432,6 +436,7 @@ public class ArchiveAccountController extends BaseController
     public AjaxResult remove(@PathVariable Long userId)
     {
         boolean self = accountService.deleteAccount(userId, getLoginName());
+        AuthorizationUtils.clearAllCachedAuthorizationInfo();
         return AjaxResult.success(self ? "当前账号已删除，正在退出登录" : "账号已删除", self);
     }
 }
