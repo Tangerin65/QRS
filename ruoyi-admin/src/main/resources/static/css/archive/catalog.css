@@ -1,8 +1,16 @@
+.catalog-page .catalog-tabs { margin:10px 0 0; }
 .catalog-page .catalog-metrics { margin:10px 0; }
 .catalog-page .catalog-toolbar { display:flex; flex-wrap:wrap; gap:4px; margin:10px 0; align-items:center; }
 .catalog-page .catalog-mode { margin-left:auto; }
 .catalog-page #catalog-content { min-height:360px; }
 .catalog-page #catalog-content table { min-width:700px; }
+.catalog-page .kind-icon { color:#7a8599; width:14px; text-align:center; flex-shrink:0; }
+.catalog-page .kind-badge { display:inline-block; padding:2px 7px; border-radius:3px; font-size:12px; white-space:nowrap; background:#f0f2f5; color:#555; }
+.catalog-page .kind-badge.kind-fond { background:#e8f1fb; color:#2b6cb0; }
+.catalog-page .kind-badge.kind-category { background:#e6f6f1; color:#187b61; }
+.catalog-page .kind-badge.kind-collection { background:#fef3e2; color:#b76e14; }
+.catalog-page .kind-badge.kind-folder { background:#f2ecfb; color:#6b46c1; }
+.catalog-page #collection-dialog .nav-tabs { margin:0 0 10px; }
 @media(max-width:767px) {
  .catalog-page .search-collapse { display:block; }
  .catalog-page .select-list li { display:flex; align-items:center; gap:5px; margin-right:0; }

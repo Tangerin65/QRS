@@ -13,14 +13,6 @@
       元数据模板
      </h1>
     </div>
-    <div class="actions">
-     <a class="btn btn-default btn-sm" th:href="@{/archive/catalog}" th:if="${canViewCatalog}">
-      返回分类管理
-     </a>
-     <a class="btn btn-default btn-sm" th:href="@{/archive/meta-template/tags}">
-      标签管理
-     </a>
-    </div>
    </header>
    <ul class="nav nav-tabs" role="tablist">
     <li class="active" role="presentation">
@@ -31,6 +23,11 @@
     <li role="presentation">
      <a aria-controls="meta-statistics" data-toggle="tab" href="#meta-statistics" id="meta-statistics-tab" role="tab">
       配置与完整性统计
+     </a>
+    </li>
+    <li role="presentation">
+     <a id="meta-tags-link" th:href="@{/archive/meta-template/tags}">
+      标签管理
      </a>
     </li>
    </ul>

@@ -14,10 +14,7 @@
      </h1>
     </div>
     <div class="actions">
-     <a class="btn btn-default btn-sm" th:href="@{/archive/catalog}" th:if="${canViewCatalog}">
-      返回分类管理
-     </a>
-     <a class="btn btn-default btn-sm" th:href="@{/archive/meta-template}" th:text="${canViewCatalog ? '元数据模板' : '返回模板清单'}">
+     <a class="btn btn-default btn-sm" th:href="@{/archive/meta-template}">
       返回模板清单
      </a>
     </div>

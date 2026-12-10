@@ -3,12 +3,26 @@
  <head>
   <th:block th:include="include :: header('档案分类管理')">
   </th:block>
-  <link rel="stylesheet" th:href="@{/css/archive/config.css(v='20261206-coordinated')}"/>
-  <link rel="stylesheet" th:href="@{/css/archive/catalog.css(v='20261206-coordinated')}"/>
+  <link rel="stylesheet" th:href="@{/css/archive/config.css(v='20261209-catalog')}"/>
+  <link rel="stylesheet" th:href="@{/css/archive/catalog.css(v='20261209-catalog')}"/>
  </head>
  <body class="gray-bg archive-config-page catalog-page" th:attr="data-base=@{/archive/catalog/},data-manage=${canManage},data-templates=${canViewTemplates},data-template-url=@{/archive/meta-template/edit},data-collections=${canQueryArchives},data-export-archives=${canExportArchives},data-print-archives=${canPrintArchives}">
   <div class="container-div">
    <div class="row">
+    <div class="col-sm-12">
+     <ul class="nav nav-tabs catalog-tabs" id="catalog-tabs" role="tablist">
+      <li class="active" role="presentation">
+       <a aria-selected="true" data-catalog-tab="category" href="#catalog-tab-category" role="tab">
+        分类目录
+       </a>
+      </li>
+      <li role="presentation">
+       <a aria-selected="false" data-catalog-tab="collection" href="#catalog-tab-collection" role="tab">
+        档案合集
+       </a>
+      </li>
+     </ul>
+    </div>
     <div class="col-sm-12 search-collapse">
      <form id="filters">
       <div class="select-list">
@@ -147,16 +161,6 @@
        </i>
        统计
       </button>
-      <a class="btn btn-default" id="catalog-templates" th:href="@{/archive/meta-template}" th:if="${canViewTemplates}">
-       <i aria-hidden="true" class="fa fa-list-alt">
-       </i>
-       元数据模板
-      </a>
-      <a class="btn btn-default" id="catalog-tags" th:href="@{/archive/meta-template/tags}" th:if="${canViewTemplates}">
-       <i aria-hidden="true" class="fa fa-tags">
-       </i>
-       标签管理
-      </a>
       <a class="btn btn-default" id="excel-form" th:href="@{/archive/catalog/form}" th:if="${canManage}">
        <i aria-hidden="true" class="fa fa-file-excel-o">
        </i>
@@ -251,24 +255,24 @@
        ×
       </button>
       <h4 class="modal-title" id="collection-title">
-       档案集成员
+       合集内档案
       </h4>
      </header>
      <div class="modal-body">
+      <ul class="nav nav-tabs" id="collection-tabs" role="tablist">
+       <li class="active" role="presentation">
+        <a aria-selected="true" data-candidates="false" href="#collection-included" role="tab">
+         已收录档案
+        </a>
+       </li>
+       <li role="presentation" th:if="${canManage}">
+        <a aria-selected="false" data-candidates="true" href="#collection-candidates" role="tab">
+         添加档案
+        </a>
+       </li>
+      </ul>
       <form class="config-filters search-collapse" id="collection-filter">
-       <label>
-        <span class="filter-label">
-         范围：
-        </span>
-        <select class="form-control input-sm" name="candidates">
-         <option value="false">
-          已关联档案
-         </option>
-         <option th:if="${canManage}" value="true">
-          可加入的已归档档案
-         </option>
-        </select>
-       </label>
+       <input name="candidates" type="hidden" value="false"/>
        <label>
         <span class="filter-label">
          关键词：
@@ -292,14 +296,14 @@
        </div>
       </form>
       <div class="config-toolbar">
-       <button class="btn btn-success btn-sm" disabled="" id="collection-change" th:if="${canManage}" type="button">
-        移出所选
+       <button class="btn btn-warning btn-sm" disabled="" id="collection-change" th:if="${canManage}" type="button">
+        移出合集
        </button>
        <button class="btn btn-default btn-sm" id="collection-export" th:if="${canExportArchives}" type="button">
-        导出成员
+        导出列表
        </button>
        <button class="btn btn-default btn-sm" id="collection-print" th:if="${canPrintArchives}" type="button">
-        打印成员
+        打印列表
        </button>
        <span class="summary" id="collection-count">
        </span>
@@ -352,13 +356,13 @@
   </div>
   <th:block th:include="include :: footer">
   </th:block>
-  <script th:src="@{/js/archive/config.js(v='20261206-coordinated')}">
+  <script th:src="@{/js/archive/config.js(v='20261209-catalog')}">
   </script>
-  <script th:src="@{/js/archive/meta-tools.js(v='20261206-coordinated')}">
+  <script th:src="@{/js/archive/meta-tools.js(v='20261209-catalog')}">
   </script>
-  <script th:src="@{/js/archive/collections.js(v='20261206-coordinated')}">
+  <script th:src="@{/js/archive/collections.js(v='20261209-catalog')}">
   </script>
-  <script th:src="@{/js/archive/catalog.js(v='20261206-coordinated')}">
+  <script th:src="@{/js/archive/catalog.js(v='20261209-catalog')}">
   </script>
  </body>
 </html>

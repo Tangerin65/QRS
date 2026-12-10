@@ -82,8 +82,15 @@ public class ArchiveCatalogController extends BaseController {
     @Log(title = "档案分类管理", businessType = BusinessType.EXPORT)
     public void export(@RequestParam(defaultValue = "") String keyword, @RequestParam(defaultValue = "") String kind,
                        @RequestParam(defaultValue = "") String status, @RequestParam(defaultValue = "") String sort,
+                       @RequestParam(defaultValue = "") String group,
                        HttpServletResponse response) throws IOException {
-        sendWorkbook(response, "archive-catalog.xlsx", false, catalog.list(keyword, kind, status, sort));
+        var rows = catalog.list(keyword, kind, status, sort);
+        if ("category".equals(group)) {
+            rows = rows.stream().filter(item -> "fond".equals(item.kind()) || "category".equals(item.kind())).toList();
+        } else if ("collection".equals(group)) {
+            rows = rows.stream().filter(item -> "collection".equals(item.kind()) || "folder".equals(item.kind())).toList();
+        }
+        sendWorkbook(response, "archive-catalog.xlsx", false, rows);
     }
 
     @GetMapping("/form")
