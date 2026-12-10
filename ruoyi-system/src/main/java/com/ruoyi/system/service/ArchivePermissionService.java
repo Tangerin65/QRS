@@ -7,7 +7,6 @@ import com.ruoyi.common.utils.ShiroUtils;
 import com.ruoyi.system.domain.ArchiveGrant;
 import com.ruoyi.system.domain.ArchiveGrant.Node;
 import com.ruoyi.system.domain.ArchiveQuery;
-import com.ruoyi.system.domain.ArchiveUserGroup;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
@@ -20,7 +19,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -34,16 +32,6 @@ public class ArchivePermissionService {
     private static final String ARCHIVIST = "arc_archivist";
     private static final String SYSTEM = "arc_system";
     private static final String AUDITOR = "arc_auditor";
-
-    private static final Set<String> SUBJECTS =
-            Set.of("USER", "ROLE", "GROUP");
-
-    private static final Set<String> MODES =
-            Set.of("ALL", "SELECT");
-
-    private static final Set<String> STATES =
-            Set.of("0", "1");
-
     private static final String GRANT_COLUMNS = """
             grant_id,subject_type,subject_id,
             dept_mode,dept_rules,category_mode,category_rules,
@@ -61,7 +49,7 @@ public class ArchivePermissionService {
 
     //定义档案操作及其对应的若依功能权限。
     public enum Action {
-        TITLE("archiveSearch", "archiveQuery"), //仅查看档案题名等目录信息
+        TITLE("archiveSearch", "archiveQuery"),//仅查看档案题名等目录信息
         VIEW("archiveView"),//查看档案详情
         PREVIEW("archiveFilePreview"),//在线预览附件
         DOWNLOAD("archiveFileDownload"),
@@ -74,10 +62,7 @@ public class ArchivePermissionService {
         REVIEW("archiveArchivingQuery"),//审核档案
         ARCHIVE("archiveArchivingSubmit"),//归档
         RETURN("archiveArchivingReturn"),//退回补正
-        OCR_READ("archiveOcrRead"),//查看OCR结果
-        OCR_SUBMIT("archiveOcrSubmit"),//提交OCR结果
-        OCR_CORRECT("archiveOcrCorrect"),
-        OCR_EXPORT("archiveOcrExport");
+        OCR("archiveOcrRead", "archiveOcrSubmit", "archiveOcrCorrect", "archiveOcrExport");//OCR使用，兼容旧菜单
 
         private final List<String> perms;
 
@@ -85,6 +70,20 @@ public class ArchivePermissionService {
             this.perms = List.of(perms);
         }
     }
+
+    public record PermissionRole(long id, String name, String roleKey) { }
+
+    public record PermissionAction(String code, String name) { }
+
+    public record RoleActionAssignment(long roleId, String action) { }
+
+    public record RolePermissionMatrix(
+            List<PermissionRole> roles,
+            List<PermissionAction> actions,
+            List<RoleActionAssignment> checked,
+            boolean editable,
+            List<Long> editableRoleIds,
+            long actorId) { }
 
     //保存当前权限判断的变量
     public record Actor(
@@ -104,7 +103,7 @@ public class ArchivePermissionService {
         }
     }
 
-    //查询结果-> ArchiveGrant 对象。
+    //查询结果-> ArchiveGrant 对象
     private static final RowMapper<ArchiveGrant> GRANT = (r, n) ->
             new ArchiveGrant(
                     r.getLong("grant_id"),
@@ -157,13 +156,19 @@ public class ArchivePermissionService {
         int secret = level.matches("\\d{1,3}")
                 ? Integer.parseInt(level) : -1;
 
-        return new Actor(
-                id,
-                String.valueOf(row.get("login_name")),
-                dept == null ? null : ((Number) dept).longValue(),
-                id == 1L ? Integer.MAX_VALUE : secret,
-                roles
-        );
+        //系统管理员和审计员统一核定为密级3
+        if (roles.contains(SYSTEM) || roles.contains(AUDITOR)) secret = 3;
+        Actor current = new Actor(id, String.valueOf(row.get("login_name")),
+                dept == null ? null : ((Number) dept).longValue(), secret, roles);
+        //普通用户默认上限为1，更高密级沿用账号核定值或有效授权
+        if (roles.contains(USER) && !roles.contains(SYSTEM) && !roles.contains(AUDITOR)) {
+            secret = Math.max(1, secret);
+            for (ArchiveGrant grant : active(current)) {
+                secret = Math.max(secret, grant.maxSecret());
+            }
+        }
+        return new Actor(current.id(), current.name(), current.dept(),
+                id == 1L ? Integer.MAX_VALUE : secret, roles);
     }
 
     //在当前请求中临时指定用户，小程序用
@@ -186,7 +191,7 @@ public class ArchivePermissionService {
         check(hasFunction(perm), "无权执行此操作");
     }
 
-    //do the user has the function
+    //检查用户是否拥有对应功能
     private boolean hasFunction(Actor a, String perm) {
         if (a.isAdmin()) return true;
         Integer count = db.queryForObject("""
@@ -319,8 +324,14 @@ public class ArchivePermissionService {
                 || AUDITOR.equals(key) || "admin".equals(key);
     }
 
-    //限制自定义角色的菜单权限上限
+    //禁止转授日志菜单并限制其它菜单的授权范围
     public void protectRoleMenus(Long[] menuIds) {
+        if (menuIds != null) {
+            for (Long id : menuIds) {
+                check(count("select count(*) from sys_menu where menu_id=? and perms='archive:log:view'", id) == 0,
+                        "日志权限由固定岗位决定，不能单独授权");
+            }
+        }
         if (actor().isAdmin()) return;
         desk(true);
         if (menuIds == null) throw new ServiceException("无权限");
@@ -358,8 +369,8 @@ public class ArchivePermissionService {
             visible = "(" + scope(a, action) + ") and (" + scope(a, Action.EXPORT)
                     + ") and (" + scope(a, Action.VIEW) + ")";
         }
-        String full = action == Action.TITLE && !export
-                ? "(" + scope(a, Action.VIEW) + ")"
+        String full = action == Action.REVIEW && !export ? visible
+                : action == Action.TITLE && !export ? "(" + scope(a, Action.VIEW) + ")"
                 : "(" + visible + ") and (" + scope(a, Action.VIEW) + ")";
         q.getParams().put("visibleScope", visible);
         q.getParams().put("fullScope", full);
@@ -434,329 +445,6 @@ public class ArchivePermissionService {
         check(count != null && count > 0, "无权设置此档案范围");
     }
 
-    //筛选、排序并分页查询授权
-    public Map<String, Object> grants(
-            String keyword, String status, String sort,
-            String order, int page, int size) {
-
-        desk(false);
-        size = Math.max(1, size);
-        page = Math.max(1, page);
-
-        String where = """
-                 where cast(subject_id as char) like ?
-                   and (?='' or status=?)
-                """;
-
-        String column = switch (text(sort)) {
-            case "subjectType" -> "subject_type";
-            case "subjectId" -> "subject_id";
-            case "secret" -> "max_secret_level";
-            case "status" -> "status";
-            default -> "grant_id";
-        };
-        String direction = "asc".equalsIgnoreCase(order) ? "asc" : "desc";
-        Object[] args = {"%" + text(keyword) + "%", text(status), text(status)};
-
-        Long total = db.queryForObject(
-                "select count(*) from arc_permission_grant" + where,
-                Long.class, args);
-
-        List<Object> values = new ArrayList<>(Arrays.asList(args));
-        values.add(size);
-        values.add((page - 1L) * size);
-
-        List<ArchiveGrant> rows = db.query(
-                "select " + GRANT_COLUMNS
-                        + " from arc_permission_grant" + where
-                        + " order by " + column + " " + direction
-                        + ",grant_id desc limit ? offset ?",
-                GRANT, values.toArray());
-
-        return Map.of("rows", rows, "total", total == null ? 0L : total);
-    }
-
-    //读取单条授权详情
-    public ArchiveGrant grant(long id) {
-        desk(false);
-        return loadGrant(id);
-    }
-
-    //保存授权并记录历史
-    @Transactional
-    public ArchiveGrant save(ArchiveGrant g) {
-        desk(true);
-        validate(g);
-        Actor a = actor();
-        ArchiveGrant old = g.id() == null ? null : loadGrant(g.id());
-
-        check(old == null || !"2".equals(old.status()), "已撤销授权不能恢复");
-
-        if (old == null) {
-            db.update("""
-                    insert into arc_permission_grant(
-                        subject_type,subject_id,dept_mode,dept_rules,
-                        category_mode,category_rules,max_secret_level,actions,
-                        title_only,no_download,no_print,
-                        valid_from,valid_until,status,
-                        create_by,update_by
-                    ) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                    """,
-                    g.subjectType(), g.subjectId(),
-                    g.deptMode(), JSON.toJSONString(g.depts()),
-                    g.categoryMode(), JSON.toJSONString(g.categories()),
-                    g.maxSecret(), JSON.toJSONString(g.actions()),
-                    g.titleOnly(), g.noDownload(), g.noPrint(),
-                    g.start(), g.end(),
-                    g.status(), a.name(), a.name());
-
-            Long id = db.queryForObject("select last_insert_id()", Long.class);
-            ArchiveGrant saved = loadGrant(id);
-            history(id, "GRANT_ADD", null, saved, "");
-            return saved;
-        }
-
-        db.update("""
-                update arc_permission_grant
-                set subject_type=?,subject_id=?,dept_mode=?,dept_rules=?,
-                    category_mode=?,category_rules=?,max_secret_level=?,
-                    actions=?,title_only=?,no_download=?,no_print=?,
-                    valid_from=?,valid_until=?,status=?,
-                    update_by=?
-                where grant_id=? and status<>'2'
-                """,
-                g.subjectType(), g.subjectId(),
-                g.deptMode(), JSON.toJSONString(g.depts()),
-                g.categoryMode(), JSON.toJSONString(g.categories()),
-                g.maxSecret(), JSON.toJSONString(g.actions()),
-                g.titleOnly(), g.noDownload(), g.noPrint(),
-                g.start(), g.end(),
-                g.status(), a.name(), g.id());
-
-        ArchiveGrant saved = loadGrant(g.id());
-        history(g.id(), "GRANT_EDIT", old, saved, "");
-        return saved;
-    }
-
-    //撤销授权并记录
-    @Transactional
-    public void revoke(long id, String reason) {
-        desk(true);
-        check(!text(reason).isEmpty(),
-                "请填写撤销原因");
-
-        ArchiveGrant old = loadGrant(id);
-        check(!"2".equals(old.status()), "已撤销");
-        db.update("""
-                update arc_permission_grant
-                set status='2',revoke_reason=?,update_by=?
-                where grant_id=? and status<>'2'
-                """, reason.strip(), actor().name(), id);
-
-        history(id, "GRANT_REVOKE", old, loadGrant(id), reason.strip());
-    }
-
-    //批量导入，失败时整体回滚
-    @Transactional
-    public int importGrants(List<ArchiveGrant> rows) {
-        desk(true);
-        requireFunction("arc:permission:import");
-        check(rows != null && !rows.isEmpty(),
-                "请选择要导入的授权");
-
-        for (ArchiveGrant g : rows) {
-            check(g != null, "导入授权不能包含空记录");
-            //导入为停用授权，核对后启用
-            save(new ArchiveGrant(
-                    null, g.subjectType(), g.subjectId(),
-                    g.deptMode(), g.depts(),
-                    g.categoryMode(), g.categories(),
-                    g.maxSecret(), g.actions(),
-                    g.titleOnly(), g.noDownload(), g.noPrint(),
-                    g.start(), g.end(), "1", ""
-            ));
-        }
-        return rows.size();
-    }
-
-    //检查导出权限并读取授权快照
-    public List<ArchiveGrant> exportGrants(String keyword, String status) {
-        return listGrantSnapshot(keyword, status, "arc:permission:export");
-    }
-
-    //检查打印权限并读取授权快照
-    public List<ArchiveGrant> printGrants(String keyword, String status) {
-        return listGrantSnapshot(keyword, status, "arc:permission:print");
-    }
-
-    //共用导出和打印的快照查询
-    private List<ArchiveGrant> listGrantSnapshot(String keyword, String status, String function) {
-        desk(false);
-        requireFunction(function);
-        String where = " where cast(subject_id as char) like ? and (?='' or status=?)";
-        List<ArchiveGrant> rows = db.query("select " + GRANT_COLUMNS + " from arc_permission_grant" + where
-                        + " order by grant_id desc",
-                GRANT, "%" + text(keyword) + "%", text(status), text(status));
-        return rows;
-    }
-
-    //查询用户组及成员
-    public List<ArchiveUserGroup> groups(String keyword) {
-        desk(false);
-        return db.query("""
-                select group_id,group_code,group_name,status,
-                       sort_no,remark
-                from arc_user_group
-                where group_name like ? or group_code like ?
-                order by sort_no,group_id
-                """,
-                (r, n) -> new ArchiveUserGroup(
-                        r.getLong("group_id"),
-                        r.getString("group_code"),
-                        r.getString("group_name"),
-                        r.getString("status"),
-                        r.getInt("sort_no"),
-                        r.getString("remark"),
-                        members(r.getLong("group_id"))
-                ),
-                "%" + text(keyword) + "%", "%" + text(keyword) + "%");
-    }
-
-    //保存用户组、成员及变更历史
-    @Transactional
-    public ArchiveUserGroup saveGroup(ArchiveUserGroup g) {
-        desk(true);
-        check(g != null
-                        && !text(g.code()).isEmpty()
-                        && !text(g.name()).isEmpty()
-                        && g.status() != null && STATES.contains(g.status())
-                        && g.users() != null,
-                "用户组数据不完整");
-
-        check(count("select count(*) from arc_user_group where group_code=? and group_id<>?",
-                g.code().strip(), g.id() == null ? -1L : g.id()) == 0, "用户组编码已存在");
-        List<Long> users = g.users().stream().distinct().toList();
-        for (Long id : users) {
-            check(id != null && userExists(id), "组成员不存在");
-        }
-
-        Actor a = actor();
-        ArchiveUserGroup old = g.id() == null ? null : loadGroup(g.id());
-        Long id = g.id();
-
-        if (id == null) {
-            db.update("""
-                    insert into arc_user_group(
-                        group_code,group_name,status,sort_no,
-                        remark,create_by,update_by
-                    ) values(?,?,?,?,?,?,?)
-                    """, g.code().strip(), g.name().strip(), g.status(),
-                    g.sort(), text(g.remark()), a.name(), a.name());
-
-            id = db.queryForObject("select last_insert_id()", Long.class);
-        } else {
-            db.update("""
-                    update arc_user_group
-                    set group_code=?,group_name=?,status=?,sort_no=?,
-                        remark=?,update_by=?
-                    where group_id=?
-                    """, g.code().strip(), g.name().strip(), g.status(),
-                    g.sort(), text(g.remark()), a.name(), id);
-        }
-
-        db.update("delete from arc_user_group_member where group_id=?", id);
-        for (Long userId : users) {
-            db.update("""
-                    insert into arc_user_group_member(
-                        group_id,user_id,joined_by
-                    ) values(?,?,?)
-                    """, id, userId, a.name());
-        }
-
-        ArchiveUserGroup saved = loadGroup(id);
-        history(null, old == null ? "GROUP_ADD" : "GROUP_EDIT",
-                old, saved, "");
-        return saved;
-    }
-
-    //停用用户组，保留成员和授权记录
-    @Transactional
-    public void stopGroup(long id) {
-        desk(true);
-        ArchiveUserGroup old = loadGroup(id);
-
-        db.update("""
-                update arc_user_group
-                set status='1',update_by=?
-                where group_id=?
-                """, actor().name(), id);
-
-        history(null, "GROUP_STOP", old, loadGroup(id), "");
-    }
-
-    /** 账号弹窗的授权来源；只聚合配置，不改变业务鉴权规则。 */
-    public Map<String, Object> userOverview(long userId) {
-        desk(false);
-        List<Map<String, Object>> users = db.queryForList("""
-                select login_name,user_name,arc_secret_level
-                from sys_user where user_id=? and del_flag='0'
-                """, userId);
-        check(!users.isEmpty(), "用户不存在");
-        List<ArchiveGrant> grants = db.query("select " + GRANT_COLUMNS + """
-                 from arc_permission_grant g
-                 where (g.subject_type='USER' and g.subject_id=?)
-                    or (g.subject_type='ROLE' and exists (
-                        select 1 from sys_user_role ur join sys_role r on r.role_id=ur.role_id
-                        where ur.user_id=? and r.role_id=g.subject_id and r.status='0' and r.del_flag='0'))
-                    or (g.subject_type='GROUP' and exists (
-                        select 1 from arc_user_group_member gm join arc_user_group ug on ug.group_id=gm.group_id
-                        where gm.user_id=? and gm.group_id=g.subject_id and ug.status='0'))
-                 order by g.grant_id desc
-                """, GRANT, userId, userId, userId);
-        return Map.of("user", users.get(0), "rows", grants);
-    }
-
-    //读取启用的密级选项
-    public Map<String, String> secretOptions() {
-        desk(false);
-        Map<String, String> values = new LinkedHashMap<>();
-        db.queryForList("select dict_value,dict_label from sys_dict_data where dict_type='arc_secret_level' and status='0' order by dict_sort")
-                .forEach(row -> values.put(String.valueOf(row.get("dict_value")), String.valueOf(row.get("dict_label"))));
-        return values;
-    }
-
-    //核定普通业务账号密级
-    @Transactional
-    public void secret(long userId, int level) {
-        desk(true);
-        check(secretOptions().containsKey(String.valueOf(level)), "请选择启用的密级");
-
-        Integer protectedRole = db.queryForObject("""
-                select count(*) from sys_user_role ur
-                join sys_role r on r.role_id=ur.role_id
-                where ur.user_id=? and r.del_flag='0'
-                  and r.role_key in ('arc_system','arc_auditor','admin')
-                """, Integer.class, userId);
-
-        check(actor().isAdmin() || (userId != 1L && protectedRole != null && protectedRole == 0),
-                "此账号需要受控维护");
-
-        List<Map<String, Object>> old = db.queryForList("""
-                select user_id,arc_secret_level from sys_user
-                where user_id=? and del_flag='0' for update
-                """, userId);
-        check(!old.isEmpty(), "用户不存在");
-
-        db.update("""
-                update sys_user
-                set arc_secret_level=?,update_by=?,update_time=now()
-                where user_id=? and del_flag='0'
-                """, String.valueOf(level), actor().name(), userId);
-
-        history(null, "USER_SECRET", old.get(0),
-                Map.of("userId", userId, "secret", level), "");
-    }
-
     //记录身份变更快照
     public void recordIdentityChange(long userId, String event, Object before) {
         history(null, event, before, identitySnapshot(userId), "");
@@ -768,57 +456,51 @@ public class ArchivePermissionService {
         return Map.of("user", users, "roles", db.queryForList("select role_id from sys_user_role where user_id=? order by role_id", Long.class, userId));
     }
 
-    //统计授权和用户组情况
-    public Map<String, Object> stats() {
-        desk(false);
-        requireFunction("arc:permission:audit");
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("grants", db.queryForList("""
-                select status,count(*) total
-                from arc_permission_grant group by status
-                """));
-        result.put("subjects", db.queryForList("""
-                select subject_type,count(*) total
-                from arc_permission_grant group by subject_type
-                """));
-        result.put("expired", db.queryForObject("""
-                select count(*) from arc_permission_grant
-                where status='0' and valid_until<=now()
-                """, Long.class));
-        result.put("effective", db.queryForObject("""
-                select count(*) from arc_permission_grant
-                where status='0'
-                  and (valid_from is null or valid_from<=now())
-                  and (valid_until is null or valid_until>now())
-                """, Long.class));
-        result.put("groups", db.queryForList("""
-                select status,count(*) total
-                from arc_user_group group by status
-                """));
-        return result;
-    }
-
-    //生成档案操作范围，无授权则拒绝
-    //单条授权取交集，多条取并集，再限制个人密级
-    //草稿仅本人操作，审核仅处理他人提交档案
-    //SQL 条件仅使用内部枚举和数值 ID
+    //生成档案操作范围
+    //SQL条件仅使用内部枚举和数值ID
     private String scope(Actor a, Action action) {
         if (a.isAdmin()) return "1=1";
-        if (!can(a, action) || a.secret() < 0) {
-            return "1=0";
+        if (action == Action.OCR) return ocrScope(a);
+        if (!can(a, action)) return "1=0";
+        //档案管理员办理他人已提交档案时不限制密级和授权范围
+        if (a.has(ARCHIVIST) && Set.of(Action.REVIEW, Action.ARCHIVE, Action.RETURN).contains(action)) {
+            return "a.creator_user_id is not null and a.creator_user_id<>" + a.id()
+                    + " and a.archive_status='SUBMITTED'";
+        }
+        if (a.secret() < 0) return "1=0";
+        //创建和本人草稿操作统一使用有效密级上限
+        if (action == Action.CREATE) return "a.secret_level<=" + a.secret();
+        if (Set.of(Action.EDIT, Action.SUBMIT, Action.CANCEL).contains(action)) {
+            return "a.creator_user_id=" + a.id() + " and a.archive_status='DRAFT'"
+                    + " and a.secret_level<=" + a.secret();
+        }
+
+        boolean reader = Set.of(Action.TITLE, Action.VIEW, Action.PREVIEW, Action.OCR).contains(action);
+        boolean staff = a.has(ARCHIVIST) || a.has(SYSTEM) || a.has(AUDITOR);
+        if (reader) {
+            String own = "a.creator_user_id=" + a.id();
+            if (staff) return "a.secret_level<=" + a.secret();
+            List<String> shared = new ArrayList<>();
+            for (ArchiveGrant g : active(a)) {
+                boolean permitted = action == Action.TITLE
+                        ? g.actions().contains("TITLE") || g.actions().contains("VIEW")
+                        : g.actions().contains(action.name());
+                permitted &= !g.titleOnly() || action == Action.TITLE;
+                if (permitted) shared.add(range(g));
+            }
+            String visible = "a.secret_level<=" + a.secret() + " and (" + own + " or "
+                    + join(shared, " or ", "1=0") + ")";
+            return visible;
         }
 
         List<String> allow = new ArrayList<>();
 
         for (ArchiveGrant g : active(a)) {
             boolean permitted = action == Action.TITLE
-                    ? g.actions().stream().anyMatch(name -> !Set.of("OCR_READ", "OCR_SUBMIT", "OCR_CORRECT", "OCR_EXPORT").contains(name))
+                    ? g.actions().stream().anyMatch(name -> !name.startsWith("OCR"))
                     : g.actions().contains(action.name());
             permitted &= !g.titleOnly() || action == Action.TITLE;
-            permitted &= !g.noDownload() || !Set.of(
-                    Action.DOWNLOAD, Action.EXPORT,
-                    Action.OCR_EXPORT).contains(action);
+            permitted &= !g.noDownload() || !Set.of(Action.DOWNLOAD, Action.EXPORT).contains(action);
             permitted &= !g.noPrint() || action != Action.PRINT;
 
             if (permitted) {
@@ -828,6 +510,7 @@ public class ArchivePermissionService {
 
         String result = "(" + join(allow, " or ", "1=0") + ")"
                 + " and a.secret_level<=" + a.secret();
+
 
         if (Set.of(Action.EDIT, Action.SUBMIT, Action.CANCEL).contains(action)) {
             result += " and a.creator_user_id=" + a.id()
@@ -844,11 +527,46 @@ public class ArchivePermissionService {
         return result;
     }
 
+    //旧OCR动作统一作为使用权限，保留其他授权不变
+    public static Set<String> normalizeActions(Set<String> actions) {
+        if (actions == null) return Set.of();
+        return actions.stream().map(name -> name != null && Set.of("OCR_READ", "OCR_SUBMIT", "OCR_CORRECT", "OCR_EXPORT").contains(name)
+                ? "OCR" : name).collect(Collectors.toSet());
+    }
+
+    //OCR角色权限用于本人或业务岗位档案，组授权只在该条授权范围内生效
+    private String ocrScope(Actor a) {
+        if (a.secret() < 0 || !(a.has(USER) || a.has(ARCHIVIST) || a.has(SYSTEM) || a.has(AUDITOR))) return "1=0";
+        List<String> allow = new ArrayList<>();
+        if (Action.OCR.perms.stream().anyMatch(p -> hasFunction(a, p))) {
+            boolean staff = a.has(ARCHIVIST) || a.has(SYSTEM) || a.has(AUDITOR);
+            allow.add(staff ? "1=1" : "a.creator_user_id=" + a.id());
+        }
+        for (ArchiveGrant grant : active(a)) {
+            if (!grant.titleOnly() && normalizeActions(grant.actions()).contains("OCR")) allow.add(range(grant));
+        }
+        return "a.secret_level<=" + a.secret() + " and (" + join(allow, " or ", "1=0") + ")";
+    }
+
+    //修改OCR结果由档案管理员办理，管理和审计岗位保持只读
+    public boolean canManageOcr(long archiveId) {
+        Actor current = actor();
+        return (current.isAdmin() || (current.has(ARCHIVIST) && !current.has(SYSTEM) && !current.has(AUDITOR)))
+                && allowed(archiveId, Action.OCR);
+    }
+
+    //在服务写入前核验OCR使用范围及办理岗位
+    public void requireOcrManage(long archiveId) {
+        check(canManageOcr(archiveId), "无权发起识别或修改OCR结果");
+    }
+
     //检查岗位职责和功能权限
     private boolean can(Actor a, Action action) {
         if (a.isAdmin()) return true;
         if (a.has(SYSTEM) || a.has(AUDITOR)) {
-            return false;
+            //管理和审计岗位只允许读取，仍须具备功能权限、范围授权及核定密级
+            return Set.of(Action.TITLE, Action.VIEW, Action.PREVIEW, Action.OCR).contains(action)
+                    && action.perms.stream().anyMatch(p -> hasFunction(a, p));
         }
 
         boolean business = a.has(USER) || a.has(ARCHIVIST);
@@ -856,14 +574,141 @@ public class ArchivePermissionService {
             return false;
         }
 
-        if (Set.of(
-                Action.REVIEW, Action.ARCHIVE, Action.RETURN,
-                Action.OCR_SUBMIT, Action.OCR_CORRECT
-        ).contains(action) && !a.has(ARCHIVIST)) {
+        if (Set.of(Action.REVIEW, Action.ARCHIVE, Action.RETURN).contains(action) && !a.has(ARCHIVIST)) {
             return false;
         }
 
         return action.perms.stream().anyMatch(p -> hasFunction(a, p));
+    }
+
+    public RolePermissionMatrix rolePermissionMatrix() {
+        desk(false);
+        Actor current = actor();
+        boolean editable = current.isAdmin() || (current.has(SYSTEM) && !current.has(AUDITOR));
+        List<PermissionRole> roles = db.query("""
+                select role_id,role_name,role_key from sys_role
+                where del_flag='0' and status='0' and role_key<>'admin' order by role_sort,role_id
+                """, (row, index) -> new PermissionRole(
+                row.getLong("role_id"), row.getString("role_name"), row.getString("role_key")));
+        List<PermissionAction> actions = Arrays.stream(Action.values())
+                .map(action -> new PermissionAction(action.name(), actionLabel(action)))
+                .toList();
+        List<String> permissions = Arrays.stream(Action.values())
+                .flatMap(action -> action.perms.stream())
+                .distinct()
+                .toList();
+        List<RoleActionAssignment> checked = db.query("""
+                select distinct r.role_id,m.perms from sys_role r
+                join sys_role_menu rm on rm.role_id=r.role_id
+                join sys_menu m on m.menu_id=rm.menu_id
+                where r.del_flag='0' and r.status='0' and m.perms in (%s)
+                """.formatted(placeholders(permissions.size())),
+                (row, index) -> new RoleActionAssignment(
+                        row.getLong("role_id"), actionForPermission(row.getString("perms"))),
+                permissions.toArray());
+        List<Long> editableRoleIds = editable
+                ? roles.stream()
+                        .filter(role -> current.isAdmin()
+                                || USER.equals(role.roleKey()) || ARCHIVIST.equals(role.roleKey()))
+                        .map(PermissionRole::id)
+                        .toList()
+                : List.of();
+        return new RolePermissionMatrix(roles, actions, checked.stream().distinct().toList(), editable, editableRoleIds, current.id());
+    }
+
+    private String actionForPermission(String permission) {
+        for (Action action : Action.values()) {
+            if (action.perms.contains(permission)) return action.name();
+        }
+        return null;
+    }
+
+    @Transactional
+    public void updateRolePermissionMatrix(long roleId, Set<String> requested) {
+        desk(true);
+        Actor current = actor();
+        boolean admin = current.isAdmin();
+        check(admin || (current.has(SYSTEM) && !current.has(AUDITOR)), "无权限");
+        check(requested != null, "权限数据无效");
+        Set<String> normalized = normalizeActions(requested);
+
+        String roleKey = db.query("""
+                select role_key from sys_role
+                where role_id=? and status='0' and del_flag='0' for update
+                """, row -> row.next() ? row.getString(1) : null, roleId);
+        check(roleKey != null && !"admin".equals(roleKey), "角色不存在或不可调整");
+        if (!admin) {
+            check(USER.equals(roleKey) || ARCHIVIST.equals(roleKey),
+                    "系统管理员只能调整档案管理员和普通用户权限");
+        }
+
+        Set<String> validActions = Arrays.stream(Action.values())
+                .map(Enum::name)
+                .collect(Collectors.toSet());
+        check(validActions.containsAll(normalized), "包含无效档案权限");
+
+        List<String> permissions = Arrays.stream(Action.values())
+                .flatMap(action -> action.perms.stream())
+                .distinct()
+                .toList();
+        List<String> selectedPermissions = Arrays.stream(Action.values())
+                .filter(action -> normalized.contains(action.name()))
+                .flatMap(action -> action == Action.OCR ? action.perms.stream().limit(1) : action.perms.stream())
+                .distinct()
+                .toList();
+        String allPlaceholders = placeholders(permissions.size());
+        Set<String> before = new HashSet<>(db.queryForList("""
+                select m.perms from sys_role_menu rm
+                join sys_menu m on m.menu_id=rm.menu_id
+                where rm.role_id=? and m.perms in (%s)
+                """.formatted(allPlaceholders), String.class, prepend(roleId, permissions.toArray())));
+
+        db.update("""
+                delete rm from sys_role_menu rm
+                join sys_menu m on m.menu_id=rm.menu_id
+                where rm.role_id=? and m.perms in (%s)
+                """.formatted(allPlaceholders), prepend(roleId, permissions.toArray()));
+        if (!selectedPermissions.isEmpty()) {
+            String selectedPlaceholders = placeholders(selectedPermissions.size());
+            db.update("""
+                    insert into sys_role_menu(role_id,menu_id)
+                    select ?,m.menu_id from sys_menu m
+                    where m.perms in (%s)
+                    """.formatted(selectedPlaceholders), prepend(roleId, selectedPermissions.toArray()));
+        }
+
+        history(null, "ROLE_PERMISSION_MATRIX", Map.of("roleId", roleId, "permissions", before),
+                Map.of("roleId", roleId, "permissions", Set.copyOf(selectedPermissions)), "档案角色权限矩阵调整");
+    }
+
+    private String placeholders(int count) {
+        return String.join(",", java.util.Collections.nCopies(count, "?"));
+    }
+
+    private Object[] prepend(long first, Object[] values) {
+        Object[] result = new Object[values.length + 1];
+        result[0] = first;
+        System.arraycopy(values, 0, result, 1, values.length);
+        return result;
+    }
+
+    private String actionLabel(Action action) {
+        return switch (action) {
+            case TITLE -> "查看目录";
+            case VIEW -> "查看详情";
+            case PREVIEW -> "在线预览";
+            case DOWNLOAD -> "下载";
+            case PRINT -> "打印";
+            case EXPORT -> "导出";
+            case CREATE -> "新建";
+            case EDIT -> "编辑";
+            case SUBMIT -> "提交";
+            case CANCEL -> "撤销草稿";
+            case REVIEW -> "审查";
+            case ARCHIVE -> "归档";
+            case RETURN -> "退回补正";
+            case OCR -> "OCR使用";
+        };
     }
 
     //读取用户、角色和用户组的有效授权
@@ -898,8 +743,7 @@ public class ArchivePermissionService {
 
     //合并单条授权的部门、分类和密级条件
     private String range(ArchiveGrant g) {
-        return "(" + nodes(g.deptMode(), g.depts(), true)
-                + " and " + nodes(g.categoryMode(), g.categories(), false)
+        return "(" + nodes(g.categoryMode(), g.categories(), false)
                 + " and a.secret_level<=" + g.maxSecret() + ")";
     }
 
@@ -931,110 +775,7 @@ public class ArchivePermissionService {
         return "(" + join(parts, " or ", "1=0") + ")";
     }
 
-    //内部读取授权，不存在时拒绝
-    private ArchiveGrant loadGrant(long id) {
-        List<ArchiveGrant> rows = db.query(
-                "select " + GRANT_COLUMNS
-                        + " from arc_permission_grant where grant_id=?",
-                GRANT, id);
-        check(!rows.isEmpty(), "授权不存在");
-        return rows.get(0);
-    }
-
-    //内部读取用户组及成员
-    private ArchiveUserGroup loadGroup(long id) {
-        List<ArchiveUserGroup> rows = db.query("""
-                select group_id,group_code,group_name,status,
-                       sort_no,remark
-                from arc_user_group where group_id=?
-                """, (r, n) -> new ArchiveUserGroup(
-                r.getLong("group_id"),
-                r.getString("group_code"),
-                r.getString("group_name"),
-                r.getString("status"),
-                r.getInt("sort_no"),
-                r.getString("remark"),
-                members(r.getLong("group_id"))
-        ), id);
-
-        check(!rows.isEmpty(), "用户组不存在");
-        return rows.get(0);
-    }
-
-    //按用户 ID 排序读取组成员
-    private List<Long> members(long id) {
-        return db.queryForList("""
-                select user_id from arc_user_group_member
-                where group_id=? order by user_id
-                """, Long.class, id);
-    }
-
-    //校验授权数据
-    private void validate(ArchiveGrant g) {
-        check(g != null
-                        && g.subjectType() != null
-                        && SUBJECTS.contains(g.subjectType())
-                        && g.subjectId() != null && g.subjectId() > 0
-                        && g.deptMode() != null && MODES.contains(g.deptMode())
-                        && g.categoryMode() != null
-                        && MODES.contains(g.categoryMode())
-                        && g.status() != null && STATES.contains(g.status())
-                        && g.maxSecret() >= 0
-                        && g.actions() != null && !g.actions().isEmpty(),
-                "授权数据不完整");
-
-        Set<String> actions = Arrays.stream(Action.values())
-                .map(Enum::name).collect(Collectors.toSet());
-        check(actions.containsAll(g.actions()), "授权动作无效");
-        check(secretOptions().containsKey(String.valueOf(g.maxSecret())), "请选择启用的密级");
-
-        check(g.start() == null || g.end() == null
-                        || g.end().isAfter(g.start()),
-                "授权结束时间应晚于开始时间");
-
-        validateNodes(g.deptMode(), g.depts(), true);
-        validateNodes(g.categoryMode(), g.categories(), false);
-
-        boolean exists = switch (g.subjectType()) {
-            case "USER" -> userExists(g.subjectId());
-            case "ROLE" -> count("""
-                    select count(*) from sys_role
-                    where role_id=? and del_flag='0'
-                    """, g.subjectId()) > 0;
-            case "GROUP" -> count("""
-                    select count(*) from arc_user_group where group_id=?
-                    """, g.subjectId()) > 0;
-            default -> false;
-        };
-        check(exists, "授权对象不存在");
-
-    }
-
-    //校验范围节点有效性
-    private void validateNodes(String mode, List<Node> nodes, boolean dept) {
-        check(nodes != null
-                        && (!"SELECT".equals(mode) || !nodes.isEmpty()),
-                "请选择授权范围");
-
-        for (Node n : nodes) {
-            check(n != null && n.id() > 0, "范围节点无效");
-            String sql = dept
-                    ? "select count(*) from sys_dept"
-                    + " where dept_id=? and del_flag='0'"
-                    : "select count(*) from arc_category where category_id=?";
-            check(count(sql, n.id()) > 0, "范围节点不存在");
-        }
-    }
-
-    //检查用户是否存在且未删除
-    private boolean userExists(long id) {
-        return count("""
-                select count(*) from sys_user
-                where user_id=? and del_flag='0'
-                """, id) > 0;
-    }
-
-    //执行计数查询，空值按零处理
+    //计数查询
     private int count(String sql, Object... args) {
         Integer value = db.queryForObject(sql, Integer.class, args);
         return value == null ? 0 : value;

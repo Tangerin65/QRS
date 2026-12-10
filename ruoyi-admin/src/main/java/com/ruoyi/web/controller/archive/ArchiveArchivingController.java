@@ -47,10 +47,13 @@ public class ArchiveArchivingController extends BaseController {
 
     private final ArchiveArchivingService archiving;
     private final ArchiveCatalogService catalog;
+    private final com.ruoyi.system.service.ArchiveSecretLevels secretLevels;
     private final com.ruoyi.system.service.ArchivePermissionService permissions;
 
     public ArchiveArchivingController(ArchiveArchivingService archiving, ArchiveCatalogService catalog,
-                                      com.ruoyi.system.service.ArchivePermissionService permissions) {
+                                      com.ruoyi.system.service.ArchivePermissionService permissions,
+                                      com.ruoyi.system.service.ArchiveSecretLevels secretLevels) {
+        this.secretLevels = secretLevels;
         this.archiving = archiving;
         this.catalog = catalog;
         this.permissions = permissions;
@@ -216,6 +219,18 @@ public class ArchiveArchivingController extends BaseController {
         return success();
     }
 
+    public record SecretUpdate(long archiveId, int version, Integer secretLevel) {}
+
+    //归档办理入口单独核定密级，不使用普通草稿编辑权限
+    @PostMapping("/archiving/secret")
+    @ResponseBody
+    @RequiresPermissions(SUBMIT)
+    @Log(title = "归档核定密级", businessType = BusinessType.UPDATE)
+    public AjaxResult updateSecret(@RequestBody SecretUpdate request) {
+        archiving.updateSecret(request.archiveId(), request.version(), request.secretLevel());
+        return success();
+    }
+
     @GetMapping("/archiving/detail/{archiveId}")
     @ResponseBody
     @RequiresPermissions(QUERY)
@@ -227,6 +242,9 @@ public class ArchiveArchivingController extends BaseController {
         ArchiveFacts facts = archiving.facts(List.of(archiveId)).get(archiveId);
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("archive", record);
+        data.put("secretOptions", secretLevels.options());
+        data.put("canUpdateSecret", permissions.allowed(archiveId,
+                com.ruoyi.system.service.ArchivePermissionService.Action.ARCHIVE));
         data.put("items", archiving.check(record, scope.categoryAllowed()));
         data.put("report", latest);
         data.put("reportStale", ArchiveArchivingService.reportStale(latest, record));

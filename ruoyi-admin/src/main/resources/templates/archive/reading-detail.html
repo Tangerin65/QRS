@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org">
+<head><th:block th:include="include :: header('档案阅览')" /></head>
+<body class="gray-bg"><div class="wrapper wrapper-content">
+    <div class="ibox"><div class="ibox-title"><h5>档案阅览</h5></div><div class="ibox-content">
+        <h3 th:text="${detail.title}"></h3><p><strong th:text="${detail.archiveCode}"></strong>　<span th:text="${detail.categoryName}"></span></p>
+        <p th:text="${detail.summary}"></p>
+        <div class="table-responsive"><table class="table table-bordered table-striped">
+            <thead><tr><th>选择</th><th>附件名称</th><th>格式</th><th>大小</th><th>当前版本</th><th>操作</th></tr></thead>
+            <tbody><tr th:each="file:${detail.files}">
+                <td><input th:if="${file.download}" type="checkbox" name="downloadFile" th:value="${file.fileId}" aria-label="选择下载附件"></td>
+                <td th:text="${file.name}"></td><td th:text="${file.extension}"></td><td th:text="${file.size+' B'}"></td><td th:text="${'V'+file.version}"></td>
+                <td><a th:if="${file.preview}" class="btn btn-primary btn-xs" target="_blank" rel="noopener"
+                    th:href="@{/records/reading/{a}/file/{f}/version/{v}/viewer(a=${archiveId},f=${file.fileId},v=${file.version})}">预览</a>
+                    <a th:if="${file.download}" class="btn btn-default btn-xs"
+                    th:href="@{/records/reading/{a}/file/{f}/version/{v}/download(a=${archiveId},f=${file.fileId},v=${file.version})}">下载原件</a>
+                    <a th:if="${file.print}" class="btn btn-default btn-xs"
+                    th:href="@{/records/reading/{a}/file/{f}/version/{v}/viewer(a=${archiveId},f=${file.fileId},v=${file.version},action='print')}">打印</a>
+                    <span th:unless="${file.preview or file.download or file.print}" class="text-muted">当前无可用操作</span>
+                </td>
+            </tr><tr th:if="${#lists.isEmpty(detail.files)}"><td colspan="6" class="text-center">暂无有效附件</td></tr></tbody>
+        </table></div>
+        <button th:if="${!#lists.isEmpty(detail.files.?[download])}" id="download-selected" class="btn btn-default btn-sm" type="button">下载所选附件</button>
+    </div></div>
+</div><th:block th:include="include :: footer" />
+<script th:inline="javascript">
+var readingArchiveId = /*[[${archiveId}]]*/ 0;
+$('#download-selected').on('click', function() {
+    var ids=$('input[name=downloadFile]:checked').map(function(){return this.value;}).get();
+    if(!ids.length || ids.length>20)return $.modal.alertWarning('请选择1至20个附件');
+    window.location.href=ctx+'records/reading/'+readingArchiveId+'/download?fileIds='+ids.join(',');
+});
+</script></body></html>

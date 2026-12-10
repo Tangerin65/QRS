@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <th:block th:include="include :: header('用户组管理')" />
+  <style>
+    .group-page {padding:16px;} .group-toolbar {display:flex;gap:8px;margin-bottom:12px;align-items:center;}
+    .group-toolbar .form-control {width:180px;} .group-layout {display:grid;grid-template-columns:42% 58%;gap:12px;}
+    .group-panel {background:white;padding:16px;min-width:0;} .group-row {cursor:pointer;} .group-row.active {background:#e8f4ff;}
+    .group-tab {padding-top:16px;} .group-actions {display:flex;gap:6px;flex-wrap:wrap;} .group-options {max-height:160px;overflow:auto;}
+    .group-options label {display:block;font-weight:normal;} .group-scroll {max-height:500px;overflow:auto;}
+    .group-form {padding:16px;} .group-form label {margin-top:8px;} .group-form .checkbox label {margin-top:0;}
+    @media(max-width:1000px){.group-layout{grid-template-columns:1fr;}}
+  </style>
+</head>
+<body class="gray-bg">
+<input id="csrfToken" type="hidden" th:value="${csrfToken}">
+<div class="group-page">
+  <div class="group-toolbar"><a class="btn btn-default" th:href="@{/archive/permission}">返回权限矩阵</a><input id="groupSearch" class="form-control" placeholder="用户组名称"><select id="filterType" class="form-control"><option value="">全部类型</option><option value="TEAM">团队组</option><option value="DEPT">部门组</option></select><select id="filterStatus" class="form-control"><option value="">全部状态</option><option value="0">启用</option><option value="1">停用</option></select><button id="searchGroups" class="btn btn-default">查询</button><button id="exportGroups" class="btn btn-default">导出CSV</button><button id="printGroups" class="btn btn-default">打印预览</button><button id="statsGroups" class="btn btn-default">条件统计</button><button id="newGroup" class="btn btn-primary group-write">新建用户组</button></div>
+  <div class="group-layout">
+    <div class="group-panel"><table class="table table-hover"><thead><tr><th>名称／编码</th><th>类型</th><th>成员</th><th>状态</th></tr></thead><tbody id="groupRows"></tbody></table><div id="groupEmpty"></div></div>
+    <div class="group-panel">
+      <h3 id="groupTitle">请选择用户组</h3>
+      <div id="groupDetail" hidden>
+        <ul class="nav nav-tabs"><li class="active"><a href="#basicTab" data-toggle="tab">基本信息</a></li><li><a href="#memberTab" data-toggle="tab">成员管理</a></li><li><a href="#grantTab" data-toggle="tab">授权配置</a></li></ul>
+        <div class="tab-content">
+          <div id="basicTab" class="tab-pane active group-tab"><div id="groupInfo"></div><p class="text-muted">部门关联用于一次性导入，调岗和入职不会自动调整组成员。</p><div class="group-actions group-write"><button id="editGroup" class="btn btn-primary">编辑</button><button id="toggleGroup" class="btn btn-warning">启用／停用</button><button id="deleteGroup" class="btn btn-danger">删除</button></div></div>
+          <div id="memberTab" class="tab-pane group-tab"><div class="group-toolbar"><input id="userSearch" class="form-control" placeholder="姓名或账号"><select id="userDept" class="form-control"></select><button id="searchUsers" class="btn btn-default">查询可添加用户</button></div><p class="text-muted">当前显示本组成员；添加成员请先查询。</p>
+            <div class="group-actions group-write"><button id="addMembers" class="btn btn-primary">增加</button><button id="removeMembers" class="btn btn-warning">删除</button></div>
+            <div class="group-scroll"><table class="table"><thead><tr><th><input id="allUsers" type="checkbox"></th><th>姓名</th><th>账号</th><th>部门</th><th>入组状态</th></tr></thead><tbody id="userRows"></tbody></table></div>
+          </div>
+          <div id="grantTab" class="tab-pane group-tab"><p class="text-muted">组授权与角色功能权限、个人密级共同生效；多条有效授权取并集。</p><button id="newGrant" class="btn btn-primary group-write">新增授权</button><div id="grantRows"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="groupEditor" hidden><form id="groupForm" class="group-form">
+  <label>名称</label><input name="name" class="form-control" maxlength="100" required>
+  <label>编码（唯一）</label><input name="code" class="form-control" maxlength="64" required>
+  <label>类型</label><select name="type" class="form-control"><option value="TEAM">团队组</option><option value="DEPT">部门组</option></select>
+  <label>关联部门（部门组必选）</label><select name="deptId" class="form-control"></select>
+  <div class="checkbox"><label><input name="includeChildren" type="checkbox">创建时导入下级部门成员</label></div>
+  <label>状态</label><select name="status" class="form-control"><option value="0">启用</option><option value="1">停用</option></select>
+  <label>说明</label><textarea name="remark" class="form-control" maxlength="500"></textarea><br><button class="btn btn-primary" type="submit">保存</button>
+</form></div>
+<div id="grantEditor" hidden><form id="grantForm" class="group-form">
+  <p id="grantImpact" class="text-info"></p>
+  <label>档案分类范围</label><select name="categoryMode" class="form-control"><option value="SELECT">指定分类</option><option value="ALL">全部分类</option></select><div id="grantCategories" class="group-options"></div><label><input name="categoryChildren" type="checkbox"> 所选分类包含下级</label><br>
+  <label>密级上限</label><select name="maxSecret" class="form-control" required></select>
+  <label>允许操作</label><div id="grantActions" class="group-options"></div>
+  <label>生效时间（留空表示不限）</label><input name="start" type="datetime-local" class="form-control">
+  <label>截止时间（留空表示不限）</label><input name="end" type="datetime-local" class="form-control"><br><button class="btn btn-primary" type="submit">保存授权</button>
+</form></div>
+<th:block th:include="include :: footer" />
+<script th:inline="javascript">window.groupApi={base:[[@{/archive/group}]],readOnly:[[${!canManage}]]};</script>
+<script th:src="@{/ajax/libs/report/echarts/echarts-all.min.js}"></script>
+<script th:src="@{/js/archive/group.js(v=2)}"></script>
+</body>
+</html>

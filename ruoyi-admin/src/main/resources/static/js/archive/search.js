@@ -59,15 +59,13 @@ $(function () {
         { field: "createBy", title: "登记人", formatter: display },
         { field: "summary", title: "摘要 / 附件命中", formatter: searchExcerpt }
     ];
-    if (canViewSearchDetail) {
-        columns.push({
-            title: "操作",
-            align: "center",
-            formatter: function () {
-                return '<button type="button" class="btn btn-info btn-xs view-detail"><i class="fa fa-eye"></i> 详情</button>';
-            },
-            events: { "click .view-detail": showDetail }
-        });
+    if (canViewSearchDetail || canReadSearch) {
+        columns.push({title: "操作", align: "center", formatter: function () {
+            return (canViewSearchDetail ? '<button class="btn btn-info btn-xs view-detail">详情</button> ' : '')
+                + (canReadSearch ? '<button class="btn btn-primary btn-xs open-reading">阅览</button>' : '');
+        }, events: {"click .view-detail": showDetail, "click .open-reading": function (event, value, row) {
+            window.open(ctx + "records/reading/" + encodeURIComponent(row.archiveId), "_blank", "noopener");
+        }}});
     }
 
     $.table.init({

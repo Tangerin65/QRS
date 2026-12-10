@@ -1,0 +1,7 @@
+/* 与归档工作台同一套入口卡片样式 */
+@import "../../archive-hub/archive-hub.wxss";
+@import "../common.wxss";
+
+.hub-note {
+  margin-top: 26rpx;
+}

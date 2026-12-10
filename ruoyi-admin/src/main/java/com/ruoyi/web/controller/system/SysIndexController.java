@@ -36,6 +36,9 @@ import com.ruoyi.system.service.ISysMenuService;
 public class SysIndexController extends BaseController
 {
     @Autowired
+    private com.ruoyi.system.service.ArchiveSettingsService archiveSettings;
+
+    @Autowired
     private ISysMenuService menuService;
 
     @Autowired
@@ -56,6 +59,7 @@ public class SysIndexController extends BaseController
             || (menu.getUrl() != null && menu.getUrl().matches("https?://(www\\.)?ruoyi\\.vip/?")));
         mmap.put("menus", menus);
         mmap.put("user", user);
+        mmap.put("branding", archiveSettings.values("branding"));
         mmap.put("sideTheme", configService.selectConfigByKey("sys.index.sideTheme"));
         mmap.put("skinName", configService.selectConfigByKey("sys.index.skinName"));
         Boolean footer = Convert.toBool(configService.selectConfigByKey("sys.index.footer"), true);

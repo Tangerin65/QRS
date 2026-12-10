@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org">
+<head><th:block th:include="include :: header('日志详情')" /><style>pre{white-space:pre-wrap;word-break:break-all}td{vertical-align:top}</style></head>
+<body class="gray-bg">
+<div class="wrapper wrapper-content"><div class="ibox"><div class="ibox-title"><h5>日志详情</h5></div><div class="ibox-content">
+    <table class="table table-bordered"><tbody>
+        <tr><th>时间</th><td th:text="${entry.event_time}"></td><th>日志类型</th><td th:text="${entry.category}"></td></tr>
+        <tr><th>事件</th><td th:text="${entry.title}"></td><th>结果</th><td th:text="${entry.result}"></td></tr>
+        <tr><th>账号</th><td th:text="${entry.actor_name}"></td><th>IP地址</th><td th:text="${entry.ip_address}"></td></tr>
+        <tr><th>关联对象</th><td th:text="${entry.object_code}"></td><th>记录来源</th><td th:text="${entry.record_type}"></td></tr>
+        <tr><th>内容</th><td colspan="3"><pre th:text="${entry.detail}"></pre></td></tr>
+    </tbody></table>
+    <th:block th:if="${editable}">
+        <a class="btn btn-primary" onclick="editNote()">修改运行记录</a>
+        <a class="btn btn-danger" onclick="removeNote()">删除运行记录</a>
+    </th:block>
+    <th:block th:if="${entry.source == 'NOTE'}"><h4>历次版本</h4><table class="table table-bordered"><thead><tr><th>修改时间 / 账号</th><th>标题 / 事件时间 / 结果</th><th>内容</th><th>原因与状态</th></tr></thead><tbody>
+        <tr th:each="rev:${revisions}"><td><span th:text="${rev.revision_time}"></span><br><span th:text="${rev.actor_name}"></span></td><td><span th:text="${rev.title}"></span><br><span th:text="${rev.event_time}"></span><br><span th:text="${rev.result}"></span></td><td style="white-space:pre-wrap" th:text="${rev.content}"></td><td><span th:text="${rev.reason}"></span><br><span th:text="${rev.deleted == 1 ? '已删除' : '有效'}"></span></td></tr>
+    </tbody></table></th:block>
+</div></div></div>
+<th:block th:include="include :: footer" />
+<script th:inline="javascript">
+    var source = [[${entry.source}]];
+    var entryId = [[${entry.id}]];
+    var prefix = ctx + 'archive/log';
+
+    //编辑人工记录
+    function editNote() {
+        $.modal.open('修改人工记录', prefix + '/form?id=' + entryId, 760, 580);
+    }
+
+    //填写人工记录删除原因
+    function removeNote() {
+        layer.prompt({title: '删除原因，记录及版本仍会保留', formType: 2}, confirmDelete);
+    }
+
+    //提交逻辑删除
+    function confirmDelete(reason, index) {
+        $.post(prefix + '/remove', {id: entryId, reason: reason}, deleted);
+        layer.close(index);
+    }
+
+    //反馈删除结果
+    function deleted(result) {
+        if (result.code !== 0) return $.modal.alertError(result.msg);
+        location.reload();
+    }
+</script>
+</body></html>

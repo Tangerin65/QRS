@@ -1,0 +1,28 @@
+<view class="page hub-page">
+  <view class="hub-head">
+    <text class="list-title">期限鉴定与处置</text>
+    <text class="list-sub">到期鉴定、期限延期与销毁进度{{serverDate ? ' · 业务日期 ' + serverDate : ''}}</text>
+  </view>
+
+  <request-state wx:if="{{status === 'loading'}}" status="loading" />
+  <request-state wx:elif="{{status === 'error'}}" status="error" message="{{error}}" bind:retry="retry" />
+
+  <block wx:else>
+    <view wx:for="{{sections}}" wx:key="key" class="card hub-item" hover-class="hub-item-pressed"
+          aria-role="button" aria-label="{{item.title}}" data-key="{{item.key}}" bindtap="open">
+      <view class="glyph glyph-{{item.tone}}">{{item.glyph}}</view>
+      <view class="hub-copy">
+        <view class="hub-line">
+          <text class="hub-title">{{item.title}}</text>
+          <text class="hub-value">{{item.valueText}}</text>
+        </view>
+        <text class="hub-desc">{{item.desc}}</text>
+      </view>
+      <text class="row-arrow">›</text>
+    </view>
+
+    <view class="m11-note hub-note">销毁只做登记与模拟执行，档案目录保留；审批与执行须在 PC 受控流程完成。</view>
+
+    <button class="secondary-button hub-home" bindtap="goHome">返回工作台</button>
+  </block>
+</view>

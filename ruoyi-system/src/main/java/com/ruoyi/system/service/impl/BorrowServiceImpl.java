@@ -302,7 +302,6 @@ public class BorrowServiceImpl implements IBorrowService {
         Map<String, Object> extra = new HashMap<>();
         extra.put("approvals", mapper.selectApprovals(borrowId));
         extra.put("renews", mapper.selectRenewsByBorrow(borrowId));
-        extra.put("audits", mapper.selectBorrowAudits(record.getArchiveId()));
         record.setParams(extra);
         return record;
     }

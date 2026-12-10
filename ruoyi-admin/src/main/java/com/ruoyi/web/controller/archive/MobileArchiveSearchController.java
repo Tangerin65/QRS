@@ -129,7 +129,7 @@ public class MobileArchiveSearchController extends BaseController {
         if (query.getKeyword() != null && query.getKeyword().length() > 200) {
             return rejected(400, "关键词最长为200个字符");
         }
-        boolean attachmentSearch = allowed.test("archiveFileView") && attachmentIndex.isAvailable();
+        boolean attachmentSearch = allowed.test("archiveFileView") && allowed.test("archiveFilePreview") && attachmentIndex.isAvailable();
         query.setSearchAttachments(attachmentSearch && query.getKeyword() != null && !query.getKeyword().isBlank());
         query.setPageSize(query.getPageSize() == null ? 20 : Math.min(50, query.getPageSize()));
         var rows = m13.withUser(user.getUserId(), () -> archives.selectArchiveList(query, Action.TITLE));
@@ -219,8 +219,7 @@ public class MobileArchiveSearchController extends BaseController {
         var scope = draftScope(header);
         var categories = catalog.registrationChoices("", scope.categories()).stream()
                 .map(item -> Map.of("categoryId", Long.toString(item.id()), "name", item.path())).toList();
-        var levels = secretLevels.options().entrySet().stream()
-                .filter(item -> item.getKey() <= scope.maxSecret())
+        var levels = secretLevels.options(scope.maxSecret()).entrySet().stream()
                 .map(item -> Map.of("value", item.getKey(), "label", item.getValue())).toList();
         var items = dictTypes.selectDictDataByType("arc_retention_period");
         var retentions = items == null ? List.of() : items.stream()

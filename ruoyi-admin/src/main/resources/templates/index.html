@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="renderer" content="webkit">
-    <title>档案管理系统</title>
+    <title th:text="${branding.name}">档案管理系统</title>
     <!-- 避免IE使用兼容模式 -->
  	<meta http-equiv="X-UA-Compatible" content="IE=edge">
     <link th:href="@{favicon.ico}" rel="shortcut icon"/>
@@ -27,7 +27,7 @@
             <i class="fa fa-times-circle"></i>
         </div>
         <a class="logo hidden-xs" th:href="@{/index}">
-            <span class="logo-lg">档案管理系统</span>
+            <span class="logo-lg"><img th:if="${!#strings.isEmpty(branding.logo)}" th:src="${branding.logo}" alt="Logo" style="max-height:28px;max-width:32px;margin-right:6px"><span th:text="${branding.name}">档案管理系统</span></span>
         </a>
         <div class="sidebar-collapse">
             <ul class="nav" id="side-menu">

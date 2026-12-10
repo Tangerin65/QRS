@@ -31,20 +31,26 @@ public class ArchiveCatalogController extends BaseController {
     private static final String VIEW = "arc:category:view";
     private static final String MANAGE = "arc:category:manage";
     private final ArchiveCatalogService catalog;
+    @org.springframework.beans.factory.annotation.Autowired private com.ruoyi.system.service.ArchiveCollectionService collections;
 
     public ArchiveCatalogController(ArchiveCatalogService catalog) {
         this.catalog = catalog;
     }
 
     @GetMapping
-    @RequiresPermissions(VIEW)
+    @RequiresPermissions(value = {VIEW, "arc:meta:view"}, logical = Logical.OR)
     public String page(Model model) {
         var subject = SecurityUtils.getSubject();
+        if (!subject.isPermitted(VIEW)) return "redirect:/archive/meta-template";
         var session = subject.getSession();
         if (session.getAttribute(ShiroConstants.CSRF_TOKEN) == null) {
             session.setAttribute(ShiroConstants.CSRF_TOKEN, ServletUtils.generateToken());
         }
         model.addAttribute("canManage", subject.isPermitted(MANAGE));
+        model.addAttribute("canExportArchives", subject.isPermitted("archiveExport"));
+        model.addAttribute("canPrintArchives", subject.isPermitted("archivePrint"));
+        model.addAttribute("canQueryArchives", subject.isPermitted("archiveView"));
+        model.addAttribute("canViewTemplates", subject.isPermitted("arc:meta:view"));
         return "archive/catalog";
     }
 
@@ -76,8 +82,15 @@ public class ArchiveCatalogController extends BaseController {
     @Log(title = "档案分类管理", businessType = BusinessType.EXPORT)
     public void export(@RequestParam(defaultValue = "") String keyword, @RequestParam(defaultValue = "") String kind,
                        @RequestParam(defaultValue = "") String status, @RequestParam(defaultValue = "") String sort,
+                       @RequestParam(defaultValue = "") String group,
                        HttpServletResponse response) throws IOException {
-        sendWorkbook(response, "archive-catalog.xlsx", false, catalog.list(keyword, kind, status, sort));
+        var rows = catalog.list(keyword, kind, status, sort);
+        if ("category".equals(group)) {
+            rows = rows.stream().filter(item -> "fond".equals(item.kind()) || "category".equals(item.kind())).toList();
+        } else if ("collection".equals(group)) {
+            rows = rows.stream().filter(item -> "collection".equals(item.kind()) || "folder".equals(item.kind())).toList();
+        }
+        sendWorkbook(response, "archive-catalog.xlsx", false, rows);
     }
 
     @GetMapping("/form")
@@ -101,4 +114,26 @@ public class ArchiveCatalogController extends BaseController {
         var all = template ? List.<ArchiveCatalogService.Catalog>of() : catalog.list(null, null, null, null);
         ArchiveCatalogWorkbook.write(response.getOutputStream(), entries, all, template);
     }
+    public record Membership(List<Long> archiveIds) {}
+    @GetMapping("/collections/{id}/members") @ResponseBody @RequiresPermissions(VIEW)
+    public AjaxResult members(@PathVariable long id,@RequestParam(defaultValue="") String keyword,Long categoryId,
+        @RequestParam(defaultValue="false") boolean candidates,@RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="15") int pageSize) {
+        return AjaxResult.success(collections.list(id,keyword,categoryId,candidates,page,pageSize));
+    }
+    @PostMapping("/collections/{id}/members") @ResponseBody @RequiresPermissions({VIEW,MANAGE})
+    @Log(title="档案集关联",businessType=BusinessType.INSERT)
+    public AjaxResult addMembers(@PathVariable long id,@RequestBody Membership request) {return AjaxResult.success(collections.change(id,request.archiveIds(),true));}
+    @PostMapping("/collections/{id}/members/remove") @ResponseBody @RequiresPermissions({VIEW,MANAGE})
+    @Log(title="档案集移出",businessType=BusinessType.UPDATE)
+    public AjaxResult removeMembers(@PathVariable long id,@RequestBody Membership request) {return AjaxResult.success(collections.change(id,request.archiveIds(),false));}
+    @GetMapping("/collections/{id}/export") @RequiresPermissions(VIEW)
+    public void exportMembers(@PathVariable long id,@RequestParam(defaultValue="") String keyword,Long categoryId,HttpServletResponse response) throws IOException {
+        response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");response.setHeader("Content-Disposition","attachment; filename=collection-archives.xlsx");
+        ArchiveMetaWorkbook.write(response.getOutputStream(),"档案集成员",List.of("档号","题名","分类","形成日期"),collections.export(id,keyword,categoryId,"export").stream().map(row->List.of(
+            String.valueOf(row.get("archive_code")),String.valueOf(row.get("title")),String.valueOf(row.get("category_name")),String.valueOf(row.get("forming_date")))).toList(),List.of());
+    }
+
+    @GetMapping("/collections/{id}/print") @ResponseBody @RequiresPermissions(VIEW)
+    public AjaxResult printMembers(@PathVariable long id,@RequestParam(defaultValue="") String keyword,Long categoryId){return AjaxResult.success(collections.export(id,keyword,categoryId,"print"));}
+
 }

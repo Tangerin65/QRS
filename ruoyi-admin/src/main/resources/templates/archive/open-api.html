@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org">
+<head><th:block th:include="include :: header('第三方档案接口')" />
+<style>
+.api-workspace{padding:15px}.api-stats{display:flex;gap:15px;margin:0 0 15px;flex-wrap:wrap}.api-stat{background:#fff;border:1px solid #e7eaec;padding:15px 20px;flex:1;min-width:180px}.api-stat strong{display:block;font-size:24px;color:#337ab7;margin-top:4px}.api-panel{background:#fff;padding:20px;border:1px solid #e7eaec;border-top:0}.api-panel .search-collapse{display:block;box-shadow:none;padding:0;margin:10px 0}.api-panel .table-responsive table{min-width:1000px}.api-panel td .btn{white-space:nowrap;margin-bottom:3px}.api-actions{margin:15px 0}.api-actions .btn{margin:0 5px 5px 0}.api-chart{height:240px}.api-doc pre{white-space:pre-wrap;word-break:break-all}.api-form-note{margin-top:6px}.api-tabs a{font-weight:600}.api-detail{word-break:break-word}.api-detail dt{margin-top:10px}.api-detail dd{margin-top:3px}.api-form-api label{margin-right:18px}#client-form .form-group{margin-bottom:16px}.api-status{margin-right:5px}@media(max-width:700px){.api-workspace{padding:8px}.api-panel{padding:12px}.api-stat{min-width:130px}}
+</style></head>
+<body class="gray-bg"><main class="api-workspace" id="api-workspace" th:attr="data-manage=${canManage},data-export=${canExport}">
+    <div class="api-stats" aria-label="当前查询统计">
+        <div class="api-stat"><span>符合条件的调用方</span><strong id="api-client-total">—</strong></div>
+        <div class="api-stat"><span>有效调用方</span><strong id="api-client-active">—</strong></div>
+        <div class="api-stat"><span>符合条件的调用次数</span><strong id="api-call-total">—</strong></div>
+        <div class="api-stat"><span>调用成功率</span><strong id="api-call-rate">—</strong></div>
+    </div>
+    <ul class="nav nav-tabs api-tabs" role="tablist">
+        <li class="active" role="presentation"><a href="#clients-panel" data-toggle="tab" role="tab">调用方管理</a></li>
+        <li role="presentation"><a href="#calls-panel" data-toggle="tab" role="tab">调用日志</a></li>
+        <li role="presentation"><a href="#docs-panel" data-toggle="tab" role="tab">接口说明</a></li>
+    </ul>
+    <div class="tab-content">
+    <section class="tab-pane active api-panel" id="clients-panel" role="tabpanel">
+        <div class="search-collapse"><form id="client-search"><div class="select-list"><ul>
+            <li>名称／编号：<input name="keyword" maxlength="80" placeholder="输入调用方名称或编号"></li>
+            <li>状态：<select name="status"><option value="">全部</option><option value="active">启用</option><option value="disabled">停用</option></select></li>
+            <li>排序：<select name="sort"><option value="">最新新增</option><option value="code">调用方编号</option><option value="name">调用方名称</option><option value="expiry">有效期</option></select></li>
+            <li><button class="btn btn-primary btn-rounded btn-sm" type="submit"><i class="fa fa-search"></i> 查询</button>
+                <button class="btn btn-warning btn-rounded btn-sm" type="reset">重置</button></li>
+        </ul></div></form></div>
+        <div class="api-actions">
+            <button th:if="${canManage}" class="btn btn-success btn-sm" id="add-client"><i class="fa fa-plus"></i> 新增调用方</button>
+            <button th:if="${canManage and canExport}" class="btn btn-info btn-sm" id="import-clients"><i class="fa fa-upload"></i> 导入</button>
+            <a th:if="${canManage and canExport}" class="btn btn-default btn-sm" th:href="@{/records/open-api/template}">下载模板</a>
+            <button th:if="${canExport}" class="btn btn-warning btn-sm" data-export-type="clients"><i class="fa fa-download"></i> 导出</button>
+            <button th:if="${canExport}" class="btn btn-default btn-sm" data-print-type="clients"><i class="fa fa-print"></i> 打印清单</button>
+            <input type="file" id="client-import-file" accept=".xlsx,.xls" style="display:none">
+        </div>
+        <div class="table-responsive"><table id="client-table"></table></div>
+    </section>
+    <section class="tab-pane api-panel" id="calls-panel" role="tabpanel">
+        <div class="search-collapse"><form id="call-search"><div class="select-list"><ul>
+            <li>调用方：<input name="clientCode" maxlength="48" placeholder="调用方编号"></li>
+            <li>接口：<select name="apiCode"><option value="">全部</option><option th:each="api:${endpoints}" th:value="${api.code}" th:text="${api.name}"></option></select></li>
+            <li>结果：<select name="result"><option value="">全部</option><option value="success">成功</option><option value="failure">失败</option></select></li>
+            <li>开始日期：<input type="date" name="from"></li><li>结束日期：<input type="date" name="to"></li>
+            <li>排序：<select name="sort"><option value="">最新调用</option><option value="duration">耗时从高到低</option></select></li>
+            <li><button class="btn btn-primary btn-rounded btn-sm" type="submit"><i class="fa fa-search"></i> 查询</button>
+                <button class="btn btn-warning btn-rounded btn-sm" type="reset">重置</button></li>
+        </ul></div></form></div>
+        <div class="api-actions">
+            <button th:if="${canExport}" class="btn btn-warning btn-sm" data-export-type="calls"><i class="fa fa-download"></i> 导出日志</button>
+            <button th:if="${canExport}" class="btn btn-default btn-sm" data-print-type="calls"><i class="fa fa-print"></i> 打印统计</button>
+        </div>
+        <div id="api-call-chart" class="api-chart"></div>
+        <div class="table-responsive"><table id="call-table"></table></div>
+    </section>
+    <section class="tab-pane api-panel api-doc" id="docs-panel" role="tabpanel">
+        <h3>第三方档案接口</h3>
+        <p>创建调用方 → 关联平台业务账号 → 配置该账号的档案权限 → 生成密钥并启用 → 使用下列接口。</p>
+        <div class="table-responsive"><table class="table table-bordered table-striped"><thead><tr><th>接口名称</th><th>方法</th><th>请求路径</th><th>说明</th></tr></thead>
+            <tbody><tr th:each="api:${endpoints}"><td th:text="${api.name}"></td><td><span class="label label-primary" th:text="${api.method}"></span></td><td><code th:text="${api.path}"></code></td><td th:text="${api.description}"></td></tr></tbody></table></div>
+        <h4>请求示例</h4><p>查询参数支持 <code>keyword</code>、<code>categoryId</code>、<code>dateFrom</code>、<code>dateTo</code>、<code>pageNum</code>、<code>pageSize</code>，可组合使用。</p>
+        <pre id="api-request-example">GET /api/archive/v1/archives?keyword=设备&amp;categoryId=1&amp;pageNum=1&amp;pageSize=20
+X-Client-Id: your-client-code
+Authorization: Bearer your-api-key</pre>
+        <p>成功返回 JSON：<code>{"code":0,"msg":"操作成功","data":{"total":0,"rows":[]}}</code>；无效凭证、到期或无权限返回 HTTP 403。附件下载成功返回原文件。</p>
+        <h4>使用约定</h4><ul>
+            <li>调用密钥仅在生成或重置时显示一次，重置后旧密钥立即失效。</li>
+            <li>调用方仅能访问关联账号已获授权的档案；停用或到期后停止访问。</li>
+        </ul>
+    </section></div>
+</main>
+<div class="modal fade" id="client-modal" tabindex="-1" role="dialog" aria-label="调用方维护"><div class="modal-dialog"><div class="modal-content"><form id="client-form">
+    <div class="modal-header"><button type="button" class="close" data-dismiss="modal">×</button><h4 id="client-modal-title">新增调用方</h4></div>
+    <div class="modal-body"><input name="id" type="hidden"><input name="revision" type="hidden">
+        <div class="form-group"><label>调用方编号 <span class="text-danger">*</span></label><input class="form-control" name="code" required minlength="3" maxlength="48" pattern="[A-Za-z0-9_-]{3,48}" placeholder="如 oa-system，创建后不可修改"></div>
+        <div class="form-group"><label>调用方名称 <span class="text-danger">*</span></label><input class="form-control" name="name" maxlength="80" required placeholder="如 校内OA系统"></div>
+        <div class="form-group"><label>关联平台账号 <span class="text-danger">*</span></label><select name="userId" class="form-control" required><option value="">请选择</option></select><p class="help-block api-form-note">接口沿用该账号的档案权限。</p></div>
+        <div class="form-group api-form-api"><label>开放接口 <span class="text-danger">*</span></label><div><label class="checkbox-inline" th:each="api:${endpoints}"><input type="checkbox" name="api" th:value="${api.code}"><span th:text="${api.name}"></span></label></div></div>
+        <div class="row"><div class="col-sm-6 form-group"><label>联系人</label><input class="form-control" name="contact" maxlength="80"></div><div class="col-sm-6 form-group"><label>有效期</label><input class="form-control" name="expiresOn" type="date"><p class="help-block api-form-note">留空表示不设到期日</p></div></div>
+        <div class="form-group"><label>状态</label><select class="form-control" name="status"><option value="disabled">停用</option><option value="active">启用</option></select></div>
+        <div class="form-group"><label>备注</label><textarea class="form-control" name="remark" rows="2" maxlength="500"></textarea></div>
+    </div><div class="modal-footer"><button type="submit" class="btn btn-primary" id="save-client">保存</button><button type="button" class="btn btn-default" data-dismiss="modal">取消</button></div>
+</form></div></div></div>
+<div class="modal fade" id="api-detail-modal" tabindex="-1" role="dialog" aria-label="详情"><div class="modal-dialog"><div class="modal-content">
+    <div class="modal-header"><button type="button" class="close" data-dismiss="modal">×</button><h4 id="api-detail-title">详情</h4></div><div class="modal-body"><dl class="api-detail" id="api-detail-content"></dl></div>
+    <div class="modal-footer"><button class="btn btn-default" data-dismiss="modal">关闭</button></div>
+</div></div></div>
+<div class="modal fade" id="api-key-modal" tabindex="-1" role="dialog" data-backdrop="static" aria-label="调用密钥"><div class="modal-dialog"><div class="modal-content">
+    <div class="modal-header"><h4>请保存调用密钥</h4></div><div class="modal-body"><p>密钥仅显示一次，请妥善保存；旧密钥已失效。</p>
+        <label for="api-key">调用密钥</label><input id="api-key" class="form-control" readonly autocomplete="off"><p id="api-key-feedback" class="text-muted" role="status"></p>
+    </div><div class="modal-footer"><button class="btn btn-primary" id="copy-api-key">复制密钥</button><button class="btn btn-default" data-dismiss="modal">已保存，关闭</button></div>
+</div></div></div>
+<th:block th:include="include :: footer" /><script th:src="@{/ajax/libs/report/echarts/echarts-all.min.js}"></script><script th:src="@{/js/archive/open-api.js}"></script>
+</body></html>

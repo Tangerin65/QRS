@@ -1,8 +1,8 @@
 "use strict";
 
 // M12-A 账号与组织底座页面脚本。
-// 约定：统计、图表、明细、导出、打印全部基于同一份查询条件 state.params，
-// 不允许出现「页面查一套、图表查另一套」的位置，否则数字会不一致。
+// 约定：统计、明细、导出、打印全部基于同一份查询条件 state.params，
+// 不允许出现「页面查一套、统计查另一套」的位置，否则数字会不一致。
 
 const section = document.body;
 const base = section.dataset.base;
@@ -15,7 +15,7 @@ const content = byId("account-content");
 const statuses = { "0": "正常", "1": "停用" };
 const state = {
   rows: [], params: "", page: 1, request: 0, onSave: null,
-  busy: false, loading: false, depts: [], roles: [], charts: {},
+  busy: false, loading: false, depts: [], roles: [],
   redirect: ""
 };
 const pageSize = 15;
@@ -131,7 +131,7 @@ async function load(params = state.params) {
   byId("export").disabled = true;
   byId("print").disabled = true;
   try {
-    // 明细（分页）与统计并行取，两者使用同一 params，保证图表数字与表格数字一致
+    // 明细（分页）与统计并行取，两者使用同一 params，保证指标数字与表格数字一致
     const [page, stats] = await Promise.all([
       requestTable("list?" + normalizeParams(params)),
       request("statistics" + (params ? "?" + params : ""))
@@ -145,7 +145,6 @@ async function load(params = state.params) {
     byId("export").disabled = state.total === 0;
     byId("print").disabled = state.total === 0;
     renderMetrics(stats);
-    renderCharts(stats);
     render();
   } catch (error) {
     if (sequence !== state.request) return;
@@ -177,84 +176,6 @@ function renderMetrics(stats) {
   byId("metric-disabled").textContent = stats.disabled ?? 0;
   byId("metric-archivist").textContent = stats.archivist ?? 0;
   byId("metric-bound").textContent = stats.wxBound ?? 0;
-}
-
-function renderCharts(stats) {
-  if (!stats) return;
-  if (typeof echarts === "undefined") {
-    // 图表库没加载成功时，别让用户只看到三块空白区域而不知道为什么
-    for (const id of ["chart-dept", "chart-role", "chart-status"]) {
-      const node = byId(id);
-      if (node) node.replaceChildren(element("p", "图表组件未加载，账号清单与导出不受影响。", "empty"));
-    }
-    return;
-  }
-  drawBar("chart-dept", "部门", stats.byDept);
-  drawBar("chart-role", "角色", stats.byRole);
-  drawPie("chart-status", "状态", stats.byStatus);
-}
-
-// ECharts 的 canvas 是它自己插进容器里的。如果直接 replaceChildren() 清空容器，
-// canvas 会被删掉，但 state.charts 里的实例还在、getDom() 仍等于容器，
-// 于是「复用旧实例」的判断会通过，结果画的是一块已经脱离文档的 canvas —— 图表空白。
-// 所以这里约定：有数据时只移除「无数据」提示，绝不整体清空容器；
-// 确实要清空（无数据）时，先把实例 dispose 掉，避免留下失效引用。
-function chartFor(id, node) {
-  const existing = state.charts[id];
-  if (existing && !existing.isDisposed() && existing.getDom() === node) return existing;
-  if (existing && !existing.isDisposed()) existing.dispose();
-  const created = echarts.init(node);
-  state.charts[id] = created;
-  return created;
-}
-
-function clearEmptyHint(node) {
-  const hint = node.querySelector(".empty");
-  if (hint) hint.remove();
-}
-
-function showNoData(id, node) {
-  const existing = state.charts[id];
-  if (existing && !existing.isDisposed()) existing.dispose();
-  delete state.charts[id];
-  node.replaceChildren(element("p", "当前条件下没有数据。", "empty"));
-}
-
-function drawBar(id, name, entries) {
-  const node = byId(id);
-  if (!node) return;
-  const list = Array.isArray(entries) ? entries : [];
-  if (!list.length) {
-    showNoData(id, node);
-    return;
-  }
-  clearEmptyHint(node);
-  const chart = chartFor(id, node);
-  chart.setOption({
-    tooltip: { trigger: "axis" },
-    grid: { left: 8, right: 12, top: 16, bottom: 8, containLabel: true },
-    xAxis: { type: "value", minInterval: 1 },
-    yAxis: { type: "category", data: list.map(item => item.name), axisLabel: { width: 96, overflow: "truncate" } },
-    series: [{ name, type: "bar", data: list.map(item => item.value), barMaxWidth: 22 }]
-  }, true);
-  chart.resize();
-}
-
-function drawPie(id, name, entries) {
-  const node = byId(id);
-  if (!node) return;
-  const list = (Array.isArray(entries) ? entries : []).filter(item => item.value > 0);
-  if (!list.length) {
-    showNoData(id, node);
-    return;
-  }
-  clearEmptyHint(node);
-  const chart = chartFor(id, node);
-  chart.setOption({
-    tooltip: { trigger: "item" },
-    series: [{ name, type: "pie", radius: ["42%", "68%"], data: list.map(item => ({ name: item.name, value: item.value })) }]
-  }, true);
-  chart.resize();
 }
 
 function render() {
@@ -641,11 +562,6 @@ byId("editor").addEventListener("submit", async event => {
   } finally {
     state.busy = false;
     for (const control of controls) control.disabled = false;
-  }
-});
-window.addEventListener("resize", () => {
-  for (const chart of Object.values(state.charts)) {
-    if (chart && chart.resize) chart.resize();
   }
 });
 void loadOptions().then(() => load());

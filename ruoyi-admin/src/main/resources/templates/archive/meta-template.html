@@ -1,86 +1,275 @@
-<!doctype html>
-<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="csrf-token" th:content="${session.csrf_token}">
-    <title>元数据模板</title>
-    <link rel="stylesheet" th:href="@{/css/archive/catalog.css}">
-    <link rel="stylesheet" th:href="@{/css/archive/meta-template.css}">
-    <link rel="stylesheet" th:href="@{/css/archive/meta-management.css}">
-    <script defer th:src="@{/js/archive/meta-tools.js}"></script>
-    <script defer th:src="@{/js/archive/meta-template.js(v='20261128-full')}"></script>
-    <script defer th:src="@{/js/archive/meta-management.js}"></script>
-</head>
-<body th:attr="data-base=@{/archive/meta-template/},data-manage=${canManage},data-query-archives=${canQueryArchives},data-export-archives=${canExportArchives},data-print-archives=${canPrintArchives}">
-<main class="workspace">
-    <header class="page-header"><div><h1>元数据模板</h1><p class="template-note">配置分类字段，管理模板版本并检查登记完整性。</p></div><a class="button" th:href="@{/archive/meta-template/tags}">标签管理</a></header>
-    <section class="panel management-panel" aria-label="模板清单">
-        <form id="meta-filters" class="filters">
-            <label>关键词<input name="keyword" maxlength="120" placeholder="分类、编码或模板名称"></label>
-            <label>状态<select name="state"><option value="">全部</option><option value="enabled">启用</option><option value="disabled">停用</option><option value="empty">未配置</option></select></label>
-            <label>字段类型<select name="fieldType"><option value="">全部</option><option value="text">文本</option><option value="number">数字</option><option value="date">日期</option></select></label>
-            <label>排序<select name="sort"><option value="category">分类编码</option><option value="name">模板名称</option><option value="version">版本从高到低</option><option value="fields">字段从多到少</option><option value="newest">最近保存</option></select></label>
-            <label class="check-label"><input name="favorite" type="checkbox" value="true">仅收藏</label>
-            <label class="check-label"><input name="uniqueOnly" type="checkbox" value="true">含唯一规则</label>
-            <button class="button primary" type="submit">查询</button><button class="button" type="reset">重置</button>
-        </form>
-        <div class="filters"><button class="button" id="meta-list-export" type="button">导出查询清单</button><button class="button" id="meta-list-print" type="button">打印预览</button><span id="meta-list-count" role="status"></span></div>
-        <p id="meta-list-feedback" class="feedback" role="status" hidden></p>
-        <div class="content"><table><thead><tr><th>分类</th><th>模板</th><th>版本</th><th>字段 / 必填 / 唯一</th><th>状态</th><th>操作</th></tr></thead><tbody id="meta-list"></tbody></table></div>
-        <div class="pagination"><button class="button" id="meta-prev" type="button">上一页</button><span id="meta-page"></span><button class="button" id="meta-next" type="button">下一页</button></div>
-    </section>
-    <section class="meta-chart-grid" aria-label="当前查询统计"><article class="panel"><h2>模板配置情况</h2><div id="meta-state-chart"></div></article><article class="panel"><h2>档案必填完整性</h2><p class="template-note">按档案绑定版本统计；历史未绑定单列，不按新版要求改写旧档案。</p><div id="meta-quality-chart"></div></article></section>
-    <section class="panel management-panel"><header class="panel-heading"><h2>分类缺项统计</h2></header><div class="content"><table><thead><tr><th>分类</th><th>档案数</th><th>必填缺项档案数</th><th>操作</th></tr></thead><tbody id="meta-quality-categories"></tbody></table></div><p id="meta-quality-feedback" class="feedback" role="status" hidden></p></section>
-
-    <section class="panel template-toolbar" aria-label="选择模板">
-        <label for="template-category">档案分类</label>
-        <select id="template-category">
-            <option value="" th:text="${#lists.isEmpty(categories) ? '暂无可选分类' : '请选择末级分类'}">请选择末级分类</option>
-            <option th:each="category : ${categories}" th:value="${category.id()}"
-                    th:text="|${category.path()}（${category.code()}）|"></option>
-        </select>
-        <label for="template-version">模板版本</label>
-        <select id="template-version" disabled><option value="0">未保存</option></select>
-        <button class="button" id="template-reload" type="button" disabled>刷新</button>
-    </section>
-
-    <p id="template-feedback" class="feedback" role="status" hidden></p>
-    <p id="template-empty" class="empty">选择分类后查看模板。</p>
-    <div id="meta-selection" class="filters" hidden><span id="meta-state"></span><button class="button" id="meta-detail" type="button">模板详情与版本记录</button><button class="button" id="meta-fields-export" type="button">导出当前版本字段</button><button class="button" id="meta-fields-print" type="button">打印当前版本</button><button class="button" id="meta-import" type="button" th:if="${canManage}">导入字段为新版本</button><button class="button" id="meta-state-toggle" type="button" th:if="${canManage}">停用模板</button></div>
-
-    <div class="template-layout" id="template-content" hidden>
-        <section class="panel" aria-labelledby="template-fields-title">
-            <header class="panel-heading"><h2 id="template-fields-title">字段配置</h2></header>
-            <form id="template-editor" class="template-body">
-                <fieldset id="template-editable">
-                    <label>模板名称<input id="template-name" maxlength="120" required></label>
-                    <p class="template-note">唯一值在同一分类的未撤销档案中检查，空值不参与，文本区分大小写、忽略首尾空白，数字按数值比较。历史档案仍在使用的唯一规则会保留。</p>
-                    <p class="template-note">数字最多15位有效数字、小数最多12位；较长的合同编号等标识请使用文本类型。</p>
-                    <div id="template-fields"></div>
-                    <button class="button" id="template-add" type="button" th:if="${canManage}">新增字段</button>
-                </fieldset>
-                <div class="actions" th:if="${canManage}">
-                    <button class="button primary" id="template-save" type="submit">保存新版本</button>
-                </div>
-            </form>
-        </section>
-
-        <section class="panel" aria-labelledby="template-preview-title">
-            <header class="panel-heading"><h2 id="template-preview-title">登记表单预览</h2></header>
-            <form id="template-preview" class="template-body" novalidate>
-                <p id="preview-empty" class="template-note"></p>
-                <div id="preview-fields"></div>
-                <div class="actions">
-                    <button class="button" id="preview-validate" type="submit" hidden>校验填写</button>
-                </div>
-                <p id="preview-feedback" class="feedback" role="status" hidden></p>
-            </form>
-        </section>
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org">
+ <head>
+  <th:block th:include="include :: header('元数据模板')">
+  </th:block>
+  <link rel="stylesheet" th:href="@{/css/archive/config.css(v='20261206-coordinated')}"/>
+ </head>
+ <body class="gray-bg archive-config-page" th:attr="data-base=@{/archive/meta-template/},data-manage=${canManage},data-query-archives=${canQueryArchives},data-export-archives=${canExportArchives},data-print-archives=${canPrintArchives}">
+  <main class="workspace">
+   <header class="config-heading">
+    <div>
+     <h1>
+      元数据模板
+     </h1>
     </div>
-</main>
-<dialog id="meta-import-dialog"><form id="meta-import-form"><header class="dialog-header"><h2>导入模板字段</h2><button class="button" data-close="meta-import-dialog" type="button">关闭</button></header><div class="dialog-body"><p>导入后保存为新版本，已有版本和档案绑定保持不变。</p><label>模板名称<input name="name" required maxlength="120"></label><label>Excel文件<input name="file" type="file" accept=".xlsx,.xls" required></label><p>请先导出当前版本字段，按相同表头填写。未配置时可导出空表头作为导入模板。</p><p id="meta-import-feedback" class="feedback" role="status" hidden></p></div><footer class="dialog-footer"><button class="button primary" type="submit">校验并保存新版本</button></footer></form></dialog>
-<dialog id="meta-detail-dialog"><header class="dialog-header"><h2>模板详情</h2><button class="button" data-close="meta-detail-dialog" type="button">关闭</button></header><div class="dialog-body" id="meta-detail-content"></div><footer class="dialog-footer"><button class="button" id="meta-detail-print" type="button">打印</button><button class="button" id="meta-detail-export" type="button">导出版本字段</button></footer></dialog>
-<dialog id="meta-quality-dialog"><header class="dialog-header"><h2>缺项档案清单</h2><button class="button" data-close="meta-quality-dialog" type="button">关闭</button></header><div class="dialog-body" id="meta-quality-content"></div></dialog>
-</body>
+   </header>
+   <ul class="nav nav-tabs" role="tablist">
+    <li class="active" role="presentation">
+     <a aria-controls="meta-manage" data-toggle="tab" href="#meta-manage" id="meta-manage-tab" role="tab">
+      模板管理
+     </a>
+    </li>
+    <li role="presentation">
+     <a aria-controls="meta-statistics" data-toggle="tab" href="#meta-statistics" id="meta-statistics-tab" role="tab">
+      配置与完整性统计
+     </a>
+    </li>
+    <li role="presentation">
+     <a id="meta-tags-link" th:href="@{/archive/meta-template/tags}">
+      标签管理
+     </a>
+    </li>
+   </ul>
+   <form class="config-filters search-collapse" id="meta-filters">
+    <label>
+     <span class="filter-label">
+      关键词：
+     </span>
+     <input class="form-control input-sm" maxlength="120" name="keyword" placeholder="分类、编码或模板名称"/>
+    </label>
+    <label>
+     <span class="filter-label">
+      状态：
+     </span>
+     <select class="form-control input-sm" name="state">
+      <option value="">
+       全部
+      </option>
+      <option value="enabled">
+       启用
+      </option>
+      <option value="disabled">
+       停用
+      </option>
+      <option value="empty">
+       未配置
+      </option>
+     </select>
+    </label>
+    <label>
+     <span class="filter-label">
+      字段类型：
+     </span>
+     <select class="form-control input-sm" name="fieldType">
+      <option value="">
+       全部
+      </option>
+      <option value="text">
+       文本
+      </option>
+      <option value="number">
+       数字
+      </option>
+      <option value="date">
+       日期
+      </option>
+     </select>
+    </label>
+    <label>
+     <span class="filter-label">
+      排序：
+     </span>
+     <select class="form-control input-sm" name="sort">
+      <option value="category">
+       分类编码
+      </option>
+      <option value="name">
+       模板名称
+      </option>
+      <option value="version">
+       版本从高到低
+      </option>
+      <option value="fields">
+       字段从多到少
+      </option>
+      <option value="newest">
+       最近保存
+      </option>
+     </select>
+    </label>
+    <label class="check-label">
+     <input name="favorite" type="checkbox" value="true"/>
+     <span class="filter-label">
+      仅收藏
+     </span>
+    </label>
+    <label class="check-label">
+     <input name="uniqueOnly" type="checkbox" value="true"/>
+     <span class="filter-label">
+      含唯一规则
+     </span>
+    </label>
+    <div class="filter-actions">
+     <button class="btn btn-primary btn-sm" type="submit">
+      搜索
+     </button>
+     <button class="btn btn-default btn-sm" type="reset">
+      <i class="fa fa-refresh">
+      </i>
+      重置
+     </button>
+    </div>
+   </form>
+   <div class="tab-content">
+    <section aria-labelledby="meta-manage-tab" class="tab-pane active" id="meta-manage" role="tabpanel">
+     <div class="select-table config-list-card">
+      <div class="config-toolbar">
+       <a class="btn btn-success btn-sm" th:href="@{/archive/meta-template/edit}" th:if="${canManage}">
+        <i class="fa fa-plus">
+        </i>
+        配置分类模板
+       </a>
+       <button class="btn btn-warning btn-sm" id="meta-list-export" type="button">
+        <i class="fa fa-download">
+        </i>
+        导出清单
+       </button>
+       <button class="btn btn-default btn-sm" id="meta-list-print" type="button">
+        <i class="fa fa-print">
+        </i>
+        打印预览
+       </button>
+       <span class="summary" id="meta-list-count" role="status">
+       </span>
+      </div>
+      <p class="feedback" hidden="" id="meta-list-feedback" role="status">
+      </p>
+      <div class="content">
+       <table class="table table-hover config-table">
+        <thead>
+         <tr>
+          <th>
+           档案分类
+          </th>
+          <th>
+           模板名称
+          </th>
+          <th>
+           当前版本
+          </th>
+          <th>
+           字段数
+          </th>
+          <th>
+           状态
+          </th>
+          <th>
+           操作
+          </th>
+         </tr>
+        </thead>
+        <tbody id="meta-list">
+        </tbody>
+       </table>
+      </div>
+      <div class="config-pagination">
+       <button class="btn btn-default btn-sm" id="meta-prev" type="button">
+        上一页
+       </button>
+       <span id="meta-page">
+       </span>
+       <button class="btn btn-default btn-sm" id="meta-next" type="button">
+        下一页
+       </button>
+      </div>
+     </div>
+    </section>
+    <section aria-labelledby="meta-statistics-tab" class="tab-pane" id="meta-statistics" role="tabpanel">
+     <p class="feedback" hidden="" id="meta-statistics-feedback" role="status">
+     </p>
+     <div class="meta-chart-grid">
+      <article class="panel panel-default">
+       <h2>
+        模板配置情况
+       </h2>
+       <div id="meta-state-chart">
+       </div>
+      </article>
+      <article class="panel panel-default">
+       <h2>
+        档案必填完整性
+       </h2>
+       <div id="meta-quality-chart">
+       </div>
+      </article>
+     </div>
+     <div class="panel panel-default">
+      <header class="panel-heading">
+       <h2>
+        分类缺项统计
+       </h2>
+      </header>
+      <div class="content">
+       <table class="table table-hover config-table">
+        <thead>
+         <tr>
+          <th>
+           档案分类
+          </th>
+          <th>
+           档案数
+          </th>
+          <th>
+           必填缺项档案数
+          </th>
+          <th>
+           操作
+          </th>
+         </tr>
+        </thead>
+        <tbody id="meta-quality-categories">
+        </tbody>
+       </table>
+      </div>
+     </div>
+     <p class="feedback" hidden="" id="meta-quality-feedback" role="status">
+     </p>
+    </section>
+   </div>
+  </main>
+  <div aria-label="缺项档案清单" class="modal fade config-modal" id="meta-quality-dialog" role="dialog" tabindex="-1">
+   <div class="modal-dialog modal-lg" role="document">
+    <div class="modal-content">
+     <div class="modal-header">
+      <button aria-label="关闭" class="close" data-close="meta-quality-dialog" type="button">
+       ×
+      </button>
+      <h4 class="modal-title">
+       缺项档案清单
+      </h4>
+     </div>
+     <div class="modal-body">
+      <p class="feedback" hidden="" id="meta-quality-dialog-feedback" role="alert">
+      </p>
+      <div id="meta-quality-content">
+      </div>
+     </div>
+     <div class="modal-footer">
+      <button class="btn btn-default btn-sm" data-close="meta-quality-dialog" type="button">
+       关闭
+      </button>
+     </div>
+    </div>
+   </div>
+  </div>
+  <th:block th:include="include :: footer">
+  </th:block>
+  <script th:src="@{/js/archive/config.js(v='20261206-coordinated')}">
+  </script>
+  <script th:src="@{/js/archive/meta-tools.js(v='20261206-coordinated')}">
+  </script>
+  <script th:src="@{/js/archive/meta-management.js(v='20261206-coordinated')}">
+  </script>
+ </body>
 </html>

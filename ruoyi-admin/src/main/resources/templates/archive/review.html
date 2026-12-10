@@ -12,9 +12,9 @@
                 　<span class="text-muted">附件 #<span th:text="${fileId}"></span></span></p>
             <p class="text-muted">页面分类、探伤字段、涂装日期、位置图标记全部由视觉大模型识别；结果只做提取，是否正确由人确认。</p>
             <div class="btn-group-sm" style="margin-bottom:12px">
-                <button class="btn btn-primary" type="button" onclick="structReview.start()"><i class="fa fa-cogs"></i> 开始抽取</button>
+                <button class="btn btn-primary" type="button" th:if="${canSubmit}" onclick="structReview.start()"><i class="fa fa-cogs"></i> 开始抽取</button>
                 <button class="btn btn-default" type="button" onclick="structReview.refreshAll()"><i class="fa fa-refresh"></i> 刷新</button>
-                <a class="btn btn-info" id="export-dates" target="_blank"><i class="fa fa-download"></i> 导出日期 CSV</a>
+                <a class="btn btn-info" th:if="${canExport}" id="export-dates" target="_blank"><i class="fa fa-download"></i> 导出日期 CSV</a>
             </div>
             <p id="struct-status" class="text-muted">尚未抽取</p>
             <div th:unless="${structAvailable}" class="alert alert-warning">
@@ -57,7 +57,7 @@
                                     <option value="ARROW">→ 箭头</option>
                                     <option value="DASH">— 短横</option>
                                 </select>
-                                <button class="btn btn-success btn-sm" type="button" onclick="structReview.saveMarks()">
+                                <button class="btn btn-success btn-sm" type="button" th:if="${canCorrect}" onclick="structReview.saveMarks()">
                                     <i class="fa fa-save"></i> 保存本页
                                 </button>
                             </div>
@@ -116,9 +116,10 @@
         archiveId: /*[[${archive.archiveId}]]*/ 0,
         fileId: /*[[${fileId}]]*/ 0,
         available: /*[[${structAvailable}]]*/ false,
-        markAuto: /*[[${markAutoAvailable}]]*/ false
+        markAuto: /*[[${markAutoAvailable}]]*/ false,
+        canCorrect: /*[[${canCorrect}]]*/ false
     };
 </script>
-<script th:src="@{/js/archive/review.js(v='20261130-vision')}"></script>
+<script th:src="@{/js/archive/review.js(v='20261205-permissions')}"></script>
 </body>
 </html>

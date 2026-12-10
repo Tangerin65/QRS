@@ -12,7 +12,6 @@ public interface ArchiveMapper {
                                     @Param("admin") boolean admin);
     ArchiveRecord selectArchiveForUpdate(@Param("archiveId") long archiveId, @Param("ownerName") String ownerName,
                                         @Param("admin") boolean admin);
-    List<Map<String, Object>> selectAuditEvents(long archiveId);
     int insertArchive(ArchiveRecord record);
     int updateArchive(ArchiveRecord record);
     int submitDraft(@Param("archiveId") long archiveId, @Param("ownerName") String ownerName,

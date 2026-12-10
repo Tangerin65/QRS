@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org" xmlns:shiro="http://www.pollix.at/thymeleaf/shiro">
+<head>
+    <th:block th:include="include :: header('档案销毁与延期')" />
+    <style>
+        .m11-note { margin: 4px 0 14px; }
+        .m11-filter .form-group { margin-right: 12px; margin-bottom: 8px; }
+        .m11-filter .form-control { display: inline-block; width: auto; }
+        .m11-tabs { margin-top: 6px; }
+        .m11-tab-content { padding-top: 12px; }
+        #destroy-table td, #extend-table td { vertical-align: middle; }
+        .m11-candidate-box { max-height: 320px; overflow-y: auto; border: 1px solid #e2e6ea; padding: 6px 10px; }
+        .m11-candidate-box table { margin-bottom: 0; }
+        .m11-detail dt { width: 96px; }
+        .m11-status { font-weight: 600; }
+        .m11-flow { background: #f8f9fb; border: 1px dashed #d9dee4; padding: 8px 12px; margin-bottom: 12px; }
+    </style>
+</head>
+<body class="gray-bg">
+<div class="container-div">
+    <div class="row">
+        <div class="col-sm-12">
+            <div class="ibox">
+                <div class="ibox-title">
+                    <h5>档案销毁与延期</h5>
+                    <div class="ibox-tools">
+                        <span class="text-muted">业务日期 <span th:text="${today}">2026-12-05</span></span>
+                    </div>
+                </div>
+                <div class="ibox-content">
+                    <p class="text-muted m11-note">
+                        本页只处理<strong>已到期且已登记「建议申请销毁」鉴定意见</strong>的档案。
+                        流程：申请 → 一级审批 → 二级审批 → 执行前复核 → 执行。
+                        执行采用<strong>销毁登记 / 模拟执行</strong>：档案置为“已销毁”并保留目录，
+                        不物理清除附件、历史版本与备份副本。
+                    </p>
+
+                    <ul class="nav nav-tabs m11-tabs">
+                        <li class="active"><a data-toggle="tab" href="#tab-destroy">销毁单</a></li>
+                        <li><a data-toggle="tab" href="#tab-extend">延期申请</a></li>
+                    </ul>
+
+                    <div class="tab-content m11-tab-content">
+                        <div id="tab-destroy" class="tab-pane active">
+                            <div class="m11-flow" id="destroy-stats"></div>
+                            <form id="destroy-form" class="form-inline m11-filter" onsubmit="return false;">
+                                <div class="form-group">
+                                    <label for="destroy-no">单号：</label>
+                                    <input id="destroy-no" name="destroyNo" class="form-control" maxlength="32" placeholder="按单号筛选">
+                                </div>
+                                <div class="form-group">
+                                    <label for="destroy-code">档号：</label>
+                                    <input id="destroy-code" name="archiveCode" class="form-control" maxlength="96" placeholder="按明细档号筛选">
+                                </div>
+                                <div class="form-group">
+                                    <label for="destroy-status">状态：</label>
+                                    <select id="destroy-status" name="status" class="form-control">
+                                        <option value="">全部</option>
+                                        <option th:each="item : ${destroyStatuses}" th:value="${item.key}" th:text="${item.value}"></option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label for="destroy-from">申请日期：</label>
+                                    <input id="destroy-from" type="date" name="dateFrom" class="form-control">
+                                    至
+                                    <input id="destroy-to" type="date" name="dateTo" class="form-control">
+                                </div>
+                                <button type="button" class="btn btn-primary btn-rounded btn-sm" onclick="destroyPage.searchDestroy()">
+                                    <i class="fa fa-search"></i>&nbsp;搜索
+                                </button>
+                                <button type="button" class="btn btn-warning btn-rounded btn-sm" onclick="destroyPage.resetDestroy()">
+                                    <i class="fa fa-refresh"></i>&nbsp;重置
+                                </button>
+                                <button type="button" class="btn btn-danger btn-rounded btn-sm" shiro:hasPermission="archiveDestroyApply"
+                                        onclick="destroyPage.openApply()">
+                                    <i class="fa fa-plus"></i>&nbsp;新建销毁单
+                                </button>
+                                <span class="text-muted" id="destroy-summary"></span>
+                            </form>
+                            <table id="destroy-table"></table>
+                        </div>
+
+                        <div id="tab-extend" class="tab-pane">
+                            <form id="extend-form" class="form-inline m11-filter" onsubmit="return false;">
+                                <div class="form-group">
+                                    <label for="extend-code">档号：</label>
+                                    <input id="extend-code" name="archiveCode" class="form-control" maxlength="96" placeholder="按档号筛选">
+                                </div>
+                                <div class="form-group">
+                                    <label for="extend-status">状态：</label>
+                                    <select id="extend-status" name="extendStatus" class="form-control">
+                                        <option value="">全部</option>
+                                        <option th:each="item : ${extendStatuses}" th:value="${item.key}" th:text="${item.value}"></option>
+                                    </select>
+                                </div>
+                                <button type="button" class="btn btn-primary btn-rounded btn-sm" onclick="destroyPage.searchExtend()">
+                                    <i class="fa fa-search"></i>&nbsp;搜索
+                                </button>
+                                <button type="button" class="btn btn-warning btn-rounded btn-sm" onclick="destroyPage.resetExtend()">
+                                    <i class="fa fa-refresh"></i>&nbsp;重置
+                                </button>
+                                <button type="button" class="btn btn-success btn-rounded btn-sm" shiro:hasPermission="archiveRetentionExtendApply"
+                                        onclick="destroyPage.openExtendApply()">
+                                    <i class="fa fa-plus"></i>&nbsp;新建延期申请
+                                </button>
+                                <span class="text-muted" id="extend-summary"></span>
+                            </form>
+                            <table id="extend-table"></table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 新建销毁单 -->
+<div class="modal fade" id="apply-modal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+                <h4 class="modal-title">新建销毁单</h4>
+            </div>
+            <div class="modal-body">
+                <p class="help-block">只列出已到期、已登记「建议申请销毁」意见、且没有未结销毁单或未审延期申请的档案。</p>
+                <div class="form-inline" style="margin-bottom:8px;">
+                    <input id="apply-code" class="form-control" placeholder="按档号筛选候选" maxlength="96">
+                    <input id="apply-title" class="form-control" placeholder="按题名筛选候选" maxlength="200">
+                    <button type="button" class="btn btn-primary btn-xs" onclick="destroyPage.loadCandidates()">
+                        <i class="fa fa-search"></i>&nbsp;加载候选
+                    </button>
+                    <span class="text-muted" id="candidate-summary"></span>
+                </div>
+                <div class="m11-candidate-box">
+                    <table class="table table-condensed table-hover">
+                        <thead>
+                        <tr>
+                            <th style="width:36px;"></th>
+                            <th>档号</th>
+                            <th>题名</th>
+                            <th>保管期限</th>
+                            <th>到期日</th>
+                        </tr>
+                        </thead>
+                        <tbody id="candidate-body">
+                        <tr><td colspan="5" class="text-muted">点击“加载候选”查看可申请档案</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="form-group" style="margin-top:12px;">
+                    <label for="apply-reason">销毁原因 <span class="text-danger">*</span></label>
+                    <textarea id="apply-reason" class="form-control" rows="3" maxlength="500"
+                              placeholder="填写销毁原因，最多 500 字"></textarea>
+                </div>
+                <div class="form-group">
+                    <label for="apply-basis">销毁依据</label>
+                    <textarea id="apply-basis" class="form-control" rows="2" maxlength="500"
+                              placeholder="如国标条款、鉴定意见编号等，最多 500 字"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-danger" onclick="destroyPage.submitApply()">提交申请</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 销毁单详情 -->
+<div class="modal fade" id="detail-modal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+                <h4 class="modal-title">销毁单详情</h4>
+            </div>
+            <div class="modal-body" id="detail-body"></div>
+            <div style="padding:0 15px 12px;">
+                <label for="detail-opinion">审批 / 驳回意见</label>
+                <textarea id="detail-opinion" class="form-control" rows="2" maxlength="500"
+                          placeholder="驳回时为必填；审批时可留空"></textarea>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">关闭</button>
+                <button type="button" class="btn btn-warning" id="btn-reject" onclick="destroyPage.rejectFirst()">驳回</button>
+                <button type="button" class="btn btn-primary" id="btn-approve-first" onclick="destroyPage.approveFirst()">一级审批通过</button>
+                <button type="button" class="btn btn-primary" id="btn-approve-second" onclick="destroyPage.approveSecond()">二级审批通过</button>
+                <button type="button" class="btn btn-default" id="btn-withdraw" onclick="destroyPage.withdraw()">撤回</button>
+                <button type="button" class="btn btn-danger" id="btn-execute" onclick="destroyPage.execute()">执行销毁</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 新建延期申请 -->
+<div class="modal fade" id="extend-apply-modal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+                <h4 class="modal-title">新建延期申请</h4>
+            </div>
+            <div class="modal-body">
+                <p class="help-block">只列出已归档、期限有限且可识别、且没有未审延期或未结销毁单的档案。</p>
+                <div class="form-inline" style="margin-bottom:8px;">
+                    <input id="extend-apply-code" class="form-control" placeholder="按档号筛选候选" maxlength="96">
+                    <button type="button" class="btn btn-primary btn-xs" onclick="destroyPage.loadExtendCandidates()">
+                        <i class="fa fa-search"></i>&nbsp;加载候选
+                    </button>
+                </div>
+                <div class="m11-candidate-box">
+                    <table class="table table-condensed table-hover">
+                        <thead>
+                        <tr>
+                            <th style="width:36px;"></th>
+                            <th>档号</th>
+                            <th>题名</th>
+                            <th>保管期限</th>
+                            <th>当前到期日</th>
+                        </tr>
+                        </thead>
+                        <tbody id="extend-candidate-body">
+                        <tr><td colspan="5" class="text-muted">点击“加载候选”查看可申请档案</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="form-inline" style="margin-top:12px;">
+                    <label for="extend-years">延期年限 <span class="text-danger">*</span></label>
+                    <select id="extend-years" class="form-control">
+                        <option th:each="year : ${extendYears}" th:value="${year}" th:text="${year} + ' 年'"></option>
+                    </select>
+                </div>
+                <div class="form-group" style="margin-top:8px;">
+                    <label for="extend-reason">延期理由 <span class="text-danger">*</span></label>
+                    <textarea id="extend-reason" class="form-control" rows="3" maxlength="500"
+                              placeholder="填写延期理由，最多 500 字"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-success" onclick="destroyPage.submitExtendApply()">提交申请</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 延期审批 -->
+<div class="modal fade" id="extend-approve-modal" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+                <h4 class="modal-title">延期审批</h4>
+            </div>
+            <div class="modal-body">
+                <dl class="dl-horizontal m11-detail" id="extend-approve-info"></dl>
+                <div class="form-group">
+                    <label for="extend-opinion">审批意见</label>
+                    <textarea id="extend-opinion" class="form-control" rows="3" maxlength="500"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-warning" onclick="destroyPage.rejectExtend()">驳回</button>
+                <button type="button" class="btn btn-primary" onclick="destroyPage.approveExtend()">批准延期</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<th:block th:include="include :: footer" />
+<script th:inline="javascript">
+    var destroyFlags = {
+        canApply: /*[[${canApply}]]*/ false,
+        canApprove: /*[[${canApprove}]]*/ false,
+        canExecute: /*[[${canExecute}]]*/ false,
+        canExtendApply: /*[[${canExtendApply}]]*/ false,
+        canExtendApprove: /*[[${canExtendApprove}]]*/ false
+    };
+</script>
+<script th:src="@{/js/archive/destroy.js(v=1)}"></script>
+</body>
+</html>

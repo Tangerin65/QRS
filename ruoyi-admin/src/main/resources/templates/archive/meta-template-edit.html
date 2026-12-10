@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org">
+ <head>
+  <th:block th:include="include :: header('配置元数据模板')">
+  </th:block>
+  <link rel="stylesheet" th:href="@{/css/archive/config.css(v='20261206-coordinated')}"/>
+ </head>
+ <body class="gray-bg archive-config-page" th:attr="data-base=@{/archive/meta-template/},data-manage=${canManage}">
+  <main class="workspace">
+   <header class="config-heading">
+    <div>
+     <h1 th:text="${canManage ? '配置元数据模板' : '查看元数据模板'}">
+      配置元数据模板
+     </h1>
+    </div>
+    <div class="actions">
+     <a class="btn btn-default btn-sm editor-leave" th:href="@{/archive/catalog}" th:if="${canViewCatalog}">
+      返回分类管理
+     </a>
+     <a class="btn btn-default btn-sm editor-leave" th:href="@{/archive/meta-template}">
+      <i class="fa fa-arrow-left">
+      </i>
+      返回模板清单
+     </a>
+    </div>
+   </header>
+   <div class="template-toolbar">
+    <label for="template-category">
+     <span class="template-context-label">
+      所属档案分类
+     </span>
+     <select class="form-control input-sm" id="template-category">
+      <option th:text="${#lists.isEmpty(categories) ? '暂无可选分类' : '请选择末级分类'}" value="">
+       请选择末级分类
+      </option>
+      <option th:each="category : ${categories}" th:text="|${category.path()}（${category.code()}）|" th:value="${category.id()}">
+      </option>
+     </select>
+    </label>
+    <label for="template-version">
+     <span class="template-context-label">
+      查看版本
+     </span>
+     <select class="form-control input-sm version-select" disabled="" id="template-version">
+      <option value="0">
+       尚未配置
+      </option>
+     </select>
+    </label>
+    <button class="btn btn-default btn-sm" disabled="" id="template-reload" type="button">
+     <i class="fa fa-refresh">
+     </i>
+     重新读取
+    </button>
+    <span class="template-note" id="meta-state">
+    </span>
+   </div>
+   <p class="feedback" hidden="" id="template-feedback" role="status">
+   </p>
+   <div class="panel panel-default empty" id="template-empty">
+    <p>
+     请选择档案分类。
+    </p>
+    <a th:href="@{/archive/catalog}" th:if="${canViewCatalog}">
+     前往分类管理
+    </a>
+   </div>
+   <div hidden="" id="template-content">
+    <ul class="nav nav-tabs" role="tablist">
+     <li class="active" role="presentation">
+      <a aria-controls="template-fields-panel" data-toggle="tab" href="#template-fields-panel" id="template-fields-panel-tab" role="tab">
+       字段配置
+      </a>
+     </li>
+     <li role="presentation">
+      <a aria-controls="template-preview-panel" data-toggle="tab" href="#template-preview-panel" id="template-preview-panel-tab" role="tab">
+       表单预览
+      </a>
+     </li>
+     <li role="presentation">
+      <a aria-controls="template-history-panel" data-toggle="tab" href="#template-history-panel" id="template-history-tab" role="tab">
+       历史版本
+      </a>
+     </li>
+    </ul>
+    <div class="tab-content">
+     <section aria-labelledby="template-fields-panel-tab" class="tab-pane active config-editor-card" id="template-fields-panel" role="tabpanel">
+      <div class="config-toolbar" hidden="" id="meta-selection" style="margin-top:12px">
+       <button class="btn btn-default btn-sm" id="meta-fields-export" type="button">
+        导出已保存字段
+       </button>
+       <button class="btn btn-default btn-sm" id="meta-fields-print" type="button">
+        打印当前字段
+       </button>
+       <button class="btn btn-default btn-sm" id="meta-import" th:if="${canManage}" type="button">
+        导入字段为新版本
+       </button>
+       <button class="btn btn-default btn-sm" id="meta-state-toggle" th:if="${canManage}" type="button">
+        停用模板
+       </button>
+      </div>
+      <form id="template-editor">
+       <fieldset id="template-editable">
+        <div class="template-name-control">
+         <label for="template-name">
+          模板名称
+          <span class="text-danger">
+           *
+          </span>
+         </label>
+         <input class="form-control input-sm" id="template-name" maxlength="120" placeholder="例如：采购合同模板" required=""/>
+        </div>
+        <div class="config-toolbar">
+         <button class="btn btn-success btn-sm" id="template-add" th:if="${canManage}" type="button">
+          <i class="fa fa-plus">
+          </i>
+          新增字段
+         </button>
+         <span class="template-note" id="template-field-count">
+         </span>
+        </div>
+        <div class="content">
+         <table class="table template-field-table config-table">
+          <thead>
+           <tr>
+            <th>
+             序号
+            </th>
+            <th>
+             字段名称
+             <span class="text-danger">
+              *
+             </span>
+            </th>
+            <th>
+             字段标识
+             <span class="text-danger">
+              *
+             </span>
+            </th>
+            <th>
+             类型
+            </th>
+            <th class="field-check">
+             必填
+            </th>
+            <th class="field-check">
+             唯一
+            </th>
+            <th>
+             操作
+            </th>
+           </tr>
+          </thead>
+          <tbody id="template-fields">
+          </tbody>
+         </table>
+        </div>
+        <p class="empty" id="template-fields-empty">
+         暂无字段，点击“新增字段”。
+        </p>
+       </fieldset>
+       <div class="editor-footer">
+        <span class="template-note" id="template-save-note">
+        </span>
+        <div class="actions">
+         <button class="btn btn-success btn-sm" id="template-save" th:if="${canManage}" type="submit">
+          保存为新版本
+         </button>
+        </div>
+       </div>
+      </form>
+     </section>
+     <section aria-labelledby="template-preview-panel-tab" class="tab-pane config-editor-card" id="template-preview-panel" role="tabpanel">
+      <div class="text-muted">
+       仅预览，不保存档案。
+      </div>
+      <form id="template-preview" novalidate="">
+       <p class="template-note" id="preview-empty">
+       </p>
+       <div id="preview-fields">
+       </div>
+       <button class="btn btn-primary btn-sm" hidden="" id="preview-validate" type="submit">
+        检查试填内容
+       </button>
+       <p class="feedback" hidden="" id="preview-feedback" role="status">
+       </p>
+      </form>
+     </section>
+     <section aria-labelledby="template-history-tab" class="tab-pane config-editor-card" id="template-history-panel" role="tabpanel">
+      <div class="content" id="meta-history-content">
+      </div>
+     </section>
+    </div>
+   </div>
+  </main>
+  <div aria-label="导入模板字段" class="modal fade config-modal" id="meta-import-dialog" role="dialog" tabindex="-1">
+   <div class="modal-dialog" role="document">
+    <div class="modal-content">
+     <form id="meta-import-form">
+      <div class="modal-header">
+       <button aria-label="关闭" class="close" data-close="meta-import-dialog" type="button">
+        ×
+       </button>
+       <h4 class="modal-title">
+        导入模板字段
+       </h4>
+      </div>
+      <div class="modal-body">
+       <p>
+        使用导出的字段表，导入将生成新版本。
+       </p>
+       <label>
+        模板名称
+        <span aria-hidden="true" class="text-danger">
+         *
+        </span>
+        <input class="form-control input-sm" maxlength="120" name="name" required=""/>
+       </label>
+       <label>
+        Excel文件
+        <span aria-hidden="true" class="text-danger">
+         *
+        </span>
+        <input accept=".xlsx,.xls" class="form-control input-sm" name="file" required="" type="file"/>
+       </label>
+       <p class="feedback" hidden="" id="meta-import-feedback" role="status">
+       </p>
+      </div>
+      <div class="modal-footer">
+       <button class="btn btn-default btn-sm" data-close="meta-import-dialog" type="button">
+        关闭
+       </button>
+       <button class="btn btn-primary btn-sm" type="submit">
+        校验并保存新版本
+       </button>
+      </div>
+     </form>
+    </div>
+   </div>
+  </div>
+  <th:block th:include="include :: footer">
+  </th:block>
+  <script th:src="@{/js/archive/config.js(v='20261206-coordinated')}">
+  </script>
+  <script th:src="@{/js/archive/meta-tools.js(v='20261206-coordinated')}">
+  </script>
+  <script th:src="@{/js/archive/meta-template.js(v='20261206-coordinated')}">
+  </script>
+  <script th:src="@{/js/archive/meta-editor.js(v='20261206-coordinated')}">
+  </script>
+ </body>
+</html>

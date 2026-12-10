@@ -5,9 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" th:content="${session.csrf_token}">
     <title>档案账号管理</title>
-    <link rel="stylesheet" th:href="@{/css/archive/account.css(v='20261129-merge1')}">
-    <script src="/ajax/libs/report/echarts/echarts-all.min.js" th:src="@{/ajax/libs/report/echarts/echarts-all.min.js}"></script>
-    <script defer th:src="@{/js/archive/account.js(v='20261129-merge1')}"></script>
+    <link rel="stylesheet" th:href="@{/css/archive/account.css(v='20261202-metrics-only')}">
+    <script defer th:src="@{/js/archive/account.js(v='20261202-metrics-only')}"></script>
 </head>
 <body th:attr="data-base=@{/archive/account/},data-manage=${canManage},data-permissions=${canViewPermissions},data-permission-url=@{/archive/permission}">
 <main class="workspace">
@@ -20,7 +19,7 @@
         </div>
     </header>
 
-    <!-- 账号统计：数字与图表使用与明细完全相同的查询条件，保证图表数字 = 表格数字 -->
+    <!-- 当前查询统计：只保留数字指标，指标与明细使用同一份查询条件 -->
     <section class="metrics" aria-label="当前查询统计">
         <article><span>账号总数</span><strong id="metric-total">—</strong></article>
         <article><span>正常</span><strong id="metric-active">—</strong></article>
@@ -30,18 +29,6 @@
     </section>
 
     <p id="feedback" class="feedback" role="status" hidden></p>
-
-    <section class="panel" aria-labelledby="chart-title">
-        <header class="panel-heading">
-            <h2 id="chart-title">账号统计</h2>
-            <span class="section-meta">口径：按当前查询条件统计；一个账号可挂多个角色，故角色分布之和大于账号总数</span>
-        </header>
-        <div class="charts">
-            <figure><figcaption>按部门</figcaption><div id="chart-dept" class="chart"></div></figure>
-            <figure><figcaption>按角色</figcaption><div id="chart-role" class="chart"></div></figure>
-            <figure><figcaption>按状态</figcaption><div id="chart-status" class="chart"></div></figure>
-        </div>
-    </section>
 
     <section class="panel" aria-labelledby="list-title">
         <header class="panel-heading">

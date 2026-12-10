@@ -13,6 +13,8 @@ public interface IArchiveService {
     List<ArchiveRecord> selectArchiveList(ArchiveQuery query, Action action);
     List<ArchiveRecord> selectArchiveList(ArchiveQuery query, Action action, boolean export);
     ArchiveRecord selectArchiveDetail(long archiveId, String ownerName, long actorId, boolean admin, LongPredicate allowedCategory, int maxSecretLevel);
+    //按日常查看或归档校验权限读取详情
+    ArchiveRecord selectArchiveDetail(long archiveId, Action action);
     ArchiveRecord selectDraftForEdit(long archiveId, String ownerName, boolean admin, LongPredicate allowedCategory, int maxSecretLevel);
     ArchiveRecord createDraft(ArchiveRecord record, String actorName, long actorId, long deptId, LongPredicate allowedCategory, int maxSecretLevel);
     void submitDraft(long archiveId, int version, String actorName, long actorId, boolean admin, LongPredicate allowedCategory, int maxSecretLevel);

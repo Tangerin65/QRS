@@ -83,7 +83,7 @@
         <div class="modal-footer"><button type="button" class="btn btn-default" data-dismiss="modal">关闭</button></div>
     </div></div>
 </div>
-<script th:inline="javascript">var canViewSearchDetail = /*[[${canView}]]*/ false;</script>
+<script th:inline="javascript">var canViewSearchDetail = /*[[${canView}]]*/ false; var canReadSearch = /*[[${canRead}]]*/ false;</script>
 <script th:src="@{/js/archive/search.js}"></script>
 </body>
 </html>

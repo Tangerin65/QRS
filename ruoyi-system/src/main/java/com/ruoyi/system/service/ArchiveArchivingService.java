@@ -30,6 +30,10 @@ import org.springframework.transaction.annotation.Transactional;
 /** M10 归档与库位：待归档校验、批量归档、退回补正、批次台账。 */
 @Service
 public class ArchiveArchivingService {
+    private ArchiveSettingsService maintenanceSettings;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setMaintenanceSettings(ArchiveSettingsService settings) {this.maintenanceSettings=settings;}
+
     public static final String DRAFT = "DRAFT";
     public static final String SUBMITTED = "SUBMITTED";
     public static final String ARCHIVED = "ARCHIVED";
@@ -155,7 +159,8 @@ public class ArchiveArchivingService {
         if (export) permissions.requireFunction("archiveExport");
         String status = query.getArchiveStatus();
         if (status == null || status.isBlank()) query.setArchiveStatus(SUBMITTED);
-        return archives.selectArchiveList(query, ArchivePermissionService.Action.VIEW, export);
+        return archives.selectArchiveList(query, SUBMITTED.equals(query.getArchiveStatus())
+                ? ArchivePermissionService.Action.REVIEW : ArchivePermissionService.Action.VIEW, export);
     }
 
     /** 不限归档状态的分页查询（小程序状态查询的 ALL），数据范围与 M01 一致。 */
@@ -166,11 +171,30 @@ public class ArchiveArchivingService {
     public ArchiveRecord requireArchive(long archiveId, String actor, long actorId, boolean admin,
                                         LongPredicate categoryAllowed, int maxSecretLevel) {
         permissions.require(archiveId, ArchivePermissionService.Action.REVIEW);
-        ArchivePermissionService.Actor current = permissions.actor();
-        return archives.selectArchiveDetail(archiveId, current.name(), current.id(), false, categoryAllowed, maxSecretLevel);
+        return archives.selectArchiveDetail(archiveId, ArchivePermissionService.Action.REVIEW);
     }
 
-    /** 校验状态、档号、题名、分类、模板元数据、保管期限、附件和未结销毁。 */
+    //归档前核定密级，使用版本号防止覆盖并发修改并使旧校验报告失效
+    @Transactional
+    public void updateSecret(long archiveId, int version, Integer secretLevel) {
+        permissions.require(archiveId, ArchivePermissionService.Action.ARCHIVE);
+        if (secretLevel == null || secretLevel < 0 || secretLevel > Byte.MAX_VALUE
+                || count("select count(*) from sys_dict_data where dict_type='arc_secret_level' and status='0' and dict_value=?",
+                        String.valueOf(secretLevel)) == 0) {
+            throw new ServiceException("请选择已启用的密级");
+        }
+        ArchiveRecord record = archives.selectArchiveDetail(archiveId, ArchivePermissionService.Action.REVIEW);
+        if (!SUBMITTED.equals(record.getArchiveStatus())) throw new ServiceException("仅已提交档案可以核定密级");
+        if (jdbc.update("update arc_archive set secret_level=?,version=version+1,update_by=?,update_time=now() "
+                + "where archive_id=? and version=? and archive_status='SUBMITTED' and del_flag='0'",
+                secretLevel, permissions.actor().name(), archiveId, version) != 1) {
+            throw new ServiceException("档案已变更，请刷新后重试");
+        }
+        audit(archiveId, record.getArchiveCode(), "SECRET_UPDATE", permissions.actor().id(),
+                permissions.actor().name(), "归档核定密级：" + record.getSecretLevel() + " → " + secretLevel);
+    }
+
+    //校验状态、档号、题名、分类、模板元数据、保管期限和附件
     public List<CheckItem> check(ArchiveRecord record, LongPredicate categoryAllowed) {
         List<CheckItem> items = new ArrayList<>();
         boolean statusOk = SUBMITTED.equals(record.getArchiveStatus());
@@ -197,9 +221,8 @@ public class ArchiveArchivingService {
         items.add(new CheckItem("RETENTION", "保管期限可识别", retention.recognized(),
             retention.recognized() ? retention.display() : retention.message()));
         long fileCount = countFiles(record.getArchiveId());
-        items.add(new CheckItem("FILE", "至少一个附件", fileCount > 0, "附件 " + fileCount + " 个"));
-        long openDestroy = countOpenDestroy(record.getArchiveId());
-        items.add(new CheckItem("DESTROY", "无未结销毁申请", openDestroy == 0, "未结销毁单 " + openDestroy + " 条"));
+        int minimum=maintenanceSettings==null?1:maintenanceSettings.values("archiving").getIntValue("minimumFiles");
+        items.add(new CheckItem("FILE", "附件数量达标", fileCount >= minimum, "附件 " + fileCount + " 个，至少 " + minimum + " 个"));
         return items;
     }
 
@@ -307,7 +330,7 @@ public class ArchiveArchivingService {
                 record.getVersion() == null ? 0 : record.getVersion(), batchId, source, result,
                 checks.size(), failCount, writeItems(checks), actorId, actor);
         } catch (DataAccessException e) {
-            log.warn("校验报告未落库（请执行 sql/setup_qrs.sql 的 M10 校验报告建表段）：archiveId={}",
+            log.warn("校验报告未落库（请执行 sql/upgrade_qrs.sql 的归档校验报告段）：archiveId={}",
                 record.getArchiveId(), e);
         }
     }
@@ -338,7 +361,7 @@ public class ArchiveArchivingService {
                 + "from arc_archive_check_report where archive_id=? order by report_id desc limit ?",
                 REPORT_ROW, archiveId, Math.max(1, Math.min(limit, 200)));
         } catch (DataAccessException e) {
-            log.warn("读取校验报告失败（请执行 sql/setup_qrs.sql 的 M10 校验报告建表段）：archiveId={}", archiveId, e);
+            log.warn("读取校验报告失败（请执行 sql/upgrade_qrs.sql 的归档校验报告段）：archiveId={}", archiveId, e);
             return Collections.emptyList();
         }
     }
@@ -354,7 +377,7 @@ public class ArchiveArchivingService {
                 (RowCallbackHandler) rs -> states.put(rs.getLong("archive_id"), rs.getString("report_result")),
                 archiveIds.toArray());
         } catch (DataAccessException e) {
-            log.warn("读取校验状态失败（请执行 sql/setup_qrs.sql 的 M10 校验报告建表段）：{}", e.getMessage());
+            log.warn("读取校验状态失败（请执行 sql/upgrade_qrs.sql 的归档校验报告段）：{}", e.getMessage());
         }
         return states;
     }
@@ -376,7 +399,7 @@ public class ArchiveArchivingService {
                     reports.put(row.archiveId(), row);
                 }, archiveIds.toArray());
         } catch (DataAccessException e) {
-            log.warn("批量读取校验报告失败（请执行 sql/setup_qrs.sql 的 M10 校验报告建表段）：{}", e.getMessage());
+            log.warn("批量读取校验报告失败（请执行 sql/upgrade_qrs.sql 的归档校验报告段）：{}", e.getMessage());
         }
         return reports;
     }
@@ -449,7 +472,7 @@ public class ArchiveArchivingService {
                     Integer.class, archiveId);
                 if (currentVersions.isEmpty()) throw new ServiceException("档案不存在或无权访问");
                 permissions.require(archiveId, ArchivePermissionService.Action.ARCHIVE);
-                ArchiveRecord record = archives.selectArchiveDetail(archiveId, actor, actorId, false, categoryAllowed, maxSecretLevel);
+                ArchiveRecord record = archives.selectArchiveDetail(archiveId, ArchivePermissionService.Action.REVIEW);
                 if (!Objects.equals(currentVersions.get(0), record.getVersion())) {
                     fail++;
                     items.add(new SubmitItem(archiveId, record.getArchiveCode(), record.getTitle(), "FAIL",
@@ -668,8 +691,14 @@ public class ArchiveArchivingService {
     /** 小程序批次列表（契约 §4.6）：筛选 ALL/OPEN/RETURNED，返回契约字段名。 */
     public Map<String, Object> mobileBatches(String keyword, String filter, String from, String to,
                                              int pageNum, int pageSize) {
+        ArchivePermissionService.Actor actor = permissions.actor();
+        permissions.requireFunction("archiveBatchQuery");
         StringBuilder where = new StringBuilder(" where 1=1 ");
         List<Object> args = new ArrayList<>();
+        if (!actor.isAdmin()) {
+            where.append(" and applicant_id=? ");
+            args.add(actor.id());
+        }
         if (keyword != null && !keyword.isBlank()) {
             where.append(" and (batch_no like ? or applicant_name like ?) ");
             args.add("%" + keyword.trim() + "%");
@@ -725,6 +754,7 @@ public class ArchiveArchivingService {
     /** 小程序批次详情（契约 §4.7）：batch + items（含介质、归档人与关联校验报告 ID）。 */
     public Map<String, Object> mobileBatchDetail(String batchNo) {
         BatchRow row = batchByNo(batchNo);
+        batchDetail(row.batchId());
         Map<Long, BatchFacts> facts = batchFacts(List.of(row.batchId()));
         Map<Long, String> reasons = batchReturnedReasons(List.of(row.batchId()));
         Map<Long, String> retentions = batchRetentionText(List.of(row.batchId()));
@@ -887,20 +917,19 @@ public class ArchiveArchivingService {
             scoped.setSecretLevel(query.getSecretLevel());
         }
         scoped.setArchiveStatus(status);
-        scoped.setMaxRows(1);
+        //统计依赖 PageHelper 的总数：不能设 maxRows，否则分页插件关闭 count，total 会返回 -1
+        scoped.setMaxRows(0);
+        scoped.setPageNum(1);
+        scoped.setPageSize(1);
         List<ArchiveRecord> rows = archives.selectArchiveList(scoped,
                 "ARCHIVED".equals(status) ? ArchivePermissionService.Action.VIEW : ArchivePermissionService.Action.REVIEW);
-        return rows instanceof com.github.pagehelper.Page<?> page ? page.getTotal() : rows.size();
+        long total = rows instanceof com.github.pagehelper.Page<?> page ? page.getTotal() : rows.size();
+        //兜底：极端情况下插件未统计总数时按返回行数计算，避免页面显示 -1
+        return total >= 0 ? total : rows.size();
     }
 
     private long countFiles(long archiveId) {
         Long count = jdbc.queryForObject("select count(*) from arc_file where archive_id=? and revoked=0", Long.class, archiveId);
-        return count == null ? 0 : count;
-    }
-
-    private long countOpenDestroy(long archiveId) {
-        Long count = jdbc.queryForObject("select count(*) from arc_destroy where archive_id=? "
-            + "and status in ('SUBMITTED','APPROVING','APPROVED')", Long.class, archiveId);
         return count == null ? 0 : count;
     }
 
@@ -995,7 +1024,7 @@ public class ArchiveArchivingService {
                     nullSafe(rs.getString("location_path"))));
             }, archiveIds.toArray());
         } catch (DataAccessException e) {
-            log.warn("读取归档属性失败（请执行 sql/setup_qrs.sql 的 M10 阶段2 迁移段）：{}", e.getMessage());
+            log.warn("读取归档属性失败（请执行 sql/upgrade_qrs.sql 的 M10 阶段2 迁移段）：{}", e.getMessage());
         }
         return facts;
     }
@@ -1014,7 +1043,7 @@ public class ArchiveArchivingService {
                     new BatchFacts(nullSafe(rs.getString("source_type")), nullSafe(rs.getString("source_ref")),
                         nullSafe(rs.getString("location_code")))), batchIds.toArray());
         } catch (DataAccessException e) {
-            log.warn("读取批次来源失败（请执行 sql/setup_qrs.sql 的 M10 阶段2 迁移段）：{}", e.getMessage());
+            log.warn("读取批次来源失败（请执行 sql/upgrade_qrs.sql 的 M10 阶段2 迁移段）：{}", e.getMessage());
         }
         return facts;
     }

@@ -98,6 +98,7 @@ public class ArchiveBindingServiceImpl implements IArchiveBindingService
         this.wxClient = wxClient;
     }
 
+    //小程序登录并生成会话
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> login(String code, String clientType)
@@ -117,6 +118,7 @@ public class ArchiveBindingServiceImpl implements IArchiveBindingService
         return buildSession(user, token);
     }
 
+    //绑定平台账号并生成会话
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> bind(String code, String userNo, String accountPwd, String clientType)
@@ -444,12 +446,7 @@ public class ArchiveBindingServiceImpl implements IArchiveBindingService
         return user;
     }
 
-    /**
-     * 组装会话对象。
-     *
-     * 权限口径（规则 4）：只有管理员角色才给 *:*:*，其余角色取菜单权限并集；
-     * 取不到时返回空数组而不是 null，避免前端「权限数组缺失 = 全权限」的错误解读。
-     */
+    //组装会话并附带登录日志所需账号
     private Map<String, Object> buildSession(SysUser user, String token)
     {
         Map<String, Object> session = new LinkedHashMap<>();
@@ -457,6 +454,7 @@ public class ArchiveBindingServiceImpl implements IArchiveBindingService
         {
             session.put("token", token);
         }
+        session.put("loginName", user.getLoginName());
         session.put("userId", String.valueOf(user.getUserId()));
         session.put("userName", StringUtils.defaultIfEmpty(user.getUserName(), user.getLoginName()));
         session.put("roleName", primaryRoleName(user));

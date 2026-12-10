@@ -9,6 +9,16 @@ var weather = (function () {
         return (value == null ? "" : String(value)).replace("T", " ").replace(/\.\d+$/, "");
     }
 
+    function normalizeForecastTime(value) {
+        var match = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2})(?::(\d{2}))?)?$/.exec($.trim(value));
+        if (!match) return null;
+        var normalized = match[1] + "T" + (match[2] || "00:00") + ":" + (match[3] || "00");
+        // 用 UTC 检查日历和时分秒是否合法，提交值仍是不带时区的本地日期时间。
+        var parsed = new Date(normalized + "Z");
+        return !isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 19) === normalized
+            ? normalized : null;
+    }
+
     function post(url, data, done) {
         $.post(prefix + url, data, function (res) {
             if (res.code === 0) {
@@ -139,6 +149,8 @@ var weather = (function () {
         };
         if (!data.cityCode) return $.modal.alertWarning("请选择城市");
         if (!data.forecastTime) return $.modal.alertWarning("请填写预报时间");
+        data.forecastTime = normalizeForecastTime(data.forecastTime);
+        if (!data.forecastTime) return $.modal.alertWarning("预报时间格式应为 yyyy-MM-dd 或 yyyy-MM-dd HH:mm:ss，且日期时间须有效");
         if (!data.weatherText) return $.modal.alertWarning("请填写天气现象");
         var isEdit = !!data.forecastId;
         $.ajax({

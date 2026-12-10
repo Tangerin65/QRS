@@ -3,7 +3,6 @@ package com.ruoyi.web.controller.archive;
 import com.ruoyi.common.annotation.Log;
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
-import com.ruoyi.common.core.domain.BaseEntity;
 import com.ruoyi.common.core.page.TableDataInfo;
 import com.ruoyi.common.enums.BusinessType;
 import com.ruoyi.common.utils.ShiroUtils;
@@ -43,27 +42,22 @@ public class ArchiveAppraisalController extends BaseController {
     private final ArchiveAppraisalService appraisal;
     private final ArchiveCatalogService catalog;
     private final ArchiveSecretLevels secretLevels;
+    private final com.ruoyi.system.service.ArchivePermissionService permissions;
 
     public ArchiveAppraisalController(ArchiveAppraisalService appraisal, ArchiveCatalogService catalog,
-                                      ArchiveSecretLevels secretLevels) {
+                                      ArchiveSecretLevels secretLevels, com.ruoyi.system.service.ArchivePermissionService permissions) {
+        this.permissions = permissions;
         this.appraisal = appraisal;
         this.catalog = catalog;
         this.secretLevels = secretLevels;
     }
 
-    /**
-     * 复用 M10 已落地的数据范围口径；M13 统一权限服务未合入前不另造授权模型。
-     * 分类取启用末级分类，密级按 archiveSecret{n} 上限。
-     */
+    //鉴定列表沿用统一查阅范围，避免旧分类权限阻断用户组授权
     private Scope accessScope() {
-        var subject = SecurityUtils.getSubject();
-        boolean admin = ShiroUtils.isAdmin(getUserId());
-        List<Long> categoryIds = new ArrayList<>();
-        for (Choice choice : catalog.registrationChoices("",
-            id -> admin || subject.isPermitted("archiveCategoryAll") || subject.isPermitted("archiveCategory_" + id)))
-            categoryIds.add(choice.id());
-        int maxSecretLevel = secretLevels.maxAllowed(admin, level -> subject.isPermitted("archiveSecret" + level));
-        return new Scope(admin, categoryIds, maxSecretLevel);
+        var query = new com.ruoyi.system.domain.ArchiveQuery();
+        permissions.query(query, com.ruoyi.system.service.ArchivePermissionService.Action.VIEW);
+        return new Scope(true, List.of(), permissions.actor().secret(),
+            (String) query.getParams().get("fullScope"));
     }
 
     public static class OpinionRequest {
@@ -101,7 +95,6 @@ public class ArchiveAppraisalController extends BaseController {
         // 先按 M10 字典口径算出「有限且可识别」的编码，再交给分页查询，避免先分页后过滤。
         List<String> codes = appraisal.fixedRetentionCodes();
         if (codes.isEmpty()) return emptyTable();
-        markScope(query);
         startPage();
         return getDataTable(appraisal.selectDue(query, scope, codes));
     }
@@ -112,7 +105,6 @@ public class ArchiveAppraisalController extends BaseController {
     public TableDataInfo opinionList(@ModelAttribute("appraisalQuery") AppraisalQuery query) {
         Scope scope = accessScope();
         if (!scope.available()) return emptyTable();
-        markScope(query);
         startPage();
         return getDataTable(appraisal.selectOpinions(query, scope));
     }
@@ -122,19 +114,14 @@ public class ArchiveAppraisalController extends BaseController {
     @RequiresPermissions(REGISTER)
     @Log(title = "档案鉴定", businessType = BusinessType.INSERT)
     public AjaxResult register(@RequestBody OpinionRequest request) {
+        var actor = permissions.actor();
+        if (!actor.isAdmin() && (!actor.has("arc_archivist") || actor.has("arc_system") || actor.has("arc_auditor")))
+            throw new com.ruoyi.common.exception.ServiceException("当前岗位没有鉴定登记权限");
+        permissions.require(request.getArchiveId(), com.ruoyi.system.service.ArchivePermissionService.Action.VIEW);
         ArchiveAppraisalService.RegisterCommand command = new ArchiveAppraisalService.RegisterCommand(
             request.getArchiveId(), request.getOpinionType(), request.getBasis());
-        markScope(command);
         var opinion = appraisal.register(command, getUserId(), getLoginName(), accessScope());
         return success(opinion);
-    }
-
-    /**
-     * 写入待处理标记。若依 @DataScope 切面会先把 dataScope 清空再按角色写入部门片段；
-     * 标记仍存在说明切面未生效，Service 对普通身份从严拒绝，避免误放全量。
-     */
-    private void markScope(BaseEntity target) {
-        target.getParams().put(ArchiveAppraisalService.DATA_SCOPE_KEY, ArchiveAppraisalService.DATA_SCOPE_MARKER);
     }
 
     private TableDataInfo emptyTable() {

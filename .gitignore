@@ -68,3 +68,5 @@ mini-program/.idea/
 tools/qt-weather-collector/release/
 tools/qt-weather-collector/*.o
 tools/qt-weather-collector/main.moc
+# 本地维护快照、恢复副本与工具凭据
+/.local/maintenance/

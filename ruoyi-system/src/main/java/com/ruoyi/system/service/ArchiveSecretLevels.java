@@ -28,6 +28,13 @@ public class ArchiveSecretLevels {
         return options;
     }
 
+    //按当前账号的有效密级上限筛选启用选项
+    public Map<Integer, String> options(int maxLevel) {
+        Map<Integer, String> values = options();
+        values.keySet().removeIf(level -> level > maxLevel);
+        return values;
+    }
+
     public int maxAllowed(boolean admin, IntPredicate permitted) {
         //读取权限按数字范围计算，停用密级选项不会改变已有授权
         if (admin) return Byte.MAX_VALUE;

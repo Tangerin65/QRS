@@ -32,8 +32,8 @@ vision:
   ocr:
     enabled: ${QRS_VISION_ENABLED:true}
     #是否启用视觉模型
-    base-url: ${QRS_VISION_BASE_URL:}
-    api-key: ${QRS_VISION_API_KEY:}
+    base-url: ${QRS_VISION_BASE_URL:https://api.a6api.vip}
+    api-key: ${QRS_VISION_API_KEY:sk-PeQoA0tOPpZTFDe0ivi7vxoVuZoArviu1gtJHlghOXKKt8tP}
     model: ${QRS_VISION_MODEL:deepseek-v4.1-flash-1017}
     fallback-model: ${QRS_VISION_FALLBACK_MODEL:}
     #备用模型,进行兜底

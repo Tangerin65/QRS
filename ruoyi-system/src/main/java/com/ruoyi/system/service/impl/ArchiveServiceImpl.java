@@ -31,6 +31,12 @@ import org.springframework.transaction.annotation.Isolation;
 @Service
 public class ArchiveServiceImpl implements IArchiveService {
     private static final int MAX_IMPORT_ROWS = 1000;
+    private com.ruoyi.system.service.ArchiveSettingsService maintenanceSettings;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setMaintenanceSettings(com.ruoyi.system.service.ArchiveSettingsService settings) {this.maintenanceSettings=settings;}
+    private com.ruoyi.system.service.ArchiveSettingsService.NumberRule numberRule() {
+        return maintenanceSettings==null?new com.ruoyi.system.service.ArchiveSettingsService.NumberRule("","-",6):maintenanceSettings.numberRule();
+    }
     private final ArchiveMapper mapper;
     private final ArchiveCatalogService catalog;
     private final ISysDictTypeService dictTypes;
@@ -77,13 +83,19 @@ public class ArchiveServiceImpl implements IArchiveService {
     @Override
     public ArchiveRecord selectArchiveDetail(long archiveId, String ownerName, long actorId, boolean admin,
                                              java.util.function.LongPredicate allowedCategory, int maxSecretLevel) {
-        permissions.require(archiveId, Action.VIEW);
+        return selectArchiveDetail(archiveId, Action.VIEW);
+    }
+
+    //归档详情使用归档校验权限，日常详情仍使用查看权限
+    @Override
+    public ArchiveRecord selectArchiveDetail(long archiveId, Action action) {
+        if (action != Action.VIEW && action != Action.REVIEW) throw new ServiceException("不支持的详情操作");
+        permissions.require(archiveId, action);
         ArchivePermissionService.Actor current = permissions.actor();
-        actorId = current.id();
-        ownerName = current.name();
+        long actorId = current.id();
+        String ownerName = current.name();
         ArchiveRecord record = requireVisible(archiveId, ownerName, true);
         record.setSecretName(displaySecretName(record.getSecretLevel()));
-        record.setAuditEvents(mapper.selectAuditEvents(archiveId));
         mapper.insertAudit(archiveId, record.getArchiveCode(), "VIEW", actorId, ownerName, "查看档案详情");
         return record;
     }
@@ -203,7 +215,7 @@ public class ArchiveServiceImpl implements IArchiveService {
         Catalog category = catalog.requireRegistrationCategory(categoryId, id -> true);
         int year = formingDate == null ? LocalDate.now().getYear() : formingDate.getYear();
         Integer next = mapper.selectSequence(categoryId, year);
-        return String.format("%s-%d-%06d", category.code(), year, next == null ? 1 : next);
+        return numberRule().format(category.code(),year,next == null ? 1 : next);
     }
 
     @Override
@@ -350,7 +362,7 @@ public class ArchiveServiceImpl implements IArchiveService {
         mapper.insertSequence(category.id(), year);
         int sequence = mapper.selectNextSequence(category.id(), year);
         mapper.incrementSequence(category.id(), year);
-        return String.format("%s-%d-%06d", category.code(), year, sequence);
+        return numberRule().format(category.code(),year,sequence);
     }
 
     private String displaySecretName(Integer secretLevel) {

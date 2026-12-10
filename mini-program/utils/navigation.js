@@ -35,6 +35,16 @@ const entries = [
     permission: 'archiveArchivingQuery',
     workbenchOnly: true
   },
+  {
+    key: 'appraisal',
+    label: '期限鉴定',
+    title: '期限鉴定',
+    icon: 'appraisal',
+    path: '/pages/appraisal/hub/hub',
+    // M11 独立工作台：到期鉴定 / 期限延期 / 销毁进度；权限矩阵统一归档案管理员
+    permission: 'archiveAppraisalQuery',
+    workbenchOnly: true
+  },
   { key: 'messages', label: '待办', title: '我的待办', desc: '查看个人待办与业务消息',
     path: '/pages/messages/messages', permission: 'records:message:view' },
   { key: 'profile', label: '我的', title: '个人中心', desc: '账号状态与登录管理',

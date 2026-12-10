@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "销毁进度",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "request-state": "/components/request-state/request-state"
+  }
+}

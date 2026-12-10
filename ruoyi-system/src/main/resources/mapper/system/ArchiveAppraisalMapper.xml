@@ -52,6 +52,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and a.retention_end_date &lt;= #{today}
           and a.retention_code in
           <foreach collection="codes" item="code" open="(" separator="," close=")">#{code}</foreach>
+          <if test="visibleScope != null">and (${visibleScope})</if>
           <if test="admin == false">
               <choose>
                   <when test="categoryIds != null and categoryIds.size() > 0">
@@ -71,13 +72,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           <if test="title != null and title != ''">
               and a.title like concat('%', #{title}, '%')
           </if>
-          <!-- 若依 @DataScope 生成的部门范围片段，别名与 deptAlias="a" 对齐 -->
-          <if test="dataScope != null and dataScope != ''">${dataScope}</if>
-          and not exists (
-              select 1 from arc_appraisal_opinion o
-              where o.archive_id = a.archive_id and o.due_date = a.retention_end_date
-          )
-        order by
+          <!-- 档案查询不按部门过滤 -->
+           and not exists (
+               select 1 from arc_appraisal_opinion o
+               where o.archive_id = a.archive_id and o.due_date = a.retention_end_date
+           )
+order by
         <choose>
             <when test="sortBy == 'archiveCode'">a.archive_code</when>
             <when test="sortBy == 'title'">a.title</when>
@@ -97,6 +97,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         from arc_appraisal_opinion o
         join arc_archive a on a.archive_id = o.archive_id and a.del_flag = '0'
         where 1 = 1
+          <if test="visibleScope != null">and (${visibleScope})</if>
           <if test="admin == false">
               <choose>
                   <when test="categoryIds != null and categoryIds.size() > 0">
@@ -125,7 +126,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           <if test="dateTo != null and dateTo != ''">
               and o.registered_at &lt;= concat(#{dateTo}, ' 23:59:59')
           </if>
-          <if test="dataScope != null and dataScope != ''">${dataScope}</if>
         order by
         <choose>
             <when test="sortBy == 'dueDate'">o.due_date</when>
@@ -145,7 +145,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                a.retention_code, a.retention_name, a.retention_end_date, a.archive_date
         from arc_archive a
         where a.archive_id = #{archiveId} and a.del_flag = '0'
-        <if test="dataScope != null and dataScope != ''">${dataScope}</if>
     </select>
 
     <insert id="insertOpinion" parameterType="com.ruoyi.system.domain.AppraisalOpinion"

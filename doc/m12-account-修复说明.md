@@ -1,5 +1,8 @@
 # 档案账号模块修复说明（M12-A）
 
+数据库执行入口已统一为 `sql/setup_qrs.sql`（新空库）和 `sql/upgrade_qrs.sql`（已有库），详见 [数据库说明](../sql/README.md)。以下保留原修复背景及代码说明。
+
+
 
 
 * 修改日期：2026-11-25
@@ -22,7 +25,7 @@
 
 | # | 文件                                                                 | 类型 | +   | -  | 作用                                                             |
 | - | ------------------------------------------------------------------ | -- | --- | -- | -------------------------------------------------------------- |
-| 1 | `sql/m12_account_role_fix.sql`                                     | 新增 | 97  | 0  | 建「档案管理员」角色、收回普通角色的系统管理权限、清理历史超管角色                              |
+| 1 | 历史账号权限修复片段（现并入统一升级入口）                       | 新增 | 97  | 0  | 建「档案管理员」角色、收回普通角色的系统管理权限、清理历史超管角色                              |
 | 2 | `ruoyi-system/.../mapper/SysUserMapper.java`                       | 修改 | 7   | 0  | 新增 `selectAllUserNos()` 声明                                     |
 | 3 | `ruoyi-system/.../mapper/system/SysUserMapper.xml`                 | 修改 | 12  | 2  | 编号校验多返回登录名 / 删除标记；新增全量编号查询；档案清单排除 1 号账号                        |
 | 4 | `ruoyi-system/.../service/impl/SysUserServiceImpl.java`            | 修改 | 62  | 2  | 拦截超级管理员角色非法分配；删除账号时联动解绑微信、撤销令牌                                 |
@@ -52,7 +55,7 @@
 
 ## 二、逐个文件说明
 
-### 1. `sql/m12_account_role_fix.sql`（新增，97 行）
+### 1. 历史账号权限修复片段（97 行，现已并入统一升级入口）
 
 这是本次修复的**数据前提**，不执行它，「档案管理员」角色不存在，新增弹窗里只会剩一个角色。脚本可重复执行，已用 `START TRANSACTION ... COMMIT` 包住。
 
@@ -573,7 +576,7 @@ mysqldump -uroot -p qrs > qrs_before_m12_fix.sql
 
 
 ```
-mysql -uroot -p qrs < sql/m12_account_role_fix.sql
+mysql -uroot -p qrs < sql/upgrade_qrs.sql
 ```
 
 执行后看末尾两条自检：`arc_admin` 的菜单数应明显大于 `common`（前者含维护按钮），`still_super_admin_outside_user1` 应为 `0`。

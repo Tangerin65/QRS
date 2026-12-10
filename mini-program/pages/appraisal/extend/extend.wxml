@@ -1,0 +1,82 @@
+<view class="page">
+  <view class="list-head">
+    <text class="list-title">期限延期</text>
+    <text class="list-sub">共 {{total}} 条申请 · 批准后档案到期日顺延，驳回不改原值</text>
+  </view>
+
+  <view class="m11-note">永久保管与期限无法识别的档案不进入候选，也不允许申请延期。</view>
+
+  <button wx:if="{{!panelOpen}}" class="primary-button m11-open" bindtap="openPanel">申请延期</button>
+
+  <view wx:if="{{panelOpen}}" class="card item">
+    <view class="m11-panel-head">
+      <text class="item-title">选择档案</text>
+      <text class="expand" bindtap="closePanel">收起</text>
+    </view>
+
+    <request-state wx:if="{{candidateStatus === 'loading'}}" status="loading" />
+    <request-state wx:elif="{{candidateStatus === 'error'}}" status="error"
+                   message="{{candidateError}}" bind:retry="loadCandidates" />
+    <view wx:elif="{{candidateStatus === 'empty'}}" class="empty-text">没有可申请延期的档案</view>
+
+    <block wx:else>
+      <view wx:for="{{candidates}}" wx:key="archiveId"
+            class="candidate {{pickedId === item.archiveId ? 'candidate-on' : ''}}"
+            data-id="{{item.archiveId}}" data-code="{{item.archiveCode}}" bindtap="pickCandidate">
+        <text class="candidate-code">{{item.archiveCode}}</text>
+        <text class="candidate-title">{{item.title}}</text>
+        <text class="candidate-meta">{{item.retentionName}} · 到期 {{item.retentionEndDate}}</text>
+      </view>
+    </block>
+
+    <text class="detail-label">延期年限</text>
+    <view class="chips">
+      <view wx:for="{{yearOptions}}" wx:for-item="year" wx:key="*this"
+            class="chip {{years === year ? 'chip-on' : ''}}"
+            data-value="{{year}}" bindtap="pickYears">{{year}} 年</view>
+    </view>
+
+    <text class="detail-label">延期理由</text>
+    <textarea class="m11-textarea" maxlength="500" placeholder="填写延期的依据与理由"
+              value="{{reason}}" bindinput="onReason" />
+
+    <text wx:if="{{candidateError}}" class="action-error">{{candidateError}}</text>
+
+    <button class="primary-button m11-submit" loading="{{submitting}}" bindtap="submitApply">提交申请</button>
+  </view>
+
+  <request-state wx:if="{{status === 'loading'}}" status="loading" />
+  <request-state wx:elif="{{status === 'error'}}" status="error" message="{{error}}" bind:retry="retry" />
+  <request-state wx:elif="{{status === 'empty'}}" status="empty" message="还没有延期申请" />
+
+  <block wx:else>
+    <view wx:for="{{rows}}" wx:key="extendId" class="card item">
+      <view class="item-head">
+        <text class="item-code">{{item.archiveCode}}</text>
+        <text class="tag tag-{{item.status}}">{{item.statusLabel}}</text>
+      </view>
+      <text class="item-title">{{item.title}}</text>
+      <view class="tags">
+        <text class="tag">原到期 {{item.originalDueDate}}</text>
+        <text class="tag tag-PENDING">延至 {{item.newDueDate}}</text>
+        <text class="tag">延期 {{item.extendYears}} 年</text>
+      </view>
+      <view class="kv">
+        <text class="kv-key">延期理由</text>
+        <text class="kv-val">{{item.reason}}</text>
+      </view>
+      <view class="kv">
+        <text class="kv-key">申请人</text>
+        <text class="kv-val">{{item.applicantName}} · {{item.applyTime}}</text>
+      </view>
+      <view wx:if="{{item.approverName}}" class="kv">
+        <text class="kv-key">审批人</text>
+        <text class="kv-val">{{item.approverName}}</text>
+      </view>
+    </view>
+
+    <view wx:if="{{hasMore}}" class="more-button">
+      <button class="secondary-button" loading="{{loadingMore}}" bindtap="loadMore">加载更多</button>
+    </view>
+  </block>
+</view>

@@ -4,11 +4,13 @@
 
 环境：JDK 17、Maven、MySQL 8。
 
-1. 在项目开发库执行 [分类建表脚本](../sql/arc_category.sql)，再执行 [菜单脚本](../sql/arc_category_menu.sql)。空库先依次导入 `sql/ry_20260319.sql`、`sql/quartz.sql` 和 `sql/records_framework_001.sql`。两个 M03 脚本可重复执行。
+1. 新空库执行 `sql/setup_qrs.sql`；已有项目库执行 `sql/upgrade_qrs.sql`。两个入口均已包含分类、模板和档案集所需结构，具体步骤参见 [数据库说明](../sql/README.md)。
 2. 将 `ruoyi-admin/src/main/resources/application-local.example.yml` 复制为 `config/application-local.yml`，在本地副本填写数据库连接。在项目根目录运行 `mvn verify`，再运行 `java -jar ruoyi-admin/target/ruoyi-admin.jar --spring.profiles.active=druid,local`。
 3. 登录系统，在左侧打开「档案分类管理」。普通角色在「系统管理 → 角色管理」中授权。变更权限后，重新登录查看。
    - `arc:category:view`：目录树、列表、详情、打印、导出。
    - `arc:category:manage`：在查看权限基础上，开放新增、编辑、启停、下载模板、导入。
+
+侧边栏「档案配置」下并列提供「档案分类管理」与「元数据模板」入口。分类管理页拆分为「分类目录」与「档案合集」两个页签，启用末级分类行可直接点击「配置模板」快捷跳转；「标签管理」归口在「元数据模板」页签中进入。模板与分类仍分别校验权限，角色管理中的权限节点继续保留。
 
 ## 页面操作
 
@@ -23,7 +25,17 @@
 
 建档模块注入 `ArchiveCatalogService`。调用 `registrationChoices(keyword, allowed)` 获取账号有权使用的启用末级分类，返回 ID、编码、名称和显示路径。保存前在建档事务中调用 `requireRegistrationCategory(categoryId, allowed)`。两处的 `allowed` 均由后端根据当前账号的分类范围计算。历史档案按已保存的分类 ID 查目录，允许读取停用节点。
 
-PC 使用 `/archive/catalog` 和若依会话。IF-040～043 的 REST 路径、字段和业务码以项目接口表为准。档案集成员关联和跨部门分类范围随档案模块接入验收。
+PC 使用 `/archive/catalog` 和若依会话。IF-040～043 的 REST 路径、字段和业务码以项目接口表为准。
+
+## 档案集成员
+
+执行 `sql/upgrade_qrs.sql` 后，在档案集或逻辑文件夹行点击「档案成员」。可按档号、题名及分类查询，切换到「可加入的已归档档案」后勾选加入。移出仅删除集合关联，原档案、分类归属和原有权限保持原值。集合不表示实体案卷。
+
+- 查询：`GET /archive/catalog/collections/{id}/members`，参数 `keyword`、`categoryId`、`candidates`、`page`、`pageSize`。
+- 加入或移出：`POST /archive/catalog/collections/{id}/members`、`POST /archive/catalog/collections/{id}/members/remove`，请求体 `{"archiveIds":[1,2]}`。
+- 导出与打印：`GET /archive/catalog/collections/{id}/export`、`GET /archive/catalog/collections/{id}/print`，分别检查档案导出、打印权限及数据范围。
+
+维护成员须有分类管理权限且属于档案管理员或系统管理员岗位；每份档案仍须通过统一档案查看权限校验。查看集合不会取得成员档案的额外权限。加入、移出写入档案业务审计事件。
 
 ## 验收步骤
 

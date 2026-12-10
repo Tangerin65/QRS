@@ -2,11 +2,6 @@ var archiveFiles = (function () {
     var prefix = ctx + "records/files/" + archiveFileOptions.archiveId;
     var uploading = false;
     var versionUploading = false;
-    var chart;
-    var statisticsRequest;
-    var events = {FILE_UPLOAD: "首次上传", FILE_VERSION_ADD: "新增版本", FILE_VERSION_ROLLBACK: "版本回退",
-        FILE_REVOKE: "撤销附件", FILE_PREVIEW: "预览", FILE_DOWNLOAD: "下载", FILE_PRINT: "打印请求"};
-
     function escape(value) {
         return $("<div>").text(value == null ? "" : value).html();
     }
@@ -27,7 +22,7 @@ var archiveFiles = (function () {
             if (res.code !== 0) return $.modal.alertWarning(res.msg || "附件查询失败");
             var html = (res.data || []).map(function (file) {
                 var id = file.fileId, version = file.currentVersionNo;
-                var actions = button("版本", "versions", id) + button("操作记录", "operations", id);
+                var actions = button("版本", "versions", id);
                 if (version) {
                     if (archiveFileOptions.canPreview) actions += button("预览", "preview", id);
                     if (archiveFileOptions.canDownload) actions += button("下载", "download", id);
@@ -48,7 +43,7 @@ var archiveFiles = (function () {
 
     function ocrCell(file) {
         //识读入口：PDF 才显示，点击进入探伤/涂装复核页
-        if (file.fileType !== "pdf") return '<span class="text-muted">—</span>';
+        if (file.fileType !== "pdf" || !archiveFileOptions.canOcrRead) return '<span class="text-muted">—</span>';
         var pages = file.structPages || 0;
         var badge = pages > 0
             ? '<span class="label label-success">已识读 ' + pages + ' 页</span>'
@@ -58,35 +53,9 @@ var archiveFiles = (function () {
         return badge + " " + link;
     }
 
-    function loadStatistics() {
-        var from = $("#usage-form [name=dateFrom]").val(), to = $("#usage-form [name=dateTo]").val();
-        if (from && to && from > to) return $.modal.alertWarning("开始日期不能晚于结束日期");
-        // 新查询替换旧查询，避免慢响应覆盖最新筛选结果。
-        if (statisticsRequest) statisticsRequest.abort();
-        statisticsRequest = $.ajax({url: prefix + "/statistics", type: "POST", data: $("#usage-form").serialize(),
-            success: function (res) {
-                if (res.code !== 0) return $.modal.alertWarning(res.msg || "统计失败");
-                var rows = res.data || [], total = 0;
-                var byEvent = $("#usage-form [name=groupBy]").val() === "eventType";
-                var names = [], values = [];
-                $("#usage-rows").html(rows.map(function (row) {
-                    var name = byEvent ? (events[row.name] || row.name) : row.name;
-                    var count = Number(row.total);
-                    total += count; names.push(name); values.push(count);
-                    return '<tr><td>' + escape(name) + '</td><td>' + count + '</td></tr>';
-                }).join("") || '<tr><td colspan="2">暂无操作记录</td></tr>');
-                $("#usage-summary").text("符合条件的操作共 " + total + " 次；按档案当前状态及附件当前类型分组。");
-                if (window.echarts) {
-                    if (!chart) chart = echarts.init(document.getElementById("usage-chart"));
-                    chart.setOption({tooltip: {trigger: "axis"}, grid: {x: 60, y: 30, x2: 30, y2: 80},
-                        xAxis: [{type: "category", data: names, axisLabel: {rotate: 20}}],
-                        yAxis: [{type: "value", min: 0, minInterval: 1}],
-                        series: [{name: "操作次数", type: "bar", data: values}]}, true);
-                }
-            }, error: function (xhr, status) { if (status !== "abort") requestError(xhr); }
-        });
-    }
-    function changed() { refresh(); loadStatistics(); }
+    //刷新附件列表
+    function changed() { refresh(); }
+    //按顺序上传附件
     function uploadQueue(selectedFiles) {
         var queue = Array.from(selectedFiles);
         if (!queue.length || uploading) return;
@@ -165,17 +134,6 @@ var archiveFiles = (function () {
             }).fail(requestError);
         });
     }
-    function operations(fileId) {
-        $("#operation-rows").html('<tr><td colspan="4">加载中…</td></tr>');
-        $("#file-operations").modal("show");
-        $.get(prefix + "/file/" + fileId + "/operations", function (res) {
-            if (res.code !== 0) return $.modal.alertWarning(res.msg);
-            $("#operation-rows").html((res.data || []).map(function (row) {
-                return '<tr><td>' + escape(events[row.eventType] || row.eventType) + '</td><td>' + escape(row.actorName)
-                    + '</td><td>' + escape(row.eventTime) + '</td><td>' + escape(row.detail) + '</td></tr>';
-            }).join("") || '<tr><td colspan="4">暂无操作记录</td></tr>');
-        }).fail(requestError);
-    }
     return {
         init: function () {
             var folderInput = document.getElementById("folder-files");
@@ -188,15 +146,12 @@ var archiveFiles = (function () {
                 if (action === "versions") window.open(prefix + "/file/" + id + "/versions/page", "_blank", "noopener");
                 else if (action === "addVersion") addVersion(id);
                 else if (action === "revoke") revoke(id);
-                else if (action === "operations") operations(id);
                 else if (["preview", "download", "print"].indexOf(action) >= 0) {
                     window.open(prefix + "/file/" + id + "/version/" + version + "/" + action, "_blank", "noopener");
                 }
             });
-            $("#usage-form").on("submit", function (event) { event.preventDefault(); loadStatistics(); });
-            $(window).on("resize", function () { if (chart) chart.resize(); });
             $(window).on("focus", changed);
-            refresh(); loadStatistics();
+            refresh();
         },
         pick: function (inputId) { if (!uploading) document.getElementById(inputId).click(); },
         refresh: changed
