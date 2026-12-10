@@ -30,7 +30,7 @@ window.archiveConfig = (() => {
         if (/^(刷新|重新读取)/.test(label)) return ["default","refresh"];
         if (/收藏/.test(label)) return ["default",label.startsWith("取消")?"star":"star-o"];
         if (label==="上移" || label==="下移") return ["default",label==="上移"?"arrow-up":"arrow-down"];
-        if (label==="档案成员") return ["default","folder-open"];
+        if (label==="管理档案" || label==="查看档案" || label==="档案成员") return ["primary","folder-open"];
         if (label==="标记已读") return ["default","check"];
         if (label==="生成期限提醒") return ["info","bell-o"];
         return ["default",null];

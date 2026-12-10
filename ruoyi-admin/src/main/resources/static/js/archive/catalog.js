@@ -9,8 +9,13 @@ const form = byId("filters");
 const dialog = byId("editor-dialog");
 const content = byId("catalog-content");
 const kinds = {fond:"全宗", category:"分类", collection:"档案集", folder:"逻辑文件夹"};
+const kindIcons = {fond:"fa fa-bank kind-icon", category:"fa fa-folder-o kind-icon", collection:"fa fa-briefcase kind-icon", folder:"fa fa-folder-open-o kind-icon"};
+const tabGroups = {
+    category: {label:"分类目录", addLabel:"新增目录", printTitle:"档案分类目录", kinds:["fond","category"], defaultKind:"fond"},
+    collection: {label:"档案合集", addLabel:"新增合集", printTitle:"档案合集", kinds:["collection","folder"], defaultKind:"collection"}
+};
 const statuses = {active:"启用", disabled:"停用"};
-const state = {rows:[], all:[], mode:"tree", page:1, params:"", request:0, onSave:null, busy:false, loading:false};
+const state = {rows:[], all:[], tab:"category", mode:"tree", page:1, params:"", request:0, onSave:null, busy:false, loading:false};
 const pageSize = 15;
 const collapsed = new Set();
 
@@ -97,31 +102,65 @@ async function load(params = state.params) {
     }
 }
 
+function currentTab() {
+    return tabGroups[state.tab] || tabGroups.category;
+}
+
+function visibleRows() {
+    const allowed = currentTab().kinds;
+    return state.rows.filter(row => allowed.includes(row.kind));
+}
+
+function buildParams() {
+    const params = new URLSearchParams();
+    for (const [key,value] of new FormData(form)) if (String(value).trim()) params.set(key,String(value).trim());
+    return params.toString();
+}
+
+function syncTabUI() {
+    const group = currentTab();
+    document.querySelectorAll("#catalog-tabs [data-catalog-tab]").forEach(link => {
+        const active = link.dataset.catalogTab === state.tab;
+        link.parentElement.classList.toggle("active", active);
+        link.setAttribute("aria-selected", String(active));
+    });
+    const kindSelect = byId("catalog-kind");
+    const previousKind = kindSelect.value;
+    kindSelect.replaceChildren(new Option("全部类型", ""));
+    for (const key of group.kinds) kindSelect.add(new Option(kinds[key], key));
+    kindSelect.value = group.kinds.includes(previousKind) ? previousKind : "";
+    if (canManage && byId("add")) archiveConfig.styleButton(byId("add"), group.addLabel, {size:"sm"});
+}
+
 function render() {
     if (state.loading) return;
-    const active = state.rows.filter(row => row.status === "active").length;
-    byId("metric-total").textContent = state.rows.length;
+    const rows = visibleRows();
+    const active = rows.filter(row => row.status === "active").length;
+    byId("metric-total").textContent = rows.length;
     byId("metric-active").textContent = active;
-    byId("metric-disabled").textContent = state.rows.length - active;
+    byId("metric-disabled").textContent = rows.length - active;
+    byId("export").disabled = rows.length === 0;
+    byId("print").disabled = rows.length === 0;
     if (window.metaTools) {
-        metaTools.chart(byId("catalog-status-chart"),"目录状态",[["启用",active],["停用",state.rows.length-active]]);
-        metaTools.chart(byId("catalog-kind-chart"),"目录类型",Object.entries(kinds).map(([key,label])=>[label,state.rows.filter(row=>row.kind===key).length]));
+        metaTools.chart(byId("catalog-status-chart"),"目录状态",[["启用",active],["停用",rows.length-active]]);
+        metaTools.chart(byId("catalog-kind-chart"),"目录类型",currentTab().kinds.map(key=>[kinds[key],rows.filter(row=>row.kind===key).length]));
     }
     const navigation = byId("pagination");
     navigation.replaceChildren();
     navigation.hidden = true;
-    if (!state.rows.length) {
-        const message = state.params ? "没有符合条件的目录。" : "暂无目录。";
+    if (!rows.length) {
+        const message = state.params ? "没有符合条件的记录。" : (state.tab === "collection" ? "暂无档案合集。" : "暂无分类目录。");
         content.replaceChildren(element("p",message,"empty"));
         return;
     }
     if (state.mode === "tree") {
-        content.replaceChildren(renderTree());
+        content.replaceChildren(renderTree(rows));
         return;
     }
-    const pages = Math.ceil(state.rows.length / pageSize);
+    const pages = Math.ceil(rows.length / pageSize);
+    if (state.page > pages) state.page = pages;
     const start = (state.page - 1) * pageSize;
-    content.replaceChildren(makeTable(state.rows.slice(start, start + pageSize), true));
+    content.replaceChildren(makeTable(rows.slice(start, start + pageSize), true));
     if (pages < 2) return;
     const previous = button("上一页",() => { state.page--; render(); },"small");
     const next = button("下一页",() => { state.page++; render(); },"small");
@@ -145,9 +184,16 @@ function makeTable(rows, interactive) {
     const index = new Map(state.all.map(row => [row.id,row]));
     for (const row of rows) {
         const item = data.insertRow();
-        for (const value of [row.name,row.code,kinds[row.kind],catalogPath(row,index),statuses[row.status],row.sortOrder]) {
-            item.insertCell().textContent = value;
-        }
+        item.insertCell().textContent = row.name;
+        item.insertCell().textContent = row.code;
+        const kindCell = item.insertCell();
+        if (interactive) kindCell.append(element("span",kinds[row.kind],"kind-badge kind-" + row.kind));
+        else kindCell.textContent = kinds[row.kind];
+        item.insertCell().textContent = catalogPath(row,index);
+        const statusCell = item.insertCell();
+        if (interactive) statusCell.append(element("span",statuses[row.status],"status " + row.status));
+        else statusCell.textContent = statuses[row.status];
+        item.insertCell().textContent = row.sortOrder;
         if (interactive) item.insertCell().append(rowActions(row));
     }
     return table;
@@ -168,7 +214,8 @@ function rowActions(row) {
     const actions=element("div",undefined,"meta-actions");
     actions.append(button("详情",()=>void openDetails(row.id)));
     if(canManage)actions.append(button("编辑",()=>openEditor(row)));
-    if(["collection","folder"].includes(row.kind)&&section.dataset.collections==="true")actions.append(button("档案成员",()=>window.archiveCollections.open(row)));
+    if(canManage&&row.status==="active"&&["fond","category"].includes(row.kind))actions.append(button("新增下级",()=>openEditor(null,row.id)));
+    if(["collection","folder"].includes(row.kind)&&section.dataset.collections==="true")actions.append(button(canManage?"管理档案":"查看档案",()=>window.archiveCollections.open(row)));
     if(templateEligible(row)) {
         const link=element("a",undefined,"btn btn-primary btn-xs");
         link.append(element("i",undefined,"fa fa-cog"),document.createTextNode(" 配置模板"));
@@ -178,12 +225,12 @@ function rowActions(row) {
     }
     return actions;
 }
-function renderTree() {
+function renderTree(rows = visibleRows()) {
     const table=element("table",undefined,"table table-bordered table-hover tree-table config-table");
     const head=table.createTHead().insertRow();
-    ["目录名称","编码","类型","状态","操作"].forEach(text=>head.append(element("th",text)));
-    const body=table.createTBody(),visible=new Set(state.rows.map(row=>row.id)),parents=new Map();
-    for(const row of state.rows) {
+    ["名称","编码","类型","状态","操作"].forEach(text=>head.append(element("th",text)));
+    const body=table.createTBody(),visible=new Set(rows.map(row=>row.id)),parents=new Map();
+    for(const row of rows) {
         const key=visible.has(row.parentId)?row.parentId:null;
         if(!parents.has(key))parents.set(key,[]);
         parents.get(key).push(row);
@@ -198,8 +245,9 @@ function renderTree() {
             },"tree-toggle");
             toggle.disabled=!children;toggle.setAttribute("aria-label",(collapsed.has(row.id)?"展开":"收起")+row.name);
             if(children)toggle.setAttribute("aria-expanded",String(!collapsed.has(row.id)));
-            name.append(toggle,element("span",row.name));cell.append(name);
-            tr.append(element("td",row.code,"tree-code"),element("td",kinds[row.kind]));
+            name.append(toggle,element("i",undefined,kindIcons[row.kind]),element("span",row.name));cell.append(name);
+            const kindCell=tr.insertCell();kindCell.append(element("span",kinds[row.kind],"kind-badge kind-"+row.kind));
+            tr.insertBefore(element("td",row.code,"tree-code"),kindCell);
             const status=tr.insertCell();status.append(element("span",statuses[row.status],"status "+row.status));
             tr.insertCell().append(rowActions(row));
             if(children&&!collapsed.has(row.id))branch(row.id,depth+1);
@@ -281,9 +329,10 @@ function openEditor(row, inheritedParent = null) {
     const name = input("text","name",row?.name || "",120);
     name.required = true;
     const kind = element("select");
-    for (const [value,label] of Object.entries(kinds)) kind.add(new Option(label,value));
     const inherited = state.all.find(item => item.id === inheritedParent);
-    kind.value = row?.kind || (inherited ? (["fond","category"].includes(inherited.kind) ? "category" : "folder") : "fond");
+    const kindChoices = row ? Object.keys(kinds) : (inherited ? (["fond","category"].includes(inherited.kind) ? ["category"] : ["folder"]) : currentTab().kinds);
+    for (const value of kindChoices) kind.add(new Option(kinds[value],value));
+    kind.value = row?.kind || (inherited ? (["fond","category"].includes(inherited.kind) ? "category" : "folder") : currentTab().defaultKind);
     kind.disabled = !!row;
     const parent = element("select");
     const parentField = field("上级目录",parent);
@@ -322,14 +371,17 @@ function openEditor(row, inheritedParent = null) {
     const remark = element("textarea");
     remark.value = row?.remark || "";
     remark.maxLength = 1000;
-    openDialog(row ? "编辑目录" : "新增目录",
+    const dialogTitle = row
+        ? (["collection","folder"].includes(row.kind) ? "编辑合集" : "编辑目录")
+        : (inheritedParent ? "新增下级" : currentTab().addLabel);
+    openDialog(dialogTitle,
         [field("编码",code),field("名称",name),field("类型",kind),parentField,
             field("状态",status),field("显示顺序",order),field("备注",remark)],
         async () => {
             await request("entries",{id:row?.id,revision:row?.revision,code:code.value,name:name.value,
                 kind:kind.value,parentId:kind.value === "fond" || !parent.value ? null : Number(parent.value),
                 status:status.value,sortOrder:Number(order.value),remark:remark.value});
-            return row ? "目录已更新。" : "目录已新增。";
+            return row ? "已更新。" : "已新增。";
         });
 }
 
@@ -350,11 +402,23 @@ function openImport() {
 form.addEventListener("submit",event => {
     event.preventDefault();
     feedback("");
-    const params = new URLSearchParams();
-    for (const [key,value] of new FormData(form)) if (String(value).trim()) params.set(key,String(value).trim());
-    void load(params.toString());
+    void load(buildParams());
 });
-byId("clear").addEventListener("click",() => { form.reset(); feedback(""); void load(""); });
+byId("clear").addEventListener("click",() => { form.reset(); syncTabUI(); feedback(""); void load(""); });
+document.querySelectorAll("#catalog-tabs [data-catalog-tab]").forEach(link => {
+    link.addEventListener("click", event => {
+        event.preventDefault();
+        const nextTab = link.dataset.catalogTab;
+        if (!tabGroups[nextTab] || nextTab === state.tab) return;
+        state.tab = nextTab;
+        state.page = 1;
+        const hadKind = !!byId("catalog-kind").value;
+        syncTabUI();
+        feedback("");
+        if (hadKind) void load(buildParams());
+        else render();
+    });
+});
 byId("mode").addEventListener("click",event => {
     state.mode = state.mode === "tree" ? "list" : "tree";
     const icon=element("i",undefined,state.mode === "tree" ? "fa fa-list" : "fa fa-sitemap");
@@ -362,11 +426,16 @@ byId("mode").addEventListener("click",event => {
     event.currentTarget.setAttribute("aria-pressed",String(state.mode === "list"));
     render();
 });
-byId("export").addEventListener("click",() => { location.href = base + "export" + (state.params ? "?" + state.params : ""); });
+byId("export").addEventListener("click",() => {
+    const params = new URLSearchParams(state.params);
+    if (!params.get("kind")) params.set("group", state.tab);
+    location.href = base + "export?" + params.toString();
+});
 byId("print").addEventListener("click",() => {
-    const heading = element("h1","档案目录");
-    const summary = element("p","共 " + state.rows.length + " 条 · " + new Date().toLocaleString("zh-CN"));
-    byId("print-view").replaceChildren(heading,summary,makeTable(state.rows,false));
+    const rows = visibleRows();
+    const heading = element("h1",currentTab().printTitle);
+    const summary = element("p","共 " + rows.length + " 条 · " + new Date().toLocaleString("zh-CN"));
+    byId("print-view").replaceChildren(heading,summary,makeTable(rows,false));
     window.print();
 });
 if (canManage) {
@@ -396,4 +465,5 @@ byId("editor").addEventListener("submit", async event => {
         for (const control of controls) control.disabled = false;
     }
 });
+syncTabUI();
 void load();
