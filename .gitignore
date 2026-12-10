@@ -65,6 +65,8 @@ mini-program/.idea/
 /.backup/
 
 # Qt 采集器编译产物
+tools/qt-weather-collector/.qmake.stash
+tools/qt-weather-collector/Makefile*
 tools/qt-weather-collector/release/
 tools/qt-weather-collector/*.o
 tools/qt-weather-collector/main.moc
