@@ -48,7 +48,7 @@
     function demoData() {
         var labels = lastDays(7);
         return {
-            generatedAt: "演示数据",
+            generatedAt: "--",
             demo: true,
             kpi: {
                 archiveTotal: 1286,
@@ -182,6 +182,40 @@
         return charts[id];
     }
 
+    /**
+     * 环图中心数值：用 HTML 叠加层而不是 ECharts graphic。
+     * 叠加层以环图圆心为锚点整体居中，字号固定，不随容器高度变化而错位。
+     */
+    function chartCenter(instance, mainText, subText, centerTop, sizeClass) {
+        if (!instance) {
+            return;
+        }
+        var el = instance.getDom();
+        var box = el.querySelector(".cockpit-chart-center");
+        if (!box) {
+            box = document.createElement("div");
+            box.innerHTML = "<strong></strong><span></span>";
+            el.appendChild(box);
+        }
+        box.className = "cockpit-chart-center" + (sizeClass ? " cockpit-chart-center-" + sizeClass : "");
+        box.style.top = (centerTop == null ? 45 : centerTop) + "%";
+        box.style.display = "";
+        box.querySelector("strong").textContent = mainText == null ? "" : mainText;
+        var sub = box.querySelector("span");
+        sub.textContent = subText || "";
+        sub.style.display = subText ? "" : "none";
+    }
+
+    function hideChartCenter(instance) {
+        if (!instance) {
+            return;
+        }
+        var box = instance.getDom().querySelector(".cockpit-chart-center");
+        if (box) {
+            box.style.display = "none";
+        }
+    }
+
     function baseAxis(extra) {
         var axis = {
             axisLine: { lineStyle: { color: "rgba(93, 143, 181, .35)" } },
@@ -207,8 +241,7 @@
         };
     }
 
-    function donutOption(items, centerText, subText, centerTop) {
-        var total = items.reduce(function (sum, item) { return sum + number(item.value); }, 0);
+    function donutOption(items, centerY) {
         var chartData = items.length ? items : [{ name: "暂无数据", value: 1, itemStyle: { color: "rgba(76, 117, 148, .45)" } }];
         return {
             color: palette,
@@ -235,36 +268,12 @@
             series: [{
                 type: "pie",
                 radius: ["52%", "72%"],
-                center: ["50%", centerTop || "43%"],
+                center: ["50%", (centerY == null ? 43 : centerY) + "%"],
                 avoidLabelOverlap: true,
                 label: { show: false },
                 labelLine: { show: false },
                 data: chartData
             }],
-            graphic: [
-                {
-                    type: "text",
-                    left: "center",
-                    top: centerTop === "43%" ? "35%" : "34%",
-                    style: {
-                        text: centerText,
-                        fill: "#f2fbff",
-                        font: "700 22px 'DIN Alternate', Consolas, sans-serif",
-                        textAlign: "center"
-                    }
-                },
-                {
-                    type: "text",
-                    left: "center",
-                    top: centerTop === "43%" ? "46%" : "45%",
-                    style: {
-                        text: subText || "",
-                        fill: "#6f98b8",
-                        font: "10px 'Microsoft YaHei', sans-serif",
-                        textAlign: "center"
-                    }
-                }
-            ],
             animationDuration: 700
         };
     }
@@ -285,6 +294,7 @@
         if (!instance) {
             return;
         }
+        hideChartCenter(instance);
         instance.clear();
         instance.setOption({
             graphic: [{
@@ -361,11 +371,8 @@
             return;
         }
         var total = (data.archiveStatus || []).reduce(function (sum, item) { return sum + number(item.value); }, 0);
-        instance.setOption(donutOption(
-            data.archiveStatus || [],
-            String(total),
-            "档案总量"
-        ), true);
+        instance.setOption(donutOption(data.archiveStatus || [], 43), true);
+        chartCenter(instance, String(total), "档案总量", 43);
     }
 
     function renderMetadata(data) {
@@ -404,32 +411,9 @@
                 label: { show: false },
                 labelLine: { show: false },
                 data: chartData
-            }],
-            graphic: [
-                {
-                    type: "text",
-                    left: "center",
-                    top: "37%",
-                    style: {
-                        text: displayRate,
-                        fill: "#f2fbff",
-                        font: "700 22px 'DIN Alternate', Consolas, sans-serif",
-                        textAlign: "center"
-                    }
-                },
-                {
-                    type: "text",
-                    left: "center",
-                    top: "54%",
-                    style: {
-                        text: subText,
-                        fill: "#6f98b8",
-                        font: "10px 'Microsoft YaHei', sans-serif",
-                        textAlign: "center"
-                    }
-                }
-            ]
+            }]
         }, true);
+        chartCenter(instance, displayRate, subText, 48);
         setText("metadata-summary", denominator ? "完整率 " + displayRate : "暂无模板");
     }
 
@@ -511,7 +495,8 @@
             var actions = (reading.actions || []).map(function (item) {
                 return { name: item.name, value: number(item.total) };
             });
-            actionChart.setOption(donutOption(actions, String(number(reading.total)), "阅览请求", "42%"), true);
+            actionChart.setOption(donutOption(actions, 42), true);
+            chartCenter(actionChart, String(number(reading.total)), "阅览请求", 42);
         }
         if (rateChart) {
             var success = number(reading.success);
@@ -536,32 +521,9 @@
                     data: total
                         ? [{ name: "成功", value: success }, { name: "失败", value: failure }]
                         : [{ name: "暂无数据", value: 1, itemStyle: { color: "rgba(83, 124, 153, .35)" } }]
-                }],
-                graphic: [
-                    {
-                        type: "text",
-                        left: "center",
-                        top: "35%",
-                        style: {
-                            text: total ? rate + "%" : "—",
-                            fill: "#f2fbff",
-                            font: "700 19px 'DIN Alternate', Consolas, sans-serif",
-                            textAlign: "center"
-                        }
-                    },
-                    {
-                        type: "text",
-                        left: "center",
-                        top: "51%",
-                        style: {
-                            text: "成功率",
-                            fill: "#6f98b8",
-                            font: "10px 'Microsoft YaHei', sans-serif",
-                            textAlign: "center"
-                        }
-                    }
-                ]
+                }]
             }, true);
+            chartCenter(rateChart, total ? rate + "%" : "—", "成功率", 45, "small");
         }
         setText("reading-summary", "总计 " + number(reading.total) + " 次 · 成功率 " + (reading.total ? percent(reading.successRate) + "%" : "—"));
     }
@@ -595,32 +557,9 @@
                         { name: "已归档", value: archived },
                         { name: "待归档", value: pending }
                     ]
-                }],
-                graphic: [
-                    {
-                        type: "text",
-                        left: "center",
-                        top: "34%",
-                        style: {
-                            text: rate + "%",
-                            fill: "#f2fbff",
-                            font: "700 24px 'DIN Alternate', Consolas, sans-serif",
-                            textAlign: "center"
-                        }
-                    },
-                    {
-                        type: "text",
-                        left: "center",
-                        top: "52%",
-                        style: {
-                            text: "归档完成率",
-                            fill: "#6f98b8",
-                            font: "10px 'Microsoft YaHei', sans-serif",
-                            textAlign: "center"
-                        }
-                    }
-                ]
+                }]
             }, true);
+            chartCenter(instance, rate + "%", "归档完成率", 46, "large");
         }
         setText("archiving-foot", "已归档 " + archived + " · 待归档 " + pending);
     }
@@ -653,7 +592,8 @@
             var roles = (account.roles || []).map(function (item) {
                 return { name: item.name, value: number(item.value) };
             });
-            instance.setOption(donutOption(roles, String(number(account.total)), "账号总数", "42%"), true);
+            instance.setOption(donutOption(roles, 42), true);
+            chartCenter(instance, String(number(account.total)), "账号总数", 42);
         }
         setText("account-summary", "启用 " + number(account.enabled) + " · 档案员 " + number(account.archivist) + " · 绑定 " + number(account.bound));
     }
@@ -665,7 +605,8 @@
             var series = (borrow.series || []).map(function (item) {
                 return { name: item.name, value: number(item.value) };
             });
-            instance.setOption(donutOption(series, String(number(borrow.total)), "借阅单", "38%"), true);
+            instance.setOption(donutOption(series, 38), true);
+            chartCenter(instance, String(number(borrow.total)), "借阅单", 38);
         }
         setText("borrow-pending", number(borrow.pending));
         setText("borrow-lent", number(borrow.lent));
@@ -715,16 +656,14 @@
             var normalized = normalize(result.data);
             render(normalized.data);
             if (normalized.fallback) {
-                setMode("含演示数据", true);
-            } else if (normalized.data.demo) {
-                setMode("含演示数据", true);
+                setMode("数据加载异常", true);
             } else {
                 setMode("实时数据", false);
             }
         }).catch(function () {
             var normalized = normalize(null);
             render(normalized.data);
-            setMode("演示数据（接口未连接）", true);
+            setMode("接口未连接", true);
         }).finally(function () {
             loading = false;
             if (button) {
