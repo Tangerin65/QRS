@@ -63,12 +63,6 @@ public class ArchiveAccountServiceImpl implements IArchiveAccountService
     /** 越权改动他人资料的业务码，按项目统一业务码表 3001 */
     private static final int CODE_FORBIDDEN = 3001;
 
-    /** M12：账号模块只开放这两个业务角色（超级管理员角色永远不在此列） */
-    private static final Set<String> ASSIGNABLE_ROLE_KEYS = Set.of("common", "arc_admin");
-
-    /** 档案管理员角色标识，用于“最后一个管理员”保护 */
-    private static final String ARCHIVE_ADMIN_ROLE_KEY = "arc_admin";
-
     private final SysUserMapper userMapper;
 
     private final ISysUserService userService;
@@ -342,9 +336,18 @@ public class ArchiveAccountServiceImpl implements IArchiveAccountService
         boolean creating = change.getUserId() == null;
         if (creating)
         {
+            change.setLoginName(StringUtils.strip(change.getLoginName()));
             if (StringUtils.isEmpty(change.getLoginName()))
             {
                 throw new ServiceException("登录账号不能为空");
+            }
+            // 初始口令等于登录账号，因此登录账号必须同时满足登录密码的长度范围，
+            // 否则账号创建成功后无法用初始口令登录。
+            if (change.getLoginName().length() < UserConstants.PASSWORD_MIN_LENGTH
+                    || change.getLoginName().length() > UserConstants.USERNAME_MAX_LENGTH)
+            {
+                throw new ServiceException("登录账号长度须为" + UserConstants.PASSWORD_MIN_LENGTH + "-"
+                        + UserConstants.USERNAME_MAX_LENGTH + "位；初始密码与登录账号相同，需满足密码长度要求");
             }
             if (change.getDeptId() == null || change.getDeptId() == 0L)
             {
@@ -385,25 +388,8 @@ public class ArchiveAccountServiceImpl implements IArchiveAccountService
             deptService.checkDeptDataScope(change.getDeptId());
         }
         // 账号管理不提供超级管理员分配入口，超级管理员本人操作也不能绕过。
-        if (change.getRoleIds() != null)
-        {
-            for (Long roleId : change.getRoleIds())
-            {
-                SysRole role = roleId == null ? null : roleService.selectRoleById(roleId);
-                if (role == null || !"0".equals(role.getStatus()))
-                {
-                    throw new ServiceException("请选择有效角色");
-                }
-                if (Long.valueOf(1L).equals(roleId) || "admin".equals(role.getRoleKey()))
-                {
-                    throw new ServiceException("账号管理不允许分配超级管理员角色");
-                }
-                if ("common".equals(role.getRoleKey()))
-                {
-                    throw new ServiceException("普通角色已停用，请选择普通用户");
-                }
-            }
-        }
+        // 角色是否存在、是否启用、是否为超管统一由 checkRolesAssignable 校验，
+        // 不在这里维护角色白名单：角色定义属于角色管理模块，账号模块只负责选择。
         archivePermissions.protectUserChange(change.getUserId(), change.getRoleIds());
         if (change.getRoleIds() != null && change.getRoleIds().length > 0)
         {
@@ -473,12 +459,62 @@ public class ArchiveAccountServiceImpl implements IArchiveAccountService
     }
 
     /**
+     * 管理员重置账号密码。
+     *
+     * 口令摘要沿用若依算法 MD5(loginName + password + salt)，不在这里做业务角色白名单；
+     * 是否允许操作由 arc:account:manage 权限、数据范围和权限模块的敏感账号保护共同决定。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void resetPassword(Long userId, String password, String operator)
+    {
+        if (userId == null)
+        {
+            throw new ServiceException("请先选择要重置密码的账号");
+        }
+        if (StringUtils.isEmpty(password)
+                || password.length() < UserConstants.PASSWORD_MIN_LENGTH
+                || password.length() > UserConstants.PASSWORD_MAX_LENGTH)
+        {
+            throw new ServiceException("新密码长度须为" + UserConstants.PASSWORD_MIN_LENGTH + "-"
+                    + UserConstants.PASSWORD_MAX_LENGTH + "位");
+        }
+        if (userId.longValue() == 1L)
+        {
+            throw new ServiceException("系统内置管理员账号不支持在档案模块重置密码");
+        }
+        if (Objects.equals(currentUserId(), userId))
+        {
+            throw new ServiceException("请在个人中心修改当前登录账号的密码");
+        }
+        SysUser target = userMapper.selectUserById(userId);
+        if (target == null)
+        {
+            throw new ServiceException("账号不存在，请刷新列表");
+        }
+        archivePermissions.protectUserSensitive(userId);
+        checkManageAllowed(target);
+        SysUser update = new SysUser();
+        update.setUserId(userId);
+        String salt = ShiroUtils.randomSalt();
+        update.setSalt(salt);
+        update.setPassword(Md5Utils.hash(target.getLoginName() + password + salt));
+        update.setPwdUpdateDate(new Date());
+        update.setUpdateBy(operator);
+        if (userService.resetUserPwd(update) <= 0)
+        {
+            throw new ServiceException("密码重置失败，请重试");
+        }
+    }
+
+    /**
      * 删除账号。
      *
      * 语义：逻辑删除（del_flag=2）+ 解除微信绑定 + 撤销全部小程序令牌 + 清角色/岗位关联。
      * 记录仍保留在 sys_user，可按“已删除”追溯；编号按现有策略不回收。
      *
-     * 三道保护：1 号内置管理员不可删；非本人资料需数据范围允许；最后一个档案管理员不可删。
+     * 两道保护：1 号内置管理员不可删；非本人资料需数据范围与 arc:account:manage 权限允许。
+     * 不再按某个具体业务角色统计“最后一个管理员”，角色定义属于角色管理模块。
      *
      * @return true 表示删除的是当前登录账号（调用方需要让前端退出登录）
      */
@@ -499,12 +535,8 @@ public class ArchiveAccountServiceImpl implements IArchiveAccountService
         {
             throw new ServiceException("账号不存在，请刷新列表");
         }
+        archivePermissions.protectUserSensitive(userId);
         userService.checkUserDataScope(userId);
-        // 至少保留一个可用档案管理员，避免把自己删成“没人能管账号”
-        if (holdsArchiveAdmin(userId) && countEnabledArchiveAdmins() <= 1)
-        {
-            throw new ServiceException("请先指定另一位档案管理员，再删除当前账号");
-        }
         boolean self = Objects.equals(currentUserId(), userId);
         // 内部已完成：解除微信绑定、撤销全部令牌、清角色与岗位关联、逻辑删除
         userService.deleteUserById(userId);
@@ -730,9 +762,11 @@ public class ArchiveAccountServiceImpl implements IArchiveAccountService
     }
 
     /**
-     * 角色白名单校验：只允许“普通角色(common)”与“档案管理员(arc_admin)”。
+     * 角色有效性校验：角色必须存在、已启用，且不能是超级管理员。
      *
-     * 前端下拉已在 Controller 过滤，这里再做一次，防止有人直接构造请求塞超管角色。
+     * 不维护业务角色白名单：角色清单以“角色管理”页为准，账号模块只负责选择。
+     * 系统管理员/安全审计员等敏感角色的分配仍由 {@link ArchivePermissionService#protectUserChange}
+     * 按权限模块的规则拦截，避免账号模块重复定义角色边界。
      */
     private void checkRolesAssignable(Long[] roleIds)
     {
@@ -751,9 +785,9 @@ public class ArchiveAccountServiceImpl implements IArchiveAccountService
             {
                 throw new ServiceException("角色不存在，请刷新页面后重试");
             }
-            if (!ASSIGNABLE_ROLE_KEYS.contains(role.getRoleKey()))
+            if ("admin".equals(role.getRoleKey()))
             {
-                throw new ServiceException("角色只支持“普通角色”与“档案管理员”");
+                throw new ServiceException("账号管理不允许分配超级管理员角色");
             }
             if (!UserConstants.NORMAL.equals(role.getStatus()))
             {
@@ -764,44 +798,26 @@ public class ArchiveAccountServiceImpl implements IArchiveAccountService
 
     /**
      * 导入新增时若没填角色，默认给“普通角色”，避免导入出一批“零角色、登录没菜单”的账号。
+     * 角色键以角色管理页为准：优先 common，兼容 M13 的 arc_user。
      */
     private Long[] defaultCommonRoleIds()
     {
-        for (SysRole role : roleService.selectRoleAll())
+        List<SysRole> roles = roleService.selectRoleAll();
+        for (SysRole role : roles)
         {
             if (role != null && "common".equals(role.getRoleKey()) && UserConstants.NORMAL.equals(role.getStatus()))
             {
                 return new Long[] { role.getRoleId() };
             }
         }
-        throw new ServiceException("系统缺少“普通角色”，请先在角色管理中创建后再导入");
-    }
-
-    /**
-     * 该账号是否持有档案管理员角色。
-     */
-    private boolean holdsArchiveAdmin(Long userId)
-    {
-        Integer count = jdbc.queryForObject("""
-                select count(1) from sys_user_role ur
-                join sys_role r on r.role_id = ur.role_id
-                where ur.user_id = ? and r.role_key = ? and r.del_flag = '0'
-                """, Integer.class, userId, ARCHIVE_ADMIN_ROLE_KEY);
-        return count != null && count > 0;
-    }
-
-    /**
-     * 当前可用（未删除、未停用）的档案管理员数量，用于“最后一个管理员不可删”保护。
-     */
-    private long countEnabledArchiveAdmins()
-    {
-        Long count = jdbc.queryForObject("""
-                select count(distinct u.user_id) from sys_user u
-                join sys_user_role ur on ur.user_id = u.user_id
-                join sys_role r on r.role_id = ur.role_id
-                where u.del_flag = '0' and u.status = '0' and r.del_flag = '0' and r.role_key = ?
-                """, Long.class, ARCHIVE_ADMIN_ROLE_KEY);
-        return count == null ? 0L : count;
+        for (SysRole role : roles)
+        {
+            if (role != null && "arc_user".equals(role.getRoleKey()) && UserConstants.NORMAL.equals(role.getStatus()))
+            {
+                return new Long[] { role.getRoleId() };
+            }
+        }
+        throw new ServiceException("系统缺少“普通角色/普通用户”，请先在角色管理中创建后再导入");
     }
 
     /**
@@ -855,9 +871,10 @@ public class ArchiveAccountServiceImpl implements IArchiveAccountService
             throw new ServiceException("登录状态已失效，请重新登录");
         }
         boolean self = Objects.equals(current.getUserId(), target.getUserId());
-        // 本人可改自己；1 号内置管理员与“档案管理员(arc_admin)”可改他人（后者仍受数据范围约束），
-        // 其余角色只能看不能改——按钮本身也由 archive:account:manage 权限控制。
-        if (!self && !current.isAdmin() && !holdsArchiveAdmin(current.getUserId()))
+        // 本人可改自己；其他账号要求当前操作者拥有 arc:account:manage 权限（或内置管理员），
+        // 并继续受数据范围约束。角色定义属于角色管理模块，这里不再写死 arc_admin 等角色键。
+        boolean canManageOthers = current.isAdmin() || ShiroUtils.getSubject().isPermitted("arc:account:manage");
+        if (!self && !canManageOthers)
         {
             throw new ArchiveBizException(CODE_FORBIDDEN, "没有修改其他账号资料的权限");
         }

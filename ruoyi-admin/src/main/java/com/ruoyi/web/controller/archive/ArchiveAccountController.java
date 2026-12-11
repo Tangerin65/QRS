@@ -101,8 +101,10 @@ public class ArchiveAccountController extends BaseController
             session.setAttribute(ShiroConstants.CSRF_TOKEN, ServletUtils.generateToken());
         }
         model.addAttribute("canManage", subject.isPermitted(MANAGE));
-        model.addAttribute("canViewPermissions", subject.isPermitted("arc:permission:view")
-                && (getSysUser().isAdmin() || subject.hasRole("arc_system") || subject.hasRole("arc_auditor")));
+        model.addAttribute("canExport", subject.isPermitted("arc:account:export"));
+        // 权限管理入口：只要求权限模块的查看权限，具体能改什么由权限页自己校验。
+        // 不再叠加 arc_system / arc_auditor 角色判断，角色定义归角色管理模块。
+        model.addAttribute("canViewPermissions", subject.isPermitted("arc:permission:view"));
 
         return "archive/account";
     }
@@ -176,6 +178,19 @@ public class ArchiveAccountController extends BaseController
     }
 
     /**
+     * 管理员重置账号密码。
+     */
+    @PostMapping("/resetPwd")
+    @ResponseBody
+    @RequiresPermissions(value = { VIEW, MANAGE }, logical = Logical.AND)
+    @Log(title = "档案账号管理", businessType = BusinessType.UPDATE)
+    public AjaxResult resetPwd(@RequestBody ArchivePasswordResetRequest input)
+    {
+        accountService.resetPassword(input.getUserId(), input.getPassword(), getLoginName());
+        return AjaxResult.success("密码已重置");
+    }
+
+    /**
      * 账号统计：总数、启用/停用、档案员、已绑定，以及按部门、按角色分布。
      */
     @GetMapping("/statistics")
@@ -190,7 +205,7 @@ public class ArchiveAccountController extends BaseController
      * 导出当前查询结果（与页面同一条件、同一份数据）。
      */
     @GetMapping("/export")
-    @RequiresPermissions(VIEW)
+    @RequiresPermissions("arc:account:export")
     @Log(title = "档案账号管理", businessType = BusinessType.EXPORT)
     public void export(SysUser query, HttpServletResponse response) throws IOException
     {
@@ -355,11 +370,50 @@ public class ArchiveAccountController extends BaseController
     @RequiresPermissions(VIEW)
     public AjaxResult roles()
     {
-        return AjaxResult.success(roleService.selectRoleAll().stream()
-                .filter(role -> role != null && "0".equals(role.getStatus()))
-                .filter(role -> !Long.valueOf(1L).equals(role.getRoleId()))
-                .filter(role -> !"admin".equals(role.getRoleKey()) && !"common".equals(role.getRoleKey()))
-                .toList());
+        boolean superAdmin = getSysUser().isAdmin();
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (SysRole role : roleService.selectRoleAll())
+        {
+            if (role == null || !"0".equals(role.getStatus()))
+            {
+                continue;
+            }
+            boolean isSuperAdminRole = Long.valueOf(1L).equals(role.getRoleId())
+                    || "admin".equals(role.getRoleKey());
+            // 系统管理员/安全审计员属于权限模块保护的角色；非内置管理员不展示为可分配。
+            boolean protectedRole = "arc_system".equals(role.getRoleKey())
+                    || "arc_auditor".equals(role.getRoleKey());
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("roleId", role.getRoleId());
+            item.put("roleName", role.getRoleName());
+            item.put("roleKey", role.getRoleKey());
+            item.put("roleSort", roleSortValue(role.getRoleSort()));
+            item.put("assignable", !isSuperAdminRole && (superAdmin || !protectedRole));
+            result.add(item);
+        }
+        result.sort(java.util.Comparator
+                .comparingInt((Map<String, Object> item) -> (Integer) item.get("roleSort"))
+                .thenComparing(item -> String.valueOf(item.get("roleName"))));
+        return AjaxResult.success(result);
+    }
+
+    /**
+     * 角色下拉按角色管理页的显示顺序排列；role_sort 在库里是字符串，这里按数字比较。
+     */
+    private static int roleSortValue(String roleSort)
+    {
+        if (StringUtils.isEmpty(roleSort))
+        {
+            return Integer.MAX_VALUE;
+        }
+        try
+        {
+            return Integer.parseInt(roleSort.strip());
+        }
+        catch (NumberFormatException ignored)
+        {
+            return Integer.MAX_VALUE;
+        }
     }
 
     /**

@@ -1,567 +1,770 @@
 "use strict";
 
-// M12-A 账号与组织底座页面脚本。
-// 约定：统计、明细、导出、打印全部基于同一份查询条件 state.params，
-// 不允许出现「页面查一套、统计查另一套」的位置，否则数字会不一致。
+/**
+ * 用户账号管理（M12-A 账号模块，M14 合并若依用户管理入口）。
+ *
+ * 页面只负责账号资料的增删改查、启停、导入导出、微信绑定/解绑/二维码；
+ * 角色清单来自“角色管理”页，账号模块只做选择，不维护角色与权限矩阵。
+ */
+var account = (function () {
+    var prefix = ctx + "archive/account/";
+    var body = $("body");
+    var canManage = String(body.attr("data-manage")) === "true";
+    var canExport = String(body.attr("data-export")) === "true";
+    var canViewPermissions = String(body.attr("data-permissions")) === "true";
+    var csrf = $('meta[name="csrf-token"]').attr("content");
+    var state = {
+        depts: [],
+        roles: [],
+        current: null,
+        resetUser: null,
+        deleteUser: null,
+        qrUser: null,
+        qrUrl: null,
+        statsSeq: 0,
+        saveBusy: false,
+        importBusy: false,
+        tableReady: false
+    };
 
-const section = document.body;
-const base = section.dataset.base;
-const canManage = section.dataset.manage === "true";
-const csrf = document.querySelector('meta[name="csrf-token"]').content;
-const byId = id => document.getElementById(id);
-const form = byId("filters");
-const dialog = byId("editor-dialog");
-const content = byId("account-content");
-const statuses = { "0": "正常", "1": "停用" };
-const state = {
-  rows: [], params: "", page: 1, request: 0, onSave: null,
-  busy: false, loading: false, depts: [], roles: [],
-  redirect: ""
-};
-const pageSize = 15;
-byId("close-permissions").addEventListener("click", () => byId("permission-dialog").close());
-byId("permission-dialog").addEventListener("close", () => {
-  byId("permission-frame").src = "about:blank";
-});
-
-function element(tag, text, css) {
-  const node = document.createElement(tag);
-  if (text !== undefined) node.textContent = text;
-  if (css) node.className = css;
-  return node;
-}
-
-function button(text, click, css = "") {
-  const node = element("button", text, "button " + css);
-  node.type = "button";
-  node.addEventListener("click", click);
-  return node;
-}
-
-// 把页面 base（形如 /archive/account/）与相对路径拼成完整地址。
-//
-// 必须消掉末尾斜杠：Spring Boot 3 起默认关闭了「尾斜杠匹配」，
-// 新增/编辑的路径为空时若拼成 /archive/account/，既匹配不上 @PostMapping("/archive/account")，
-// 也不会被当成静态资源，最终返回
-// "No static resource archive/account for request '/archive/account/'"。
-function url(path) {
-  const root = base.replace(/\/+$/, "");
-  const suffix = String(path || "").replace(/^\/+/, "");
-  return suffix ? root + "/" + suffix : root;
-}
-
-// 底层请求：返回解析后的完整响应体，GET 无 body，POST/PUT 走 JSON，
-// 并带 CSRF 头以通过若依的 CsrfValidateFilter（该过滤器只校验 POST）。
-async function fetchJson(method, path, data) {
-  const headers = { "X-Requested-With": "XMLHttpRequest" };
-  if (csrf) headers["X-CSRF-Token"] = csrf;
-  const options = { method, headers };
-  if (data !== undefined) {
-    headers["Content-Type"] = "application/json";
-    options.body = JSON.stringify(data);
-  }
-  const response = await fetch(url(path), options);
-  const answer = await response.json().catch(() => null);
-  if (response.redirected || response.status === 401) throw new Error("会话已过期，请重新登录。");
-  if (!response.ok || !answer || typeof answer !== "object") throw new Error("请求失败，请重试。");
-  if (answer.code !== 0) throw new Error(answer.msg || "请求失败，请重试。");
-  return answer;
-}
-
-// AjaxResult 接口：业务数据在 data 字段（详情、统计、部门树、角色等）。
-async function request(path, data) {
-  const answer = await fetchJson(data === undefined ? "GET" : "POST", path, data);
-  return answer.data ?? answer.msg;
-}
-
-// 分页接口（TableDataInfo）：数据直接在 rows / total 上，响应体里**没有** data 字段。
-// 若用上面的 request() 去读，会拿到 null，页面随后抛
-// "Cannot read properties of null (reading 'rows')"。
-async function requestTable(path) {
-  const answer = await fetchJson("GET", path);
-  if (!Array.isArray(answer.rows)) throw new Error("清单返回格式不正确，请联系管理员。");
-  return { rows: answer.rows, total: Number(answer.total) || 0 };
-}
-
-// 写操作：新增 POST、修改与状态变更 PUT，符合 REST 语义。
-async function send(method, path, data) {
-  const answer = await fetchJson(method, path, data);
-  return answer.data ?? answer.msg;
-}
-
-function feedback(text, failed = false) {
-  const output = byId("feedback");
-  output.textContent = text;
-  output.hidden = !text;
-  output.classList.toggle("error", failed);
-}
-
-async function loadOptions() {
-  // 部门树与角色下拉只加载一次，失败不影响主列表
-  try {
-    const [tree, roles] = await Promise.all([request("deptTree"), request("roles")]);
-    state.depts = flattenDepts(tree || []);
-    state.roles = Array.isArray(roles) ? roles : [];
-    for (const dept of state.depts) {
-      byId("dept-filter").add(new Option(dept.label, String(dept.id)));
+    function url(path) {
+        var root = prefix.replace(/\/+$/, "");
+        var suffix = String(path || "").replace(/^\/+/, "");
+        return suffix ? root + "/" + suffix : root;
     }
-    for (const role of state.roles) {
-      byId("role-filter").add(new Option(role.roleName, String(role.roleId)));
+
+    function queryString(path, params) {
+        var query = $.param(params || {});
+        return path + (query ? (path.indexOf("?") >= 0 ? "&" : "?") + query : "");
     }
-  } catch (error) {
-    feedback("部门或角色下拉加载失败：" + error.message, true);
-  }
-}
 
-function flattenDepts(nodes, depth = 0, prefix = "") {
-  const flat = [];
-  for (const node of nodes || []) {
-    const label = (prefix ? prefix + " / " : "") + node.name;
-    flat.push({ id: node.id, label, depth, status: node.status });
-    if (node.children) flat.push(...flattenDepts(node.children, depth + 1, label));
-  }
-  return flat;
-}
-
-async function load(params = state.params) {
-  const sequence = ++state.request;
-  state.loading = true;
-  content.replaceChildren(element("p", "正在读取账号清单…", "empty"));
-  byId("pagination").hidden = true;
-  byId("export").disabled = true;
-  byId("print").disabled = true;
-  try {
-    // 明细（分页）与统计并行取，两者使用同一 params，保证指标数字与表格数字一致
-    const [page, stats] = await Promise.all([
-      requestTable("list?" + normalizeParams(params)),
-      request("statistics" + (params ? "?" + params : ""))
-    ]);
-    if (sequence !== state.request) return;
-    state.rows = page.rows;
-    state.total = page.total;
-    state.params = params;
-    state.page = 1;
-    state.loading = false;
-    byId("export").disabled = state.total === 0;
-    byId("print").disabled = state.total === 0;
-    renderMetrics(stats);
-    render();
-  } catch (error) {
-    if (sequence !== state.request) return;
-    state.loading = false;
-    const message = element("p", error.message, "empty");
-    message.append(" ", button("重试", () => load(params), "small"));
-    content.replaceChildren(message);
-    for (const key of ["total", "active", "disabled", "archivist", "bound"]) {
-      byId("metric-" + key).textContent = "—";
+    function esc(value) {
+        return $.common.escapeHtml(value == null ? "" : String(value));
     }
-  }
-}
 
-// 分页参数与表格排序参数不应参与统计，否则统计口径会随翻页漂移
-function normalizeParams(params) {
-  const search = new URLSearchParams(params || "");
-  search.delete("pageNum");
-  search.delete("pageSize");
-  search.delete("orderByColumn");
-  search.delete("isAsc");
-  const query = search.toString();
-  return (query ? query + "&" : "") + "pageNum=1&pageSize=" + pageSize;
-}
-
-function renderMetrics(stats) {
-  if (!stats) return;
-  byId("metric-total").textContent = stats.total ?? 0;
-  byId("metric-active").textContent = stats.active ?? 0;
-  byId("metric-disabled").textContent = stats.disabled ?? 0;
-  byId("metric-archivist").textContent = stats.archivist ?? 0;
-  byId("metric-bound").textContent = stats.wxBound ?? 0;
-}
-
-function render() {
-  if (state.loading) return;
-  const navigation = byId("pagination");
-  navigation.replaceChildren();
-  navigation.hidden = true;
-  if (!state.rows.length) {
-    content.replaceChildren(element("p", state.params ? "没有符合条件的账号。" : "暂无账号。", "empty"));
-    return;
-  }
-  content.replaceChildren(makeTable(state.rows));
-  const pages = Math.ceil(state.total / pageSize);
-  if (pages < 2) return;
-  const previous = button("上一页", () => { state.page--; loadPage(); }, "small");
-  const next = button("下一页", () => { state.page++; loadPage(); }, "small");
-  previous.disabled = state.page === 1;
-  next.disabled = state.page === pages;
-  const actions = element("div", undefined, "actions");
-  actions.append(previous, next);
-  navigation.append(element("span", "第 " + state.page + " / " + pages + " 页，共 " + state.total + " 条"), actions);
-  navigation.hidden = false;
-}
-
-// 翻页时只刷新明细，统计数字按当前条件保持稳定
-async function loadPage() {
-  const sequence = ++state.request;
-  try {
-    const page = await requestTable("list?" + (state.params ? state.params + "&" : "")
-      + "pageNum=" + state.page + "&pageSize=" + pageSize);
-    if (sequence !== state.request) return;
-    state.rows = page.rows;
-    state.total = page.total;
-    render();
-  } catch (error) {
-    if (sequence === state.request) content.replaceChildren(element("p", error.message, "empty"));
-  }
-}
-
-function makeTable(rows, interactive = true) {
-  const table = element("table");
-  const head = table.createTHead().insertRow();
-  const headers = ["用户编号", "登录账号", "姓名", "部门", "角色", "状态", "档案员", "微信绑定", "最近登录"];
-  if (interactive) headers.push("操作");
-  for (const label of headers) {
-    const header = element("th", label);
-    header.scope = "col";
-    head.append(header);
-  }
-  const body = table.createTBody();
-  for (const row of rows) {
-    const item = body.insertRow();
-    const roleNames = (row.roles || []).map(role => role.roleName).filter(Boolean).join("、") || "—";
-    const values = [
-      row.userNo || "—", row.loginName || "", row.userName || "", row.dept?.deptName || "—",
-      roleNames, statuses[row.status] || row.status,
-      row.arcArchivist === "1" ? "是" : "否",
-      row.wxBound === "1" ? "已绑定" : "未绑定",
-      row.loginDate || "—"
-    ];
-    for (const value of values) item.insertCell().textContent = value;
-    // 状态列加颜色标签，便于一眼区分正常与停用
-    const statusCell = item.cells[5];
-    statusCell.replaceChildren(element("span", statuses[row.status] || String(row.status),
-      "status " + (row.status === "0" ? "active" : "disabled")));
-    if (interactive) {
-      const actions = item.insertCell();
-      actions.append(button("详情", () => openDetails(row.userId), "small"));
-      if (section.dataset.permissions === "true") {
-        actions.append(" ", button("权限设置", () => {
-          byId("permission-title").textContent = "权限设置 — " + (row.userName || row.loginName);
-          byId("permission-frame").src = section.dataset.permissionUrl + "?userId=" + encodeURIComponent(row.userId);
-          byId("permission-dialog").showModal();
-        }, "small"));
-      }
+    function fetchJson(method, path, data) {
+        var headers = { "X-Requested-With": "XMLHttpRequest" };
+        if (csrf) {
+            headers["X-CSRF-Token"] = csrf;
+        }
+        var options = { method: method, headers: headers };
+        if (data !== undefined) {
+            headers["Content-Type"] = "application/json";
+            options.body = JSON.stringify(data);
+        }
+        return fetch(url(path), options).then(function (response) {
+            return response.json().catch(function () { return null; }).then(function (answer) {
+                if (response.redirected || response.status === 401) {
+                    throw new Error("会话已过期，请重新登录。");
+                }
+                if (!response.ok || !answer || typeof answer !== "object") {
+                    throw new Error(answer && answer.msg ? answer.msg : "请求失败，请重试。");
+                }
+                if (answer.code !== 0) {
+                    throw new Error(answer.msg || "请求失败，请重试。");
+                }
+                return answer;
+            });
+        });
     }
-  }
-  return table;
-}
 
-function openDialog(title, parts, submit, label = "保存") {
-  byId("dialog-title").textContent = title;
-  byId("dialog-content").replaceChildren(...parts);
-  byId("dialog-error").hidden = true;
-  byId("save").hidden = !submit;
-  byId("save").textContent = label;
-  state.onSave = submit;
-  state.redirect = "";
-  if (!dialog.open) dialog.showModal();
-}
-
-async function openDetails(userId) {
-  const loading = element("p", "正在读取详情…");
-  openDialog("账号详情", [loading]);
-  try {
-    const detail = await request(String(userId));
-    if (!loading.isConnected || !dialog.open) return;
-    const list = element("dl");
-    const entries = [
-      ["用户编号", detail.userNo || "—"], ["登录账号", detail.loginName || ""], ["姓名", detail.userName || ""],
-      ["部门", detail.deptName || "—"], ["角色", detail.roleNames || "—"], ["手机号码", detail.phonenumber || "—"],
-      ["邮箱", detail.email || "—"], ["状态", detail.statusLabel || statuses[detail.status] || ""],
-      ["档案员", detail.arcArchivist === "1" ? "是" : "否"],
-      ["密级上限", detail.arcSecretLevel || "—（由 M13 密级规则判定）"],
-      ["微信绑定", detail.wxBound ? "已绑定" : "未绑定"],
-      ["最近登录", detail.loginDate ? detail.loginDate + "（" + (detail.loginIp || "未知IP") + "）" : "从未登录"],
-      ["在线会话", detail.onlineSessions ?? 0],
-      ["创建", (detail.createBy || "") + " " + (detail.createTime || "")],
-      ["备注", detail.remark || "—"]
-    ];
-    for (const [label, value] of entries) list.append(element("dt", label), element("dd", String(value)));
-
-    const items = [list];
-    if (canManage) {
-      const actions = element("div", undefined, "actions");
-      // 1 号账号是若依内置管理员，档案模块不提供编辑、停用、删除入口
-      const builtInAdmin = detail.userId === 1;
-      if (!builtInAdmin) {
-        actions.append(button("编辑", () => openEditor(detail)));
-        actions.append(button(detail.status === "0" ? "停用" : "启用", () => {
-          const disabling = detail.status === "0";
-          openDialog(disabling ? "停用账号" : "启用账号", [
-            element("p", (detail.loginName || "") + "。" + (disabling
-              ? "停用后该账号立即无法登录，微信小程序会话同时失效；记录与审计保留，可随时恢复。"
-              : "启用后该账号可正常登录，微信绑定关系保持不变。"))
-          ], async () => {
-            await send("PUT", "status", { userId: detail.userId, status: disabling ? "1" : "0" });
-            return disabling ? "账号已停用。" : "账号已启用。";
-          }, disabling ? "确认停用" : "确认启用");
-        }));
-      }
-      if (detail.wxBound) {
-        actions.append(button("解除微信绑定", () => {
-          openDialog("解除微信绑定", [
-            element("p", "解除后该账号的小程序令牌立即失效，用户需要重新扫码绑定。是否继续？")
-          ], async () => {
-            await send("POST", "unbind/" + detail.userId);
-            return "已解除该账号的微信绑定。";
-          }, "确认解绑");
-        }));
-      }
-      // 绑定二维码：内容只有用户编号，扫码工具解析结果可肉眼核对
-      actions.append(button("绑定二维码", () => openQrCode(detail)));
-      if (!builtInAdmin) {
-        actions.append(button("删除账号", () => openDelete(detail), "danger"));
-      }
-      items.push(actions);
+    function request(path, data) {
+        return fetchJson(data === undefined ? "GET" : "POST", path, data).then(function (answer) {
+            return answer.data !== undefined && answer.data !== null ? answer.data : answer.msg;
+        });
     }
-    openDialog("账号详情", items);
-  } catch (error) {
-    loading.textContent = error.message;
-  }
-}
 
-// 删除账号：二次确认（输入登录账号），后端会同时解除微信绑定、撤销小程序令牌
-function openDelete(detail) {
-  const confirm = input("text", "");
-  confirm.placeholder = "输入登录账号 " + (detail.loginName || "") + " 以确认";
-  openDialog("删除账号", [
-    element("p", "删除后该账号立即无法登录；微信绑定同时解除，小程序令牌立即失效。", "hint"),
-    element("p", "账号记录仍保留在“若依用户管理”中（标记为已删除），用户编号按现有策略不回收。", "hint"),
-    field("确认登录账号", confirm)
-  ], async () => {
-    if (confirm.value.trim() !== (detail.loginName || "")) {
-      throw new Error("输入的登录账号不一致，已取消删除");
+    function formParams() {
+        var params = {};
+        $("#account-form").serializeArray().forEach(function (item) {
+            var value = String(item.value == null ? "" : item.value).trim();
+            if (value) {
+                params[item.name] = value;
+            }
+        });
+        return params;
     }
-    const self = await send("DELETE", String(detail.userId));
-    if (self) state.redirect = "/logout";
-    return self ? "当前账号已删除，正在退出登录…" : "账号「" + (detail.userName || detail.loginName) + "」已删除。";
-  }, "确认删除");
-}
 
-// 绑定二维码预览：后端返回 PNG，内容为纯文本用户编号（保留前导零）
-async function openQrCode(detail) {
-  const holder = element("div", "正在生成二维码…", "qr-holder");
-  openDialog("账号绑定二维码", [
-    holder,
-    element("p", "二维码内容仅为用户编号「" + (detail.userNo || "") + "」，不含姓名、手机号等个人资料。", "hint"),
-    element("p", "该二维码交给本人，用于小程序首次绑定；绑定仍需校验平台账号口令。", "hint")
-  ]);
-  try {
-    const headers = { "X-Requested-With": "XMLHttpRequest" };
-    if (csrf) headers["X-CSRF-Token"] = csrf;
-    const response = await fetch(url("bindqrcode?userNo=" + encodeURIComponent(detail.userNo)), { headers });
-    if (!response.ok) throw new Error("二维码生成失败，请检查用户编号。");
-    const blob = await response.blob();
-    const image = document.createElement("img");
-    image.alt = "用户编号 " + detail.userNo + " 的绑定二维码";
-    image.src = URL.createObjectURL(blob);
-    holder.replaceChildren(image);
-    holder.classList.remove("empty");
-  } catch (error) {
-    holder.textContent = error.message;
-  }
-}
+    function flattenDepts(nodes, prefixLabel) {
+        var flat = [];
+        (nodes || []).forEach(function (node) {
+            var label = (prefixLabel ? prefixLabel + " / " : "") + (node.name || "");
+            flat.push({ id: node.id, label: label, status: node.status });
+            if (node.children && node.children.length) {
+                flat = flat.concat(flattenDepts(node.children, label));
+            }
+        });
+        return flat;
+    }
 
-function field(label, control) {
-  const wrapper = element("label", label);
-  wrapper.append(control);
-  return wrapper;
-}
+    function roleLabel(role) {
+        var name = role.roleName || role.roleKey || "";
+        var sameName = state.roles.filter(function (item) {
+            return (item.roleName || item.roleKey || "") === name;
+        }).length > 1;
+        return sameName ? name + "（" + (role.roleKey || role.roleId) + "）" : name;
+    }
 
-function input(type, value, maxLength) {
-  const control = element("input");
-  control.type = type;
-  control.value = value ?? "";
-  if (maxLength) control.maxLength = maxLength;
-  return control;
-}
+    function renderDeptOptions() {
+        var filter = $("#dept-filter").empty().append('<option value="">全部部门</option>');
+        var editor = $("#account-dept").empty().append('<option value="">请选择部门</option>');
+        state.depts.forEach(function (dept) {
+            filter.append($("<option>").val(dept.id).text(dept.label));
+            editor.append($("<option>").val(dept.id)
+                .text(dept.label + (dept.status === "1" ? "（已停用）" : "")));
+        });
+    }
 
-function openEditor(row) {
-  const creating = !row;
-  const userNo = input("text", row?.userNo || "", 64);
-  userNo.required = true;
-  userNo.pattern = "[A-Za-z0-9_\\-]+";
-  userNo.title = "1-64位字母、数字、下划线或连字符；绑定二维码只包含此编号";
-  const loginName = input("text", row?.loginName || "", 30);
-  loginName.required = true;
-  loginName.disabled = !creating; // 登录账号创建后不允许改，避免历史数据与审计断链
-  const userName = input("text", row?.userName || "", 30);
-  userName.required = true;
-  const phonenumber = input("text", row?.phonenumber || "", 11);
-  const email = input("email", row?.email || "", 50);
-  const archivist = element("select");
-  archivist.add(new Option("否", "0"));
-  archivist.add(new Option("是", "1"));
-  archivist.value = row?.arcArchivist === "1" ? "1" : "0";
-  const dept = element("select");
-  dept.add(new Option("请选择部门", ""));
-  for (const item of state.depts) {
-    dept.add(new Option(item.label + (item.status === "1" ? "（已停用）" : ""), String(item.id)));
-  }
-  dept.value = row?.deptId ? String(row.deptId) : "";
-  dept.required = true;
-  // 用户编号：新增时自动带出一个空号，并支持手动“重新取号”
-  const userNoHint = element("p", "", "hint conflict-hint");
-  userNoHint.hidden = true;
-  const userNoRow = element("div", undefined, "number-row");
-  userNoRow.append(userNo);
-  const userNoField = element("div", undefined, "field-group");
-  userNoField.append(element("span", "用户编号", "field-label"), userNoRow, userNoHint);
-  if (creating) {
-    userNoRow.append(button("重新取号", async () => {
-      try {
-        userNo.value = await request("nextUserNo");
-        userNoHint.hidden = true;
-      } catch (error) {
-        userNoHint.textContent = error.message;
-        userNoHint.hidden = false;
-      }
-    }, "small"));
-    // 打开弹窗就先带出一个空号，免得用户自己猜；已删除账号占用的编号也会被跳过
-    request("nextUserNo").then(no => { if (!userNo.value) userNo.value = no; }).catch(() => {});
-    userNo.addEventListener("blur", async () => {
-      const value = userNo.value.trim();
-      if (!value) return;
-      try {
-        const info = await request("checkUserNo?userId=0&userNo=" + encodeURIComponent(value));
-        userNoHint.textContent = info && info.available === false ? info.message : "";
-        userNoHint.hidden = !userNoHint.textContent;
-      } catch (error) { /* 失焦校验失败不打断填写 */ }
+    function renderRoleOptions() {
+        var select = $("#role-filter").empty().append('<option value="">全部角色</option>');
+        state.roles.forEach(function (role) {
+            select.append($("<option>").val(role.roleId).text(roleLabel(role)));
+        });
+    }
+
+    function loadOptions() {
+        return Promise.all([
+            request("deptTree").catch(function () { return []; }),
+            request("roles").catch(function () { return []; })
+        ]).then(function (results) {
+            state.depts = flattenDepts(results[0] || []);
+            state.roles = Array.isArray(results[1]) ? results[1] : [];
+            renderDeptOptions();
+            renderRoleOptions();
+        });
+    }
+
+    function renderRoleBoxes(selectedIds) {
+        var selected = (selectedIds || []).map(Number);
+        var box = $("#account-role-boxes").empty();
+        if (!state.roles.length) {
+            box.append($("<span>").addClass("text-danger").text("角色清单加载失败，请刷新页面后重试"));
+            return;
+        }
+        state.roles.forEach(function (role, index) {
+            var id = "account-role-" + role.roleId + "-" + index;
+            var disabled = role.assignable === false;
+            var label = $("<label>").addClass("role-chip").attr("for", id);
+            var input = $("<input>").attr({ type: "checkbox", id: id, value: role.roleId });
+            if (selected.indexOf(Number(role.roleId)) >= 0) {
+                input.prop("checked", true);
+            }
+            if (disabled) {
+                input.prop("disabled", true);
+                label.attr("title", Number(role.roleId) === 1
+                    ? "超级管理员只能由 1 号账号持有"
+                    : "当前账号无权分配该角色");
+            }
+            label.append(input).append(document.createTextNode(roleLabel(role)));
+            box.append(label);
+        });
+    }
+
+    function rowActions(row) {
+        var html = '<a class="btn btn-info btn-xs" href="javascript:void(0)" onclick="account.detail('
+            + Number(row.userId) + ')"><i class="fa fa-search"></i> 详情</a>';
+        if (canManage && Number(row.userId) !== 1) {
+            html += ' <a class="btn btn-primary btn-xs" href="javascript:void(0)" onclick="account.edit('
+                + Number(row.userId) + ')"><i class="fa fa-edit"></i> 编辑</a>';
+            html += ' <a class="btn btn-default btn-xs" href="javascript:void(0)" onclick="account.resetPassword('
+                + Number(row.userId) + ')"><i class="fa fa-key"></i> 重置密码</a>';
+            var disabling = row.status === "0";
+            html += ' <a class="btn ' + (disabling ? "btn-warning" : "btn-success")
+                + ' btn-xs" href="javascript:void(0)" onclick="account.changeStatus('
+                + Number(row.userId) + ',\'' + (row.status || "0") + '\')"><i class="fa '
+                + (disabling ? "fa-lock" : "fa-unlock") + '"></i> ' + (disabling ? "停用" : "启用") + '</a>';
+        }
+        return html;
+    }
+
+    function initTable() {
+        if (state.tableReady) {
+            return;
+        }
+        state.tableReady = true;
+        $.table.init({
+            url: url("list"),
+            method: "get",
+            formId: "account-form",
+            sortName: "createTime",
+            sortOrder: "desc",
+            pageSize: 10,
+            columns: [
+                { field: "userNo", title: "用户编号", sortable: true },
+                { field: "loginName", title: "登录账号", sortable: true },
+                { field: "userName", title: "姓名", sortable: true },
+                {
+                    field: "deptName", title: "部门",
+                    formatter: function (_, row) {
+                        return esc(row.dept && row.dept.deptName ? row.dept.deptName : "—");
+                    }
+                },
+                {
+                    field: "roles", title: "角色",
+                    formatter: function (_, row) {
+                        var names = (row.roles || []).map(function (role) { return role.roleName; })
+                            .filter(function (name) { return !!name; });
+                        return names.length ? esc(names.join("、")) : "—";
+                    }
+                },
+                {
+                    field: "status", title: "状态", align: "center",
+                    formatter: function (_, row) {
+                        if (row.status === "0") {
+                            return '<span class="status active">正常</span>';
+                        }
+                        if (row.status === "1") {
+                            return '<span class="status disabled">停用</span>';
+                        }
+                        return "—";
+                    }
+                },
+                {
+                    field: "arcArchivist", title: "档案员", align: "center",
+                    formatter: function (_, row) { return row.arcArchivist === "1" ? "是" : "否"; }
+                },
+                {
+                    field: "wxBound", title: "微信绑定", align: "center",
+                    formatter: function (_, row) {
+                        return row.wxBound === "1"
+                            ? '<span class="status active">已绑定</span>'
+                            : '<span class="status disabled">未绑定</span>';
+                    }
+                },
+                {
+                    field: "loginDate", title: "最近登录",
+                    formatter: function (value) { return esc(value || "—"); }
+                },
+                { title: "操作", align: "center", formatter: function (_, row) { return rowActions(row); } }
+            ],
+            onLoadSuccess: function () {
+                loadStats();
+            }
+        });
+    }
+
+    function loadStats() {
+        var sequence = ++state.statsSeq;
+        var path = queryString("statistics", formParams());
+        request(path).then(function (stats) {
+            if (sequence !== state.statsSeq) {
+                return;
+            }
+            var data = stats || {};
+            $("#metric-total").text(data.total == null ? "—" : data.total);
+            $("#metric-active").text(data.active == null ? "—" : data.active);
+            $("#metric-disabled").text(data.disabled == null ? "—" : data.disabled);
+            $("#metric-archivist").text(data.archivist == null ? "—" : data.archivist);
+            $("#metric-bound").text(data.wxBound == null ? "—" : data.wxBound);
+        }).catch(function () {
+            if (sequence !== state.statsSeq) {
+                return;
+            }
+            ["total", "active", "disabled", "archivist", "bound"].forEach(function (key) {
+                $("#metric-" + key).text("—");
+            });
+        });
+    }
+
+    function hideEditorError() {
+        $("#account-editor-error").prop("hidden", true).text("");
+        $("#account-user-no-hint").prop("hidden", true).text("");
+    }
+
+    function showEditorError(message) {
+        $("#account-editor-error").text(message).prop("hidden", false);
+    }
+
+    function resetEditor() {
+        $("#account-editor")[0].reset();
+        $("#account-editor [name=userId]").val("");
+        $("#account-editor-title").text("新增账号");
+        $("#account-login-name").prop("disabled", false);
+        hideEditorError();
+    }
+
+    function loadNextUserNo() {
+        request("nextUserNo").then(function (no) {
+            $("#account-user-no").val(no || "");
+        }).catch(function (error) {
+            showEditorError(error.message);
+        });
+    }
+
+    function checkUserNo() {
+        var value = $.trim($("#account-user-no").val());
+        if (!value) {
+            $("#account-user-no-hint").prop("hidden", true).text("");
+            return;
+        }
+        var userId = $("#account-editor [name=userId]").val() || "0";
+        request("checkUserNo?userId=" + encodeURIComponent(userId)
+            + "&userNo=" + encodeURIComponent(value)).then(function (info) {
+            var message = info && info.available === false ? (info.message || "该用户编号已被占用") : "";
+            $("#account-user-no-hint").text(message).prop("hidden", !message);
+        }).catch(function () {
+            // 失焦校验失败不打断填写
+        });
+    }
+
+    function openAdd() {
+        resetEditor();
+        renderRoleBoxes([]);
+        $("#account-dept").val("");
+        $("#account-editor-modal").modal("show");
+        loadNextUserNo();
+    }
+
+    function fillEditor(detail) {
+        resetEditor();
+        $("#account-editor-title").text("编辑账号");
+        $("#account-editor [name=userId]").val(detail.userId);
+        $("#account-user-no").val(detail.userNo || "");
+        $("#account-login-name").val(detail.loginName || "").prop("disabled", true);
+        $("#account-user-name").val(detail.userName || "");
+        $("#account-dept").val(detail.deptId ? String(detail.deptId) : "");
+        $("#account-phone").val(detail.phonenumber || "");
+        $("#account-email").val(detail.email || "");
+        $("#account-archivist").val(detail.arcArchivist === "1" ? "1" : "0");
+        $("#account-remark").val(detail.remark || "");
+        var roleIds = detail.roleIds || (detail.roles || []).map(function (role) { return role.roleId; });
+        renderRoleBoxes(roleIds);
+        $("#account-editor-modal").modal("show");
+    }
+
+    function fetchDetail(userId) {
+        return request(String(userId));
+    }
+
+    function edit(userId) {
+        $("#account-detail-modal").modal("hide");
+        fetchDetail(userId).then(fillEditor).catch(function (error) {
+            $.modal.alertError(error.message);
+        });
+    }
+
+    function save() {
+        if (state.saveBusy) {
+            return;
+        }
+        var creating = !$("#account-editor [name=userId]").val();
+        var loginName = $.trim($("#account-login-name").val());
+        if (creating && (loginName.length < 5 || loginName.length > 20)) {
+            showEditorError("登录账号长度须为 5-20 位；初始密码与登录账号相同。");
+            return;
+        }
+        var form = $("#account-editor")[0];
+        if (!form.reportValidity()) {
+            return;
+        }
+        var roleIds = $("#account-role-boxes input:checked").map(function () {
+            return Number(this.value);
+        }).get();
+        if (!roleIds.length) {
+            showEditorError("请至少选择一个角色");
+            return;
+        }
+        var userId = $("#account-editor [name=userId]").val();
+        var payload = {
+            userId: userId ? Number(userId) : null,
+            userNo: $.trim($("#account-user-no").val()),
+            userName: $.trim($("#account-user-name").val()),
+            deptId: $("#account-dept").val() ? Number($("#account-dept").val()) : null,
+            roleIds: roleIds,
+            phonenumber: $.trim($("#account-phone").val()),
+            email: $.trim($("#account-email").val()),
+            arcArchivist: $("#account-archivist").val(),
+            remark: $.trim($("#account-remark").val())
+        };
+        if (creating) {
+            payload.loginName = loginName;
+        }
+        state.saveBusy = true;
+        $("#account-save").prop("disabled", true);
+        hideEditorError();
+        fetchJson(creating ? "POST" : "PUT", "", payload).then(function () {
+            $("#account-editor-modal").modal("hide");
+            $.modal.msgSuccess(creating ? "账号已新增，初始口令与登录账号一致" : "账号已更新");
+            $.table.refresh();
+        }).catch(function (error) {
+            showEditorError(error.message);
+        }).finally(function () {
+            state.saveBusy = false;
+            $("#account-save").prop("disabled", false);
+        });
+    }
+
+    function appendDetail(list, label, value) {
+        list.append($("<dt>").text(label));
+        list.append($("<dd>").text(value == null || value === "" ? "—" : String(value)));
+    }
+
+    function renderDetail(detail) {
+        var list = $("<dl>").addClass("detail-list");
+        appendDetail(list, "用户编号", detail.userNo);
+        appendDetail(list, "登录账号", detail.loginName);
+        appendDetail(list, "姓名", detail.userName);
+        appendDetail(list, "部门", detail.deptName);
+        appendDetail(list, "角色", detail.roleNames);
+        appendDetail(list, "手机号码", detail.phonenumber);
+        appendDetail(list, "邮箱", detail.email);
+        appendDetail(list, "状态", detail.statusLabel || (detail.status === "0" ? "正常" : "停用"));
+        appendDetail(list, "档案员", detail.arcArchivist === "1" ? "是" : "否");
+        appendDetail(list, "密级上限", detail.arcSecretLevel || "—（由权限模块维护）");
+        appendDetail(list, "微信绑定", detail.wxBound ? "已绑定" : "未绑定");
+        appendDetail(list, "最近登录", detail.loginDate
+            ? detail.loginDate + "（" + (detail.loginIp || "未知IP") + "）"
+            : "从未登录");
+        appendDetail(list, "在线会话", detail.onlineSessions == null ? 0 : detail.onlineSessions);
+        appendDetail(list, "创建", ((detail.createBy || "") + " " + (detail.createTime || "")).trim());
+        appendDetail(list, "备注", detail.remark);
+        $("#account-detail-body").empty().append(list);
+
+        var actions = $("#account-detail-actions").empty();
+        var builtInAdmin = Number(detail.userId) === 1;
+        if (canManage && !builtInAdmin) {
+            actions.append($('<button class="btn btn-primary" type="button">编辑</button>')
+                .on("click", function () { edit(detail.userId); }));
+            actions.append($('<button class="btn btn-default" type="button">重置密码</button>')
+                .on("click", function () { resetPassword(detail.userId); }));
+            var disabling = detail.status === "0";
+            actions.append($('<button class="btn ' + (disabling ? "btn-warning" : "btn-success")
+                + '" type="button">' + (disabling ? "停用" : "启用") + '</button>')
+                .on("click", function () { changeStatus(detail.userId, detail.status); }));
+            actions.append($('<button class="btn btn-default" type="button">绑定二维码</button>')
+                .on("click", function () { openQr(detail); }));
+            if (detail.wxBound) {
+                actions.append($('<button class="btn btn-default" type="button">解除微信绑定</button>')
+                    .on("click", function () { unbind(detail); }));
+            }
+            actions.append($('<button class="btn btn-danger" type="button">删除账号</button>')
+                .on("click", function () { openDelete(detail); }));
+        }
+        actions.append($('<button class="btn btn-default" type="button" data-dismiss="modal">关闭</button>'));
+    }
+
+    function detail(userId) {
+        fetchDetail(userId).then(function (detailData) {
+            state.current = detailData;
+            renderDetail(detailData);
+            $("#account-detail-modal").modal("show");
+        }).catch(function (error) {
+            $.modal.alertError(error.message);
+        });
+    }
+
+    function resetPassword(userId) {
+        fetchDetail(userId).then(function (detailData) {
+            state.resetUser = detailData;
+            $("#account-detail-modal").modal("hide");
+            $("#account-reset-name").text(detailData.userName || detailData.loginName || "");
+            $("#account-reset-password, #account-reset-confirm").val("");
+            $("#account-reset-error").prop("hidden", true).text("");
+            $("#account-reset-modal").modal("show");
+        }).catch(function (error) {
+            $.modal.alertError(error.message);
+        });
+    }
+
+    function submitReset() {
+        if (!state.resetUser) {
+            return;
+        }
+        var password = $("#account-reset-password").val() || "";
+        var confirm = $("#account-reset-confirm").val() || "";
+        var error = $("#account-reset-error");
+        if (password.length < 5 || password.length > 20) {
+            error.text("新密码长度须为 5-20 位").prop("hidden", false);
+            return;
+        }
+        if (password !== confirm) {
+            error.text("两次输入的新密码不一致").prop("hidden", false);
+            return;
+        }
+        error.prop("hidden", true);
+        $("#account-reset-submit").prop("disabled", true);
+        fetchJson("POST", "resetPwd", { userId: state.resetUser.userId, password: password }).then(function () {
+            $("#account-reset-modal").modal("hide");
+            $.modal.msgSuccess("密码已重置");
+            $.table.refresh();
+        }).catch(function (ex) {
+            error.text(ex.message).prop("hidden", false);
+        }).finally(function () {
+            $("#account-reset-submit").prop("disabled", false);
+        });
+    }
+
+    function changeStatus(userId, status) {
+        fetchDetail(userId).then(function (detailData) {
+            var disabling = detailData.status === "0";
+            $("#account-detail-modal").modal("hide");
+            $.modal.confirm((detailData.loginName || "") + "。" + (disabling
+                ? "停用后该账号立即无法登录，微信小程序会话同时失效；记录与审计保留，可随时恢复。"
+                : "启用后该账号可正常登录，微信绑定关系保持不变。"), function () {
+                fetchJson("PUT", "status", {
+                    userId: detailData.userId,
+                    status: disabling ? "1" : "0"
+                }).then(function () {
+                    $.modal.msgSuccess(disabling ? "账号已停用" : "账号已启用");
+                    $.table.refresh();
+                }).catch(function (error) {
+                    $.modal.alertError(error.message);
+                });
+            });
+        }).catch(function (error) {
+            $.modal.alertError(error.message);
+        });
+    }
+
+    function unbind(detailData) {
+        $.modal.confirm("解除后该账号的小程序令牌立即失效，用户需要重新扫码绑定。是否继续？", function () {
+            fetchJson("POST", "unbind/" + Number(detailData.userId)).then(function () {
+                $("#account-detail-modal").modal("hide");
+                $.modal.msgSuccess("已解除该账号的微信绑定");
+                $.table.refresh();
+            }).catch(function (error) {
+                $.modal.alertError(error.message);
+            });
+        });
+    }
+
+    function openDelete(detailData) {
+        state.deleteUser = detailData;
+        $("#account-detail-modal").modal("hide");
+        $("#account-delete-name").text(detailData.loginName || "");
+        $("#account-delete-confirm").val("");
+        $("#account-delete-error").prop("hidden", true).text("");
+        $("#account-delete-modal").modal("show");
+    }
+
+    function submitDelete() {
+        if (!state.deleteUser) {
+            return;
+        }
+        var input = $.trim($("#account-delete-confirm").val());
+        var error = $("#account-delete-error");
+        if (input !== (state.deleteUser.loginName || "")) {
+            error.text("输入的登录账号不一致，已取消删除").prop("hidden", false);
+            return;
+        }
+        error.prop("hidden", true);
+        $("#account-delete-submit").prop("disabled", true);
+        fetchJson("DELETE", String(state.deleteUser.userId)).then(function (answer) {
+            if (answer.data === true) {
+                location.href = ctx + "logout";
+                return;
+            }
+            $("#account-delete-modal").modal("hide");
+            $.modal.msgSuccess("账号已删除");
+            $.table.refresh();
+        }).catch(function (ex) {
+            error.text(ex.message).prop("hidden", false);
+        }).finally(function () {
+            $("#account-delete-submit").prop("disabled", false);
+        });
+    }
+
+    function revokeQr() {
+        if (state.qrUrl) {
+            URL.revokeObjectURL(state.qrUrl);
+            state.qrUrl = null;
+        }
+    }
+
+    function openQr(detailData) {
+        state.qrUser = detailData;
+        revokeQr();
+        $("#account-detail-modal").modal("hide");
+        $("#account-qr-no").text(detailData.userNo || "");
+        var holder = $("#account-qr-holder").text("正在生成二维码…");
+        $("#account-qr-modal").modal("show");
+        var headers = { "X-Requested-With": "XMLHttpRequest" };
+        if (csrf) {
+            headers["X-CSRF-Token"] = csrf;
+        }
+        fetch(url("bindqrcode?userNo=" + encodeURIComponent(detailData.userNo || "")), { headers: headers })
+            .then(function (response) {
+                if (!response.ok) {
+                    throw new Error("二维码生成失败，请检查用户编号。");
+                }
+                return response.blob();
+            }).then(function (blob) {
+                state.qrUrl = URL.createObjectURL(blob);
+                var image = $("<img>").attr({
+                    alt: "用户编号 " + (detailData.userNo || "") + " 的绑定二维码",
+                    src: state.qrUrl
+                });
+                holder.empty().append(image);
+            }).catch(function (error) {
+                holder.text(error.message);
+            });
+    }
+
+    function showImportResult(message, failed) {
+        $("#account-import-result").text(message)
+            .prop("hidden", false)
+            .toggleClass("text-danger", !!failed)
+            .toggleClass("text-muted", !failed);
+    }
+
+    function submitImport() {
+        if (state.importBusy) {
+            return;
+        }
+        var file = $("#account-import-file")[0].files[0];
+        if (!file) {
+            showImportResult("请选择 .xlsx 文件", true);
+            return;
+        }
+        var body = new FormData();
+        body.append("file", file);
+        var headers = { "X-Requested-With": "XMLHttpRequest" };
+        if (csrf) {
+            headers["X-CSRF-Token"] = csrf;
+        }
+        state.importBusy = true;
+        $("#account-import-submit").prop("disabled", true);
+        showImportResult("正在导入…", false);
+        fetch(url("import"), { method: "POST", headers: headers, body: body })
+            .then(function (response) {
+                return response.json().catch(function () { return null; }).then(function (answer) {
+                    if (response.redirected || response.status === 401) {
+                        throw new Error("会话已过期，请重新登录。");
+                    }
+                    if (!response.ok || !answer || answer.code !== 0) {
+                        throw new Error(answer && answer.msg ? answer.msg : "导入失败，请重试。");
+                    }
+                    return answer;
+                });
+            }).then(function (answer) {
+                var summary = answer.data || {};
+                var lines = ["导入完成：成功 " + (summary.success || 0) + " 条（新增 "
+                    + (summary.created || 0) + "，更新 " + (summary.updated || 0) + "），失败 "
+                    + (summary.failed || 0) + " 条。"];
+                (summary.failures || []).forEach(function (item) {
+                    lines.push("第" + item.row + "行（" + (item.userNo || "—") + "）：" + item.reason);
+                });
+                showImportResult(lines.join("\n"), (summary.failed || 0) > 0);
+                $.table.refresh();
+            }).catch(function (error) {
+                showImportResult(error.message, true);
+            }).finally(function () {
+                state.importBusy = false;
+                $("#account-import-submit").prop("disabled", false);
+            });
+    }
+
+    function openImport() {
+        $("#account-import-file").val("");
+        $("#account-import-result").prop("hidden", true).text("");
+        $("#account-import-submit").prop("disabled", false);
+        $("#account-import-modal").modal("show");
+    }
+
+    function exportData() {
+        var query = $.param(formParams());
+        location.href = url("export") + (query ? "?" + query : "");
+    }
+
+    function renderPrintView(rows) {
+        var container = $("#account-print-view").empty();
+        container.append($("<h4>").text("用户账号清单"));
+        container.append($("<p>").text("共 " + rows.length + " 条 · " + new Date().toLocaleString("zh-CN")));
+        if (!rows.length) {
+            container.append($("<p>").text("没有符合条件的账号。"));
+            return;
+        }
+        var table = $("<table>").addClass("table table-bordered");
+        var headers = ["用户编号", "登录账号", "姓名", "部门", "角色", "状态", "档案员", "微信绑定", "最近登录"];
+        var headRow = $("<tr>");
+        headers.forEach(function (label) {
+            headRow.append($("<th>").text(label));
+        });
+        table.append($("<thead>").append(headRow));
+        var tbody = $("<tbody>");
+        rows.forEach(function (row) {
+            var tr = $("<tr>");
+            [row.userNo || "—", row.loginName || "", row.userName || "",
+                row.dept && row.dept.deptName ? row.dept.deptName : "—",
+                (row.roles || []).map(function (role) { return role.roleName; }).join("、") || "—",
+                row.status === "0" ? "正常" : "停用",
+                row.arcArchivist === "1" ? "是" : "否",
+                row.wxBound === "1" ? "已绑定" : "未绑定",
+                row.loginDate || "—"].forEach(function (value) {
+                tr.append($("<td>").text(value));
+            });
+            tbody.append(tr);
+        });
+        table.append(tbody);
+        container.append(table);
+    }
+
+    function printResult() {
+        request(queryString("all", formParams())).then(function (rows) {
+            renderPrintView(rows || []);
+            $("body").addClass("printing");
+            window.print();
+            window.setTimeout(function () { $("body").removeClass("printing"); }, 800);
+        }).catch(function (error) {
+            $.modal.alertError(error.message);
+        });
+    }
+
+    function openPermissions() {
+        $.modal.openTab("权限管理", ctx + "archive/permission");
+    }
+
+    function bindEvents() {
+        $("#account-next-no").on("click", loadNextUserNo);
+        $("#account-save").on("click", save);
+        $("#account-editor").on("submit", function (event) {
+            event.preventDefault();
+            save();
+        });
+        $("#account-user-no").on("blur", checkUserNo);
+        $("#account-import-submit").on("click", submitImport);
+        $("#account-reset-submit").on("click", submitReset);
+        $("#account-delete-submit").on("click", submitDelete);
+        $("#account-qr-modal").on("hidden.bs.modal", function () {
+            revokeQr();
+            state.qrUser = null;
+            $("#account-qr-holder").empty().text("正在生成二维码…");
+        });
+        $("#account-detail-modal").on("hidden.bs.modal", function () {
+            state.current = null;
+        });
+        $("#account-reset-modal").on("hidden.bs.modal", function () {
+            state.resetUser = null;
+        });
+        $("#account-delete-modal").on("hidden.bs.modal", function () {
+            state.deleteUser = null;
+        });
+        $("#account-editor-modal").on("hidden.bs.modal", hideEditorError);
+    }
+
+    function init() {
+        bindEvents();
+        loadOptions().then(initTable).catch(initTable);
+    }
+
+    $(function () {
+        init();
     });
-  }
 
-  // 角色：外层用 div 包裹、chip 改成 label[for] 独立绑定。
-  // 原实现是 <label> 里再套 <label>，点“角色”这两个字会勾到第一个复选框，
-  // 表现为勾上又自动取消，用户以为“选不了角色”。
-  const roleBoxes = element("div", undefined, "role-boxes");
-  const selected = new Set(creating ? [] : (row.roleIds || []));
-  state.roles.forEach((role, index) => {
-    const boxId = "role-box-" + role.roleId + "-" + index;
-    const box = document.createElement("input");
-    box.type = "checkbox";
-    box.id = boxId;
-    box.value = String(role.roleId);
-    box.checked = selected.has(role.roleId) || (row?.roles || []).some(item => item.roleId === role.roleId);
-    const label = element("label", undefined, "role-chip");
-    label.htmlFor = boxId;
-    label.append(box, document.createTextNode(role.roleName));
-    roleBoxes.append(label);
-  });
-  const roleField = element("div", undefined, "field-group");
-  roleField.append(element("span", "角色", "field-label"), roleBoxes);
-  const remark = element("textarea");
-  remark.value = row?.remark || "";
-  remark.maxLength = 500;
-
-  openDialog(creating ? "新增账号" : "编辑账号",
-    [userNoField, field("登录账号", loginName), field("姓名", userName),
-      field("部门", dept), roleField, field("手机号码", phonenumber),
-      field("邮箱", email), field("档案员", archivist), field("密级上限引用", secretLevel),
-      field("备注", remark)],
-    async () => {
-      const roleIds = Array.from(roleBoxes.querySelectorAll("input:checked")).map(box => Number(box.value));
-      if (!roleIds.length) throw new Error("请至少选择一个角色");
-      const payload = {
-        userId: row?.userId, userNo: userNo.value.trim(), userName: userName.value.trim(),
-        deptId: dept.value ? Number(dept.value) : null, roleIds,
-        phonenumber: phonenumber.value.trim(), email: email.value.trim(),
-        arcArchivist: archivist.value, remark: remark.value
-      };
-      if (creating) {
-        payload.loginName = loginName.value.trim();
-        await send("POST", "", payload);
-        return "账号已新增，初始口令与登录账号一致，请提醒本人首次登录后修改。";
-      }
-      await send("PUT", "", payload);
-      return "账号已更新。";
-    });
-}
-
-function openImport() {
-  const file = input("file", "");
-  file.accept = ".xlsx";
-  file.required = true;
-  openDialog("Excel 导入", [
-    element("p", "请使用页面下载的模板。逐行校验，导入完成后显示成功数与每行失败原因。"),
-    field("选择账号工作簿", file),
-    element("p", "导入不修改口令与密级上限；已存在的登录账号按「修改基础资料」处理。", "hint")
-  ], async () => {
-    const body = new FormData();
-    body.append("file", file.files[0]);
-    // 导入是 multipart 上传，不能走 JSON 封装，这里复用 url() 与同一套错误处理
-    const headers = { "X-Requested-With": "XMLHttpRequest" };
-    if (csrf) headers["X-CSRF-Token"] = csrf;
-    const response = await fetch(url("import"), { method: "POST", headers, body });
-    const answer = await response.json().catch(() => null);
-    if (response.redirected || response.status === 401) throw new Error("会话已过期，请重新登录。");
-    if (!response.ok || !answer || answer.code !== 0) throw new Error(answer?.msg || "导入失败，请重试。");
-    const summary = answer.data || {};
-    const failed = (summary.failures || []).map(item => "第" + item.row + "行（" + (item.userNo || "—") + "）：" + item.reason);
-    return "导入完成：成功 " + (summary.success ?? 0) + " 条（新增 " + (summary.created ?? 0)
-      + "，更新 " + (summary.updated ?? 0) + "），失败 " + (summary.failed ?? 0) + " 条。"
-      + (failed.length ? "\n" + failed.join("\n") : "");
-  }, "导入");
-}
-
-form.addEventListener("submit", event => {
-  event.preventDefault();
-  feedback("");
-  const params = new URLSearchParams();
-  for (const [key, value] of new FormData(form)) {
-    if (String(value).trim()) params.set(key, String(value).trim());
-  }
-  void load(params.toString());
-});
-byId("clear").addEventListener("click", () => { form.reset(); feedback(""); void load(""); });
-byId("export").addEventListener("click", () => {
-  location.href = url("export") + (state.params ? "?" + state.params : "");
-});
-byId("print").addEventListener("click", () => {
-  const heading = element("h1", "档案账号清单");
-  const meta = element("p", "共 " + state.total + " 条 · " + new Date().toLocaleString("zh-CN"));
-  byId("print-view").replaceChildren(heading, meta, makeTable(state.rows, false));
-  window.print();
-});
-if (canManage) {
-  byId("add").addEventListener("click", () => openEditor(null));
-  byId("import").addEventListener("click", openImport);
-}
-for (const id of ["cancel-dialog", "close-dialog"]) byId(id).addEventListener("click", () => dialog.close());
-dialog.addEventListener("cancel", event => { if (state.busy) event.preventDefault(); });
-byId("editor").addEventListener("submit", async event => {
-  event.preventDefault();
-  if (state.busy || !state.onSave) return;
-  state.busy = true;
-  const controls = ["save", "cancel-dialog", "close-dialog"].map(byId);
-  for (const control of controls) control.disabled = true;
-  const errorBox = byId("dialog-error");
-  errorBox.hidden = true;
-  try {
-    const done = await state.onSave();
-    dialog.close();
-    feedback(done);
-    // 删除的是当前登录账号：令牌已被后端撤销，直接回登录页
-    if (state.redirect) {
-      location.href = state.redirect;
-      return;
-    }
-    await load();
-  } catch (error) {
-    errorBox.textContent = error.message;
-    errorBox.hidden = false;
-  } finally {
-    state.busy = false;
-    for (const control of controls) control.disabled = false;
-  }
-});
-void loadOptions().then(() => load());
+    return {
+        search: function () { $.table.search("account-form"); },
+        reset: function () {
+            $("#account-form")[0].reset();
+            $.table.search("account-form");
+        },
+        openAdd: openAdd,
+        edit: edit,
+        detail: detail,
+        resetPassword: resetPassword,
+        changeStatus: changeStatus,
+        openImport: openImport,
+        exportData: exportData,
+        printResult: printResult,
+        openPermissions: openPermissions
+    };
+})();

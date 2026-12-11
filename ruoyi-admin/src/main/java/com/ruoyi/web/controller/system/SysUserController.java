@@ -61,11 +61,15 @@ public class SysUserController extends BaseController
     @Autowired
     private SysPasswordService passwordService;
 
-    @RequiresPermissions("system:user:view")
+    /**
+     * 用户管理已统一到档案账号管理页（/archive/account）。
+     * 保留旧地址做 302，避免历史菜单、收藏页和已打开的 tab 直接失效；
+     * 真正的数据接口和 system:user:* 权限点仍保留，便于回退。
+     */
     @GetMapping()
     public String user()
     {
-        return prefix + "/user";
+        return "redirect:/archive/account";
     }
 
     @RequiresPermissions("system:user:list")

@@ -2992,3 +2992,28 @@ WHERE m.menu_type IN ('C','M') AND m.parent_id IN (@sidebar_archive,@sidebar_sto
   AND NOT EXISTS(SELECT 1 FROM sys_role_menu old WHERE old.role_id=rm.role_id AND old.menu_id=m.parent_id);
 COMMIT;
 
+-- M14 用户账号管理合并：只保留 /archive/account 入口，若依原 /system/user 菜单隐藏但保留回退。
+START TRANSACTION;
+UPDATE sys_menu SET menu_name='用户管理（已合并）', visible='1'
+WHERE menu_type='C' AND url='/system/user';
+UPDATE sys_menu SET menu_name='用户管理', icon='fa fa-user', order_num=1, visible='0', status='0'
+WHERE menu_type='C' AND url='/archive/account';
+-- 原来能看/维护若依用户管理的角色，按权限点补到档案账号管理，避免合并后突然看不到入口。
+INSERT INTO sys_role_menu(role_id,menu_id)
+SELECT DISTINCT rm.role_id,t.menu_id
+FROM sys_role_menu rm
+JOIN sys_menu s ON s.menu_id=rm.menu_id
+JOIN sys_menu t ON t.perms = CASE s.perms
+    WHEN 'system:user:view' THEN 'arc:account:view'
+    WHEN 'system:user:export' THEN 'arc:account:export'
+    WHEN 'system:user:add' THEN 'arc:account:manage'
+    WHEN 'system:user:edit' THEN 'arc:account:manage'
+    WHEN 'system:user:remove' THEN 'arc:account:manage'
+    WHEN 'system:user:import' THEN 'arc:account:manage'
+    WHEN 'system:user:resetPwd' THEN 'arc:account:manage'
+  END
+WHERE s.perms IN ('system:user:view','system:user:export','system:user:add','system:user:edit',
+                  'system:user:remove','system:user:import','system:user:resetPwd')
+  AND NOT EXISTS(SELECT 1 FROM sys_role_menu old WHERE old.role_id=rm.role_id AND old.menu_id=t.menu_id);
+COMMIT;
+

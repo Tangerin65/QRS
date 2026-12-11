@@ -1,67 +1,266 @@
-/* M12-A 账号与组织底座页面样式。
-   与 M03 分类页共用同一套视觉变量和组件类名，保持全站一致：
-   页面结构 class（workspace / panel / filters / dialog 等）与 catalog.css 对齐，
-   只额外补本页特有的图表区、角色多选、二维码预览三块。 */
-:root { color-scheme:light; --ink:#172630; --muted:#4d6473; --line:#d9e4ea; --accent:#146756; --wash:#edf7f4; }
-* { box-sizing:border-box; }
-[hidden] { display:none !important; }
-body { margin:0; color:var(--ink); background:#f3f7fa; font:14px/1.55 Inter,"Microsoft YaHei",system-ui,sans-serif; }
-button,input,select,textarea { font:inherit; }
-:focus-visible { outline:3px solid #288675; outline-offset:2px; }
-.workspace { max-width:1320px; margin:auto; padding:30px clamp(16px,4vw,44px); }
-h1,h2,p,figure { margin:0; } h1 { font-size:29px; } h2 { font-size:17px; }
-.page-header,.panel-heading,.dialog-header,.dialog-footer,.pagination { display:flex; gap:12px; justify-content:space-between; align-items:center; flex-wrap:wrap; }
-.metrics { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; margin:20px 0; }
-.metrics article,.panel { padding:13px 17px; background:white; border:1px solid var(--line); border-radius:10px; }
-.metrics span { color:var(--muted); } .metrics strong { display:block; font-size:25px; }
-.panel { padding:0; overflow:hidden; margin-bottom:18px; }
-.panel-heading,.filters,.pagination { padding:14px 18px; }
-.actions,.filters { display:flex; align-items:end; gap:8px; flex-wrap:wrap; }
-.filters { border-block:1px solid var(--line); background:#f8fafb; }
-label { display:grid; gap:4px; font-weight:600; }
-input:not([type=file]):not([type=checkbox]),select,textarea { width:100%; padding:6px 9px; min-height:36px; color:var(--ink); background:#fff; border:1px solid #c5d4dd; border-radius:6px; }
-textarea { resize:vertical; }
-.button { display:inline-flex; align-items:center; justify-content:center; min-height:36px; padding:6px 11px; border-radius:6px; border:1px solid #c5d4dd; color:var(--ink); background:white; cursor:pointer; white-space:nowrap; text-decoration:none; }
-.button:hover { background:#eef4f7; } .button:disabled { opacity:.55; cursor:default; }
-.button.primary { background:var(--accent); color:white; border-color:var(--accent); } .button.primary:hover { background:#0f5648; }
-.button.small { min-height:27px; padding:3px 8px; }
-.feedback { padding:9px 12px; margin-bottom:12px; background:var(--wash); color:#125948; border-radius:6px; white-space:pre-wrap; }
-.feedback.error { background:#fff0ee; color:#832525; }
-.status { display:inline-block; border-radius:17px; padding:2px 8px; background:#edf3f7; color:#365164; white-space:nowrap; }
-.status.active { color:#155b48; background:var(--wash); }
-.status.disabled { color:#832525; background:#fff0ee; }
-.empty { padding:26px 18px; color:var(--muted); }
-.content { overflow:auto; }
-.table-wrap { overflow-x:auto; }
-table { width:100%; border-collapse:collapse; text-align:left; }
-td,th { padding:10px 13px; border-bottom:1px solid var(--line); vertical-align:middle; overflow-wrap:anywhere; }
-th { color:var(--muted); background:#f8fafb; white-space:nowrap; }
-dialog { width:min(720px,calc(100vw - 22px)); max-height:calc(100vh - 24px); padding:0; border:1px solid var(--line); border-radius:10px; color:var(--ink); overflow:auto; }
-dialog::backdrop { background:#13283370; }
-.dialog-header,.dialog-footer { border-bottom:1px solid var(--line); padding:12px 18px; position:sticky; top:0; background:#fff; z-index:1; }
-.dialog-footer { border-top:1px solid var(--line); border-bottom:0; justify-content:end; position:sticky; bottom:0; }
-.dialog-body { padding:15px 18px; display:grid; gap:12px; }
-dialog .feedback { margin:0 18px 12px; }
-dl { margin:0; display:grid; grid-template-columns:105px minmax(0,1fr); gap:8px 12px; }
-dt,small,.hint { color:var(--muted); } dd { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
-.hint { font-size:13px; line-height:1.6; }
-.role-boxes { display:flex; flex-wrap:wrap; gap:8px; }
-.role-chip { display:flex; align-items:center; gap:6px; padding:5px 10px; border:1px solid #c5d4dd; border-radius:20px; font-weight:400; background:#fff; cursor:pointer; }
-.role-chip input { margin:0; }
-/* 新增/编辑账号：编号行（输入框 + 重新取号），以及不嵌套 label 的“角色”分组 */
-.field-group { display:grid; gap:4px; font-weight:600; }
-.field-label { font-weight:600; }
-.number-row { display:flex; align-items:center; gap:8px; }
-.number-row input { flex:1 1 auto; min-width:0; }
-.conflict-hint { color:#832525; }
-.role-chip:has(input:checked) { border-color:var(--accent); background:var(--wash); color:#125948; }
-.button.danger { color:#832525; border-color:#e6b8b2; }
-.button.danger:hover { background:#fff0ee; }
-.qr-holder { display:flex; align-items:center; justify-content:center; min-height:180px; color:var(--muted); }
-.qr-holder img { width:240px; height:240px; image-rendering:pixelated; border:1px solid var(--line); border-radius:8px; background:#fff; }
-#permission-dialog { width:min(1180px,calc(100vw - 22px)); }
-#permission-frame { display:block; width:100%; height:min(760px,calc(100vh - 100px)); border:0; }
-.print-view { display:none; }
-@media(max-width:1080px) { .metrics { grid-template-columns:repeat(3,minmax(0,1fr)); } }
-@media(max-width:610px) { .workspace { padding-top:18px; } .metrics { gap:6px; grid-template-columns:repeat(2,minmax(0,1fr)); } .metrics article { padding:8px 10px; } .filters label { flex:1 1 130px; } }
-@media print { body { background:#fff; } .workspace,dialog { display:none !important; } .print-view { display:block; } .print-view table { margin-top:12px; } tr { break-inside:avoid; } }
+/* 用户账号管理（M14 合并版）。
+   页面骨架、查询卡、工具栏、表格全部复用若依 ry-ui.css 与 config.css；
+   这里只补本页特有的角色选择、详情、二维码和打印样式，所有选择器限定在 .account-page 内。 */
+
+.account-page .search-collapse {
+    display: block;
+}
+
+.account-page .search-collapse .select-list li {
+    margin: 5px 12px 5px 0;
+}
+
+.account-page .search-collapse .select-list li input,
+.account-page .search-collapse .select-list li select {
+    width: 150px;
+}
+
+.account-page .metrics {
+    margin: 10px 0;
+}
+
+.account-page .metrics article {
+    min-width: 104px;
+    padding: 7px 13px;
+}
+
+.account-page .metrics strong {
+    font-size: 19px;
+    line-height: 1.3;
+}
+
+.account-page #toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 10px 0;
+}
+
+.account-page .select-table {
+    margin-top: 0;
+}
+
+.account-page .select-table .bootstrap-table {
+    margin-top: 0;
+}
+
+.account-page .fixed-table-toolbar {
+    padding: 0 0 6px;
+}
+
+.account-page .fixed-table-pagination {
+    padding-top: 6px;
+}
+
+.account-page .bootstrap-table .table > thead > tr > th {
+    padding: 8px;
+    background: #eff3f8;
+    color: #676a6c;
+    font-weight: 400;
+    border-bottom: 1px solid #ddd;
+}
+
+.account-page .bootstrap-table .table > tbody > tr > td {
+    padding: 7px 8px;
+    vertical-align: middle;
+    border-top: 1px solid #e7eaec;
+}
+
+.account-page .bootstrap-table .table > tbody > tr > td .btn-xs {
+    margin: 1px 0;
+}
+
+@media (min-width: 768px) {
+    .account-page .bootstrap-table .table > tbody > tr > td:last-child {
+        white-space: nowrap;
+    }
+}
+
+.account-page .role-boxes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-top: 3px;
+}
+
+.account-page .role-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin: 0;
+    padding: 4px 10px;
+    border: 1px solid #d4dde5;
+    border-radius: 16px;
+    background: #fff;
+    color: #333;
+    font-weight: 400;
+    cursor: pointer;
+    user-select: none;
+}
+
+.account-page .role-chip input {
+    margin: 0;
+}
+
+.account-page .role-chip:has(input:checked) {
+    border-color: #1ab394;
+    background: #e9f8f4;
+    color: #146756;
+}
+
+.account-page .role-chip:has(input:disabled) {
+    opacity: .55;
+    background: #f5f5f5;
+    cursor: not-allowed;
+}
+
+.account-page .role-chip:has(input:disabled:checked) {
+    opacity: .8;
+}
+
+.account-page .form-group > label {
+    font-weight: 400;
+    color: #333;
+}
+
+.account-page .help-block {
+    margin: 4px 0 0;
+    color: #999;
+    font-size: 12px;
+}
+
+.account-page .detail-list {
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr);
+    gap: 8px 12px;
+    margin: 0;
+}
+
+.account-page .detail-list dt {
+    color: #777;
+    font-weight: 400;
+}
+
+.account-page .detail-list dd {
+    margin: 0;
+    color: #333;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.account-page .qr-holder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 220px;
+    color: #999;
+}
+
+.account-page .qr-holder img {
+    width: 220px;
+    height: 220px;
+    border: 1px solid #e7eaec;
+    border-radius: 4px;
+    background: #fff;
+    image-rendering: pixelated;
+}
+
+.account-page #account-import-result {
+    max-height: 240px;
+    overflow: auto;
+    padding: 8px 10px;
+    background: #f7f8fa;
+    border: 1px solid #e7eaec;
+    border-radius: 4px;
+    font-size: 12px;
+    white-space: pre-wrap;
+    word-break: break-all;
+}
+
+.account-page #account-print-view {
+    display: none;
+}
+
+.account-page .modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.account-page .modal-footer .btn {
+    margin: 0;
+}
+
+@media (max-width: 767px) {
+    .account-page .search-collapse .select-list li {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        margin-right: 0;
+    }
+
+    .account-page .search-collapse .select-list li input,
+    .account-page .search-collapse .select-list li select {
+        flex: 1;
+        width: 0;
+        min-width: 0;
+    }
+
+    .account-page .metrics {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .account-page .metrics article {
+        min-width: 0;
+    }
+
+    .account-page .detail-list {
+        grid-template-columns: 78px minmax(0, 1fr);
+    }
+}
+
+@media print {
+    .account-page {
+        background: #fff;
+    }
+
+    .account-page .container-div,
+    .account-page .modal,
+    .account-page .modal-backdrop,
+    .account-page #scroll-up {
+        display: none !important;
+    }
+
+    .account-page #account-print-view {
+        display: block !important;
+        padding: 0;
+    }
+
+    .account-page #account-print-view h4 {
+        margin: 0 0 6px;
+        font-size: 18px;
+    }
+
+    .account-page #account-print-view p {
+        margin: 0 0 10px;
+        color: #555;
+    }
+
+    .account-page #account-print-view table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    .account-page #account-print-view th,
+    .account-page #account-print-view td {
+        border: 1px solid #333;
+        padding: 6px 7px;
+        font-size: 12px;
+    }
+
+    .account-page #account-print-view tr {
+        break-inside: avoid;
+    }
+}

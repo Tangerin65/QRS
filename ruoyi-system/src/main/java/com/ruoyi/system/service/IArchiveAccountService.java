@@ -121,9 +121,20 @@ public interface IArchiveAccountService
     void changeStatus(Long userId, String status, String operator);
 
     /**
+     * 管理员重置账号密码。
+     *
+     * 密码长度按若依系统参数 5-20 位校验；操作者需具备 arc:account:manage 权限并满足数据范围。
+     *
+     * @param userId   账号ID
+     * @param password 新密码（明文，仅用于本次摘要计算）
+     * @param operator 操作者
+     */
+    void resetPassword(Long userId, String password, String operator);
+
+    /**
      * 删除账号：逻辑删除 + 解除微信绑定 + 撤销小程序令牌。
      *
-     * 仅档案模块提供删除入口；1 号内置管理员不可删除；最后一个档案管理员不可删除。
+     * 1 号内置管理员不可删除；非本人账号需满足数据范围与 arc:account:manage 权限。
      *
      * @param userId   账号ID
      * @param operator 操作者
