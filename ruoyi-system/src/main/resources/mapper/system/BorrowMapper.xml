@@ -34,7 +34,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="borrowColumns">
-        b.borrow_id,b.borrow_no,b.archive_id,a.archive_code,a.title as archive_title,
+        b.borrow_id,b.borrow_no,b.archive_id,a.archive_code,a.title as archive_title, a.secret_level as archive_secret_level,
+    case when b.borrow_status = 'LENT' then '借阅中' else '在库' end as borrow_state,
         b.applicant_id,b.applicant_name,b.applicant_dept_id,b.reason,b.start_date,b.end_date,b.actual_return_date,
         b.borrow_status,b.approval_level,b.current_approver_id,b.lend_by,b.lend_at,b.return_by,b.return_at,
         b.renew_count,b.version,b.create_by,b.create_time,b.update_by,b.update_time,b.remark
@@ -288,5 +289,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and b.borrow_status in ('APPROVED', 'LENT')
         order by b.borrow_id desc
         limit 1
+    </select>
+
+    <select id="selectArchiveSecretLevel" resultType="java.lang.Integer">
+        select secret_level from arc_archive where archive_id = #{archiveId}
+    </select>
+
+    <select id="selectOverdueList" resultMap="BorrowResult">
+        select <include refid="borrowColumns"/>
+        from arc_borrow b
+        join arc_archive a on a.archive_id = b.archive_id
+        where b.borrow_status = 'LENT' and b.end_date &lt; curdate()
+        order by b.end_date
     </select>
 </mapper>

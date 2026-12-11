@@ -9,6 +9,7 @@ import com.ruoyi.common.utils.ShiroUtils;
 import com.ruoyi.system.domain.BorrowQuery;
 import com.ruoyi.system.domain.BorrowRecord;
 import com.ruoyi.system.service.IBorrowService;
+import com.ruoyi.system.service.task.OverdueReminderTask;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.LocalDate;
@@ -19,12 +20,19 @@ import org.apache.shiro.authz.annotation.RequiresPermissions;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -35,9 +43,15 @@ public class BorrowController extends BaseController {
     private static final String QUERY = "borrowQuery";
 
     private final IBorrowService borrows;
+    private final OverdueReminderTask reminders;
+    @Value("${borrow.secret-mask:true}")
+    private boolean secretMask;
+    @Value("${borrow.max-user-secret-level:1}")
+    private int maxUserSecretLevel;
 
-    public BorrowController(IBorrowService borrows) {
+    public BorrowController(IBorrowService borrows, OverdueReminderTask reminders) {
         this.borrows = borrows;
+        this.reminders = reminders;
     }
 
     /** 有审批权限或管理员的用户可以看到全组借阅单；其他人只看本人。 */
@@ -62,14 +76,18 @@ public class BorrowController extends BaseController {
     public TableDataInfo list(BorrowQuery query) {
         query.setUserId(getUserId());
         query.setCanApprove(canApprove());
-        return getDataTable(borrows.selectBorrowList(query));
+        var rows = borrows.selectBorrowList(query);
+        maskSecret(rows);
+        return getDataTable(rows);
     }
 
     @GetMapping("/detail/{borrowId}")
     @ResponseBody
     @RequiresPermissions("borrowView")
     public AjaxResult detail(@PathVariable long borrowId) {
-        return AjaxResult.success(borrows.selectBorrowDetail(borrowId, getUserId(), canApprove()));
+        var record = borrows.selectBorrowDetail(borrowId, getUserId(), canApprove());
+        maskSecret(record);
+        return AjaxResult.success(record);
     }
 
     @PostMapping("/apply")
@@ -78,6 +96,10 @@ public class BorrowController extends BaseController {
     @Log(title = "借阅申请", businessType = BusinessType.INSERT)
     public AjaxResult apply(@RequestBody BorrowRecord record) {
         var user = getSysUser();
+        int level = borrows.archiveSecretLevel(record.getArchiveId());
+        if (level > maxUserSecretLevel && !privilegedUser()) {
+            return bizError(3003, "该档案密级超出你的可借范围");
+        }
         return AjaxResult.success(borrows.apply(record, getLoginName(), getUserId(), user.getDeptId()));
     }
 
@@ -170,6 +192,16 @@ public class BorrowController extends BaseController {
         return AjaxResult.success(borrows.selectDepts());
     }
 
+    /** 立即执行一次逾期提醒（生成 M16 待办），供页面按钮与测试用例使用。 */
+    @PostMapping("/overdue/remind")
+    @ResponseBody
+    @RequiresPermissions("borrowApprove")
+    @Log(title = "逾期提醒", businessType = BusinessType.OTHER)
+    public AjaxResult remindOverdue() {
+        int created = reminders.remind();
+        return AjaxResult.success("已生成 " + created + " 条逾期待办");
+    }
+
     /** 供 M13 权限模块调用的借阅授权查询：某档案当前是否对被查询用户开放查看。 */
     @GetMapping("/authorization")
     @ResponseBody
@@ -238,5 +270,36 @@ public class BorrowController extends BaseController {
         if (query.getDateFrom() != null) text.append("应归还日≥").append(query.getDateFrom()).append("；");
         if (query.getDateTo() != null) text.append("应归还日≤").append(query.getDateTo()).append("；");
         return text.length() == 0 ? "全部记录" : text.toString();
+    }
+
+    private boolean privilegedUser() {
+        if (ShiroUtils.isAdmin(getUserId())) return true;
+        if (getSysUser().getRoles() != null) {
+            for (var role : getSysUser().getRoles()) {
+                String key = role.getRoleKey();
+                if ("arc_auditor".equals(key) || "arc_system".equals(key)) return true;
+            }
+        }
+        return false;
+    }
+
+    private void maskSecret(java.util.List<BorrowRecord> rows) {
+        if (!secretMask || rows == null) return;
+        if (privilegedUser()) return;
+        for (BorrowRecord row : rows) maskSecret(row);
+    }
+
+    private void maskSecret(BorrowRecord row) {
+        if (!secretMask || row == null) return;
+        if (privilegedUser()) return;
+        if (row.getArchiveSecretLevel() != null && row.getArchiveSecretLevel() > 1) {
+            row.setArchiveTitle("密级受限档案");
+        }
+    }
+
+    private AjaxResult bizError(int code, String message) {
+        AjaxResult result = AjaxResult.error(message);
+        result.put("code", code);
+        return result;
     }
 }

@@ -24,7 +24,7 @@
         <div class="records-links">
             <a class="records-link" shiro:hasPermission="archivePreviewRule" th:href="@{/records/preview-rules}"><strong>预览规则</strong><span>格式、操作权限与水印设置</span></a>
             <a class="records-link" shiro:hasPermission="archiveApiView" th:href="@{/records/open-api}"><strong>第三方档案接口</strong><span>调用方授权、调用日志与接口说明</span></a>
-            <div class="records-link"><strong>气象信息</strong><span>TBC</span></div>
+            <a class="records-link" shiro:hasPermission="weatherQuery" th:href="@{/weather/list}"><strong>气象信息</strong><span>天气采集与预报管理</span></a>
             <div class="records-link"><strong>归档与保管</strong><span>TBC</span></div>
             <div class="records-link"><strong>统计报表</strong><span>TBC</span></div>
         </div>

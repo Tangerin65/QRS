@@ -96,6 +96,7 @@ var borrow = (function () {
                     field: "overdue", title: "逾期",
                     formatter: function (value) { return value ? '<span class="text-danger">已逾期</span>' : ''; }
                 },
+                { field: "borrowState", title: "在库/借阅中" },
                 { title: "操作", align: "center", formatter: function (_, row) { return rowActions(row); } }
             ],
             onLoadSuccess: function (data) {
@@ -167,6 +168,13 @@ var borrow = (function () {
         },
         openDashboard: function () {
             window.open(prefix + "/dashboard");
+        },
+        remindOverdue: function () {
+            $.modal.confirm("扫描已借出且逾期的借阅单，给申请人生成待办？重复执行不会重复提醒。", function () {
+                post("/overdue/remind", {}, function (res) {
+                    $.modal.msgSuccess(res.msg || "已生成逾期待办");
+                });
+            });
         },
         openImport: function () {
             $("#import-file").val("");

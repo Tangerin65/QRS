@@ -10,6 +10,7 @@ import com.ruoyi.system.domain.WeatherCity;
 import com.ruoyi.system.domain.WeatherQuery;
 import com.ruoyi.system.domain.WeatherRecord;
 import com.ruoyi.system.service.IWeatherService;
+import com.ruoyi.system.service.collector.WeatherCollector;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -45,9 +46,11 @@ public class WeatherController extends BaseController {
     private static final String MANAGE = "weatherManage";
 
     private final IWeatherService weathers;
+    private final WeatherCollector collector;
 
-    public WeatherController(IWeatherService weathers) {
+    public WeatherController(IWeatherService weathers, WeatherCollector collector) {
         this.weathers = weathers;
+        this.collector = collector;
     }
 
     /** 页面：GET /weather/list；数据：POST /weather/list（同一路径不同方法）。 */
@@ -131,6 +134,15 @@ public class WeatherController extends BaseController {
     public AjaxResult statistics(WeatherQuery query) {
         Map<String, Object> data = weathers.statistics(query);
         return AjaxResult.success(data);
+    }
+
+    /** 立即执行一次天气采集（拉 Open-Meteo 并入库），供页面按钮与演示使用。 */
+    @PostMapping("/collect/now")
+    @ResponseBody
+    @RequiresPermissions(MANAGE)
+    @Log(title = "天气采集", businessType = BusinessType.OTHER)
+    public AjaxResult collectNow() {
+        return AjaxResult.success(collector.collectAll());
     }
 
     @GetMapping("/export")

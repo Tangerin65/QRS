@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.system.domain.ArchiveQuery;
 import com.ruoyi.system.domain.ArchiveRecord;
+import com.ruoyi.system.domain.BizMessage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -29,11 +30,25 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** M10 归档与库位：待归档校验、批量归档、退回补正、批次台账。 */
 @Service
 public class ArchiveArchivingService {
+    private IMessageCenterService messages;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setMessageCenter(IMessageCenterService messages) { this.messages = messages; }
+
+    private PlatformTransactionManager transactionManager;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setTransactionManager(PlatformTransactionManager transactionManager) {
+        this.transactionManager = transactionManager;
+    }
     private ArchiveSettingsService maintenanceSettings;
     @org.springframework.beans.factory.annotation.Autowired
     public void setMaintenanceSettings(ArchiveSettingsService settings) {this.maintenanceSettings=settings;}
@@ -691,6 +706,7 @@ public class ArchiveArchivingService {
         String status = fail == 0 ? "SUCCESS" : (ok == 0 ? "FAILED" : "PARTIAL");
         jdbc.update("update arc_archive_batch set success_count=?,fail_count=?,batch_status=?,finish_time=now() where batch_id=?",
             ok, fail, status, batchId);
+        notifySubmit(batchId, batchNo, ok, actorId);
         return new SubmitResult(batchId, batchNo, archiveIds.size(), ok, fail, items);
     }
 
@@ -710,6 +726,101 @@ public class ArchiveArchivingService {
             + "where archive_id=? and version=? and archive_status='SUBMITTED' and del_flag='0'", actor, archiveId, version);
         if (updated == 0) throw new ServiceException("档案已被修改，刷新后重试");
         audit(archiveId, record.getArchiveCode(), "ARCHIVE_RETURN", actorId, actor, "退回补正：" + reason);
+        notifyReturn(archiveId, record.getTitle(), reason, actor);
+    }
+
+    /**
+     * 归档提交通知：发给拥有「档案归档」办理权限（archiveArchivingQuery）的人，并排除提交人自己。
+     */
+    void notifySubmit(long batchId, String batchNo, int ok, long actorId) {
+        if (messages == null || ok <= 0) return;
+        runNotification(() -> {
+            List<Long> ownerIds = jdbc.queryForList(
+                "select distinct u.user_id from sys_user u "
+                    + "join sys_user_role ur on ur.user_id=u.user_id "
+                    + "join sys_role r on r.role_id=ur.role_id and r.status='0' and r.del_flag='0' "
+                    + "join sys_role_menu rm on rm.role_id=r.role_id "
+                    + "join sys_menu m on m.menu_id=rm.menu_id "
+                    + "where m.perms='archiveArchivingQuery' and u.status='0' and u.del_flag='0' "
+                    + "and u.user_id<>?", Long.class, actorId);
+            for (Long ownerId : ownerIds) {
+                if (ownerId == null) continue;
+                BizMessage message = new BizMessage();
+                message.setOwnerId(ownerId);
+                message.setBusinessKey("archive:submit:" + batchId);
+                message.setMessageType("ARCHIVE");
+                message.setTitle("有新的档案待归档");
+                message.setContent("批次 " + batchNo + " 提交了 " + ok + " 件档案，请到档案归档处理。");
+                message.setBusinessType("ARCHIVE");
+                message.setBusinessId(String.valueOf(batchId));
+                // 归档页面实际路由是 /records/archiving（菜单 2029），不能写成 /archive/archiving。
+                message.setLinkUrl("/records/archiving");
+                message.setCreateBy("archiving");
+                messages.sendMessage(message);
+            }
+        }, "归档提交通知", "批次 " + batchNo);
+    }
+
+    /**
+     * 退回补正通知：发给档案创建人。arc_archive.create_by 存的是登录名（login_name），
+     * 不是用户显示名（user_name），必须按 login_name 反查；退回人本人不通知。
+     */
+    void notifyReturn(long archiveId, String title, String reason, String actor) {
+        if (messages == null) return;
+        runNotification(() -> {
+            String creator;
+            try {
+                creator = jdbc.queryForObject("select create_by from arc_archive where archive_id=?", String.class, archiveId);
+            } catch (DataAccessException e) {
+                return;
+            }
+            if (creator == null || creator.isBlank() || creator.equals(actor)) return;
+            List<Long> ids = jdbc.queryForList(
+                "select user_id from sys_user where login_name=? and del_flag='0' and status='0'", Long.class, creator);
+            for (Long userId : ids) {
+                if (userId == null) continue;
+                BizMessage message = new BizMessage();
+                message.setOwnerId(userId);
+                message.setBusinessKey("archive:return:" + archiveId + ":" + reason.hashCode());
+                message.setMessageType("ARCHIVE");
+                message.setTitle("档案被退回补正");
+                message.setContent(trimTo("《" + title + "》被退回补正：" + reason, 500));
+                message.setBusinessType("ARCHIVE");
+                message.setBusinessId(String.valueOf(archiveId));
+                message.setLinkUrl("/records/register");
+                message.setCreateBy(actor);
+                messages.sendMessage(message);
+            }
+        }, "退回补正通知", "档案 " + archiveId);
+    }
+
+    /**
+     * 通知隔离执行：sendMessage 自带 @Transactional，若与归档/退回同事务，异常会把外层事务标记为
+     * rollback-only，提交时抛 UnexpectedRollbackException（实测 M16 表缺失时归档仍会整体失败）。
+     * 因此通知放在独立的 REQUIRES_NEW 事务里，失败只回滚通知、外层照常提交。
+     * 通知是旁路副作用，任何异常只记日志。
+     */
+    private void runNotification(Runnable action, String label, Object subject) {
+        try {
+            if (transactionManager == null) {
+                action.run();
+                return;
+            }
+            TransactionTemplate template = new TransactionTemplate(transactionManager);
+            template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            template.execute(status -> {
+                action.run();
+                return null;
+            });
+        } catch (Exception e) {
+            log.warn("{}发送失败，{}（不影响归档结果）", label, subject, e);
+        }
+    }
+
+    /** 站内消息正文列宽 500，超长直接截断，避免依赖 insert ignore 的静默截断。 */
+    private static String trimTo(String text, int max) {
+        if (text == null || text.length() <= max) return text;
+        return text.substring(0, max - 1) + "…";
     }
 
     /** 归档统计：待归档、已归档、本月归档、失败批次。 */

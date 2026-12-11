@@ -196,6 +196,7 @@
                     </a>
                 </div>
                 <ul class="nav navbar-top-links navbar-right welcome-message">
+                    <li id="headerWeather" style="display:none"><a href="javascript:;" title="成都天气"><i class="fa fa-cloud"></i> <span id="headerWeatherText"></span></a></li>
                     <li><a data-toggle="tooltip" data-trigger="hover" data-placement="bottom" title="开发文档" href="http://doc.ruoyi.vip/ruoyi" target="_blank"><i class="fa fa-question-circle"></i> 文档</a></li>
                     <li><a data-toggle="tooltip" data-trigger="hover" data-placement="bottom" title="锁定屏幕" href="javascript:;" id="lockScreen"><i class="fa fa-lock"></i> 锁屏</a></li>
 	                <li><a data-toggle="tooltip" data-trigger="hover" data-placement="bottom" title="全屏显示" href="javascript:;" id="fullScreen"><i class="fa fa-arrows-alt"></i> 全屏</a></li>
@@ -528,6 +529,23 @@ function markAllRead() {
 		$.post(ctx + "system/notice/markReadAll", { ids: ids.join(",") });
 	}
 }
+</script>
+<script>
+$(function () {
+    $.get(ctx + "weather/current", function (res) {
+        if (!res || res.code !== 0 || !res.data || !res.data.length) return;
+        var w = null;
+        for (var i = 0; i < res.data.length; i++) {
+            var item = res.data[i];
+            if (item.cityCode === "510100" || item.cityName === "成都市" || item.cityName === "成都") { w = item; break; }
+        }
+        if (!w) return;
+        var min = (w.tempMin == null) ? "-" : Math.round(w.tempMin);
+        var max = (w.tempMax == null) ? "-" : Math.round(w.tempMax);
+        $("#headerWeatherText").text((w.cityName || "成都") + " " + (w.weatherText || "-") + " " + min + "~" + max + "℃");
+        $("#headerWeather").show();
+    });
+});
 </script>
 </body>
 </html>

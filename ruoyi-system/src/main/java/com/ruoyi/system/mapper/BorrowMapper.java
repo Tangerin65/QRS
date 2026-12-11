@@ -74,4 +74,10 @@ public interface BorrowMapper {
     List<Map<String, Object>> selectBorrowDepts();
 
     Map<String, Object> selectBorrowAuthorization(@Param("archiveId") long archiveId, @Param("userId") long userId);
+
+    /** 档案密级，用于借阅申请与列表脱敏。 */
+    Integer selectArchiveSecretLevel(@Param("archiveId") long archiveId);
+
+    /** 已借出且超过应归还日的借阅单，用于逾期提醒任务。 */
+    List<BorrowRecord> selectOverdueList();
 }
