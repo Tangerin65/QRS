@@ -33,10 +33,10 @@ var messagePage = (function () {
                     var map = { APPROVAL: "审批", OVERDUE: "逾期", OCR: "OCR", INSPECT: "巡检", SYSTEM: "系统" };
                     return escape(map[v] || v);
                 } },
-                { field: "title", title: "标题", formatter: function (v) { return escape(v); } },
+                { field: "title", title: "标题", sortable: true, formatter: function (v) { return escape(v); } },
                 { field: "content", title: "说明", formatter: function (v) { return escape(v); } },
-                { field: "dueAt", title: "期限", formatter: function (v) { return dateTime(v); } },
-                { field: "createTime", title: "创建时间", formatter: function (v) { return dateTime(v); } },
+                { field: "dueAt", title: "期限", sortable: true, formatter: function (v) { return dateTime(v); } },
+                { field: "createTime", title: "创建时间", sortable: true, formatter: function (v) { return dateTime(v); } },
                 { field: "todoStatus", title: "状态", formatter: function (v) {
                     if (v === "PENDING") return '<span class="label label-warning">待处理</span>';
                     if (v === "DONE") return '<span class="label label-success">已办结</span>';
@@ -66,9 +66,9 @@ var messagePage = (function () {
             modalName: "消息",
             columns: [
                 { field: "messageType", title: "类型", formatter: function (v) { return escape(v); } },
-                { field: "title", title: "标题", formatter: function (v) { return escape(v); } },
+                { field: "title", title: "标题", sortable: true, formatter: function (v) { return escape(v); } },
                 { field: "content", title: "内容", formatter: function (v) { return escape(v); } },
-                { field: "createTime", title: "时间", formatter: function (v) { return dateTime(v); } },
+                { field: "createTime", title: "时间", sortable: true, formatter: function (v) { return dateTime(v); } },
                 { field: "readFlag", title: "状态", formatter: function (v) {
                     return v === 1 ? '<span class="label label-default">已读</span>'
                         : '<span class="label label-danger">未读</span>';

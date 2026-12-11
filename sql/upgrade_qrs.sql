@@ -2412,5 +2412,13 @@ FROM sys_role_menu rm
 JOIN sys_menu c ON c.menu_id = rm.menu_id
 WHERE c.parent_id <> 0
   AND NOT EXISTS (SELECT 1 FROM sys_role_menu x WHERE x.role_id=rm.role_id AND x.menu_id=c.parent_id);
+-- M16 公告导出权限点（noticeExport）：公告列表导出/打印与查看分离
+INSERT INTO sys_menu(menu_name,parent_id,order_num,url,target,menu_type,visible,is_refresh,perms,icon,create_by,create_time,remark)
+SELECT '公告导出',(SELECT menu_id FROM sys_menu WHERE url='/notice/list' AND menu_type='C' LIMIT 1),2,'#','','F','0','1','noticeExport','#','admin',NOW(),'M16 notice export'
+WHERE EXISTS(SELECT 1 FROM sys_menu WHERE url='/notice/list' AND menu_type='C')
+  AND NOT EXISTS(SELECT 1 FROM sys_menu WHERE perms='noticeExport');
 
-
+INSERT INTO sys_role_menu(role_id,menu_id)
+SELECT r.role_id,m.menu_id FROM sys_role r JOIN sys_menu m ON m.perms='noticeExport'
+WHERE r.role_key IN ('arc_archivist','arc_system','arc_auditor','common')
+  AND NOT EXISTS(SELECT 1 FROM sys_role_menu x WHERE x.role_id=r.role_id AND x.menu_id=m.menu_id);

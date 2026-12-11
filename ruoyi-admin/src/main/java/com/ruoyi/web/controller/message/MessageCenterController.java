@@ -3,6 +3,7 @@ package com.ruoyi.web.controller.message;
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.core.page.TableDataInfo;
+import com.ruoyi.common.utils.ShiroUtils;
 import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.system.domain.BizMessage;
 import com.ruoyi.system.domain.BizNotice;
@@ -112,6 +113,9 @@ public class MessageCenterController extends BaseController {
     @ResponseBody
     @RequiresPermissions(QUERY)
     public AjaxResult notices() {
+        if (ShiroUtils.isAdmin(getUserId())) {
+            return AjaxResult.success(messages.publishedNotices());
+        }
         SysUser user = getSysUser();
         List<Long> roleIds = new ArrayList<>();
         if (user.getRoles() != null) {

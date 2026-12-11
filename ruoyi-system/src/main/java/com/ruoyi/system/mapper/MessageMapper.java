@@ -34,6 +34,10 @@ public interface MessageMapper {
 
     int markAllRead(@Param("ownerId") long ownerId);
 
+    int insertAudit(@Param("archiveId") Long archiveId, @Param("archiveCode") String archiveCode,
+                     @Param("eventType") String eventType, @Param("actorId") long actorId,
+                     @Param("actorName") String actorName, @Param("detail") String detail);
+
     int markMessageRead(@Param("messageId") long messageId, @Param("ownerId") long ownerId);
 
     int countUnread(@Param("ownerId") long ownerId);

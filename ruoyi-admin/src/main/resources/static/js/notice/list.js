@@ -19,7 +19,7 @@ var noticePage = (function () {
             pageSize: 10,
             modalName: "公告",
             columns: [
-                { field: "noticeTitle", title: "标题", formatter: function (v) { return escape(v); } },
+                { field: "noticeTitle", title: "标题", sortable: true, formatter: function (v) { return escape(v); } },
                 { field: "noticeType", title: "类型", formatter: function (v) {
                     return v === "ANNOUNCE" ? "公告" : "通知";
                 } },
@@ -33,9 +33,10 @@ var noticePage = (function () {
                     if (v === "WITHDRAWN") return '<span class="label label-default">已撤回</span>';
                     return '<span class="label label-warning">草稿</span>';
                 } },
-                { field: "publishTime", title: "发布时间", formatter: function (v) { return dateTime(v); } },
+                { field: "publishTime", title: "发布时间", sortable: true, formatter: function (v) { return dateTime(v); } },
                 { field: "createBy", title: "创建人" },
                 { title: "操作", align: "center", formatter: function (v, row) {
+                    if (!window.noticeCanManage) return "";
                     var buttons = ['<a class="btn btn-info btn-xs" onclick="noticePage.openEdit(' + row.noticeId + ')">编辑</a>'];
                     if (row.noticeStatus !== "PUBLISHED") {
                         buttons.push('<a class="btn btn-success btn-xs" onclick="noticePage.publish(' + row.noticeId + ')">发布</a>');

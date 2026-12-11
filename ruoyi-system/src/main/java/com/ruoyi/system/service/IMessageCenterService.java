@@ -53,4 +53,8 @@ public interface IMessageCenterService {
 
     /** 当前用户可见的已发布公告：全部 / 本部门 / 本角色。 */
     List<BizNotice> visibleNotices(Long deptId, List<Long> roleIds);
+
+    List<BizNotice> publishedNotices();
+
+    void auditNotice(long noticeId, String title, String eventType, long actorId, String actorName, String detail);
 }

@@ -40,7 +40,9 @@ public class NoticeController extends BaseController {
 
     @GetMapping("/list")
     @RequiresPermissions("noticeQuery")
-    public String page() {
+    public String page(Model model) {
+        model.addAttribute("canManage", org.apache.shiro.SecurityUtils.getSubject().isPermitted("noticeManage"));
+        model.addAttribute("canExport", org.apache.shiro.SecurityUtils.getSubject().isPermitted("noticeExport"));
         return "notice/list";
     }
 
@@ -72,6 +74,8 @@ public class NoticeController extends BaseController {
     @RequiresPermissions("noticeManage")
     public AjaxResult publish(@PathVariable long noticeId) {
         messages.changeNoticeStatus(noticeId, "PUBLISHED", getLoginName());
+        BizNotice notice = messages.selectNotice(noticeId);
+        messages.auditNotice(noticeId, notice.getNoticeTitle(), "NOTICE_PUBLISH", getUserId(), getLoginName(), "发布公告");
         return success();
     }
 
@@ -80,11 +84,13 @@ public class NoticeController extends BaseController {
     @RequiresPermissions("noticeManage")
     public AjaxResult withdraw(@PathVariable long noticeId) {
         messages.changeNoticeStatus(noticeId, "WITHDRAWN", getLoginName());
+        BizNotice notice = messages.selectNotice(noticeId);
+        messages.auditNotice(noticeId, notice.getNoticeTitle(), "NOTICE_WITHDRAW", getUserId(), getLoginName(), "撤回公告");
         return success();
     }
 
     @GetMapping("/export")
-    @RequiresPermissions("noticeQuery")
+    @RequiresPermissions("noticeExport")
     public void export(MessageQuery query, HttpServletResponse response) throws IOException {
         query.setPageNum(1);
         query.setPageSize(10000);
@@ -94,7 +100,7 @@ public class NoticeController extends BaseController {
     }
 
     @GetMapping("/print")
-    @RequiresPermissions("noticeQuery")
+    @RequiresPermissions("noticeExport")
     public String print(MessageQuery query, Model model) {
         query.setPageNum(1);
         query.setPageSize(500);

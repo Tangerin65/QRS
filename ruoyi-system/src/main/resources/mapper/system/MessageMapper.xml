@@ -202,4 +202,8 @@
         where notice_status = 'PUBLISHED'
         order by publish_time desc
     </select>
+    <insert id="insertAudit">
+        insert into arc_audit_event (archive_id, archive_code, event_type, actor_id, actor_name, event_time, detail)
+        values (#{archiveId}, #{archiveCode}, #{eventType}, #{actorId}, #{actorName}, now(), #{detail})
+    </insert>
 </mapper>
