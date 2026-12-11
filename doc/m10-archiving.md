@@ -66,6 +66,13 @@ DRAFT --提交归档(M01)--> SUBMITTED --复检通过并归档(M10)--> ARCHIVED
 
 归档动作在同一事务内：复检 → 更新状态与 `archive_date`/`retention_end_date`/`location_id`（阶段2 再写 `storage_media`/`electronic_location`/`archived_by`/`archive_batch_id`，带 `version` 乐观锁）→ 写批次明细与校验报告 → 写业务审计 `arc_audit_event`。批次明细回答「这批哪几条失败」，`arc_archive_check_report` 回答「这一条当时为什么失败、失败在哪些项」。
 
+### 归档通知（M16 站内消息）
+
+- 「提交归档」成功后，给拥有 `archiveArchivingQuery`（档案归档页）权限的人发站内消息，**排除提交人自己**；一条批次一条消息，幂等键 `archive:submit:{批次ID}`，链接直达 `/records/archiving`。
+- 「退回补正」成功后，给档案创建人发站内消息。`arc_archive.create_by` 存的是登录名，必须按 `sys_user.login_name` 反查（不是显示名 `user_name`）；创建人就是操作人本人时不发。幂等键 `archive:return:{档案ID}:{原因hash}`，链接到 `/records/register`。
+- 通知是旁路副作用：发送失败（含 `biz_message` 表缺失）只写 warn 日志，**不回滚归档/退回事务**，归档结果以批次明细与校验报告为准。
+- 前置：需执行 `sql/arc_m16_message.sql` 建 `biz_message`。`sql/setup_qrs.sql` 目前尚未包含 M16 的三张表（待 M16 负责人补入）。
+
 ## 阶段2 归档属性（2026-11-28）
 
 | 表列 | 类型 | 上限/取值 | 写入口 |
@@ -219,13 +226,14 @@ retention_end_date = NULL                 （永久）
 ## 单元测试
 
 ```
-mvn -o -pl ruoyi-system -am test "-Dtest=ArchiveArchivingRetentionTest,ArchiveArchivingChecksTest" "-Dsurefire.failIfNoSpecifiedTests=false"
+mvn -o -pl ruoyi-system -am test "-Dtest=ArchiveArchivingRetentionTest,ArchiveArchivingChecksTest,ArchiveArchivingNotifyTest" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
-依赖已缓存时加 `-o` 可离线跑；首次运行需联网拉 surefire 插件与 JUnit。PowerShell 里 `-Dsurefire...` 含点号，必须加引号。2026-12-10 实跑 16 例全绿（10 + 6）。
+依赖已缓存时加 `-o` 可离线跑；首次运行需联网拉 surefire 插件与 JUnit。PowerShell 里 `-Dsurefire...` 含点号，必须加引号。2026-12-11 实跑 22 例全绿（10 + 6 + 6）。
 
 - `ArchiveArchivingRetentionTest`，10 个用例：setup_qrs 键值（`PERMANENT`/`Y30`/`Y20`/`Y10`/`Y5`）与 M01 数字键值（`1`..`10`）的永久/年限识别、字典缺项退回直接解析、编码不在字典的提示、标签无法解析的提示、未知期限在 `check()` 中失败且 `submit()` 被拒、契约 §3 期限三态、阶段2 介质/来源/批次状态标签、`STORAGE_UNBOUND` 与 `PARAM_INVALID` 在提交前拦截。
 - `ArchiveArchivingChecksTest`，6 个用例（2026-12-10 新增）：13 项校验全通过、存在未结借阅、存在未结销毁、附件文件缺失、附件被篡改、未知扩展名只记「未解析」；附件放在 JUnit 临时目录，用反射把 `ArchiveStorageFiles.file-root` 指向临时目录，不写本机真实存储。
+- `ArchiveArchivingNotifyTest`，6 个用例（2026-12-11 新增）：提交通知只发给归档办理人（`archiveArchivingQuery`）且按 `actorId` 排除本人、消息用真实路由 `/records/archiving` 与批次幂等键、`ok<=0` 或消息服务缺失时不发、退回通知按 `login_name` 反查创建人、退回人即创建人或创建人为空时不发、消息服务故障不冒泡影响归档事务。
 - 不连库、不动字典：字典通过测试内覆写 `dictLabel` 注入；`submit()` 用假 `JdbcTemplate` + 动态代理的 `IArchiveService`，只回答归档流程用到的几条 SQL（含阶段2 列探测，假库按「未迁移」返回），遇到未覆盖查询直接失败。
 - 依赖：`ruoyi-system/pom.xml` 增 `junit-jupiter`（test 作用域）与 `maven-surefire-plugin 3.5.4`（Maven 默认 3.2.5 带不动 JUnit 5.12 的 Platform 1.12）。
 
@@ -235,6 +243,7 @@ mvn -o -pl ruoyi-system -am test "-Dtest=ArchiveArchivingRetentionTest,ArchiveAr
 - 校验报告覆盖全部 13 项（含文件级核验）；M02 版本事件未接入，版本变更不会自动触发复检，需人工点「校验」或直接提交触发事务内复检。
 - 文件级核验需要读盘并计算 SHA-256，属逐件 I/O；存储根由 `archive.file-root` 指定，换机器部署时必须与附件实际目录一致，否则全部附件会被判「文件不存在」。
 - 到期提醒只保留参数位，未挂 ruoyi-quartz 定时任务。
+- 归档/退回站内通知依赖 M16 `biz_message`：未执行 `sql/arc_m16_message.sql` 的环境里通知会降级为日志（归档与退回仍成功）；M16 三表尚未进入 `sql/setup_qrs.sql`，新环境初始化后需手工补跑。
 - 小程序待归档的 `NEED_FIX`/`UNKNOWN` 筛选与归档状态查询的期限筛选要按字典标签判定期限，SQL 无法等价表达，实现为「先按 1000 条上限扫描再内存分页」；数据量超过上限时 `total` 取上限值（`hub/summary` 响应带 `scanCapped` 标记）。
 - 批次介质与电子存储位置是批次级入参，不做逐件差异化；真正「多件陆续入池、统一提交」的批次暂存池、批次审核/退回人留痕仍属后续排期（契约 §10）。
 - 「正式登记后受控更正」本期未覆盖；阶段2 归档属性只写一次，暂无更正页面（需改库由管理员在库位/档案维护入口处理）。
