@@ -1,0 +1,642 @@
+:root {
+    --cockpit-bg: #061426;
+    --cockpit-panel: rgba(8, 32, 58, .72);
+    --cockpit-panel-2: rgba(7, 25, 47, .9);
+    --cockpit-line: rgba(52, 157, 255, .28);
+    --cockpit-line-strong: rgba(55, 214, 255, .55);
+    --cockpit-text: #d8ebff;
+    --cockpit-muted: #7198bf;
+    --cockpit-cyan: #37d6ff;
+    --cockpit-blue: #2d7dff;
+    --cockpit-teal: #21e6c1;
+    --cockpit-yellow: #ffd166;
+    --cockpit-red: #ff5b6e;
+    --cockpit-purple: #9b8cff;
+}
+
+html, body {
+    height: 100%;
+}
+
+body.cockpit-body {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    color: var(--cockpit-text);
+    background:
+        radial-gradient(ellipse at 50% -20%, rgba(24, 103, 187, .38), transparent 55%),
+        radial-gradient(ellipse at 100% 100%, rgba(12, 73, 120, .26), transparent 55%),
+        linear-gradient(180deg, #061426 0%, #04101f 100%) !important;
+    font-family: "Microsoft YaHei", "PingFang SC", "Helvetica Neue", Arial, sans-serif;
+}
+
+.cockpit-body * {
+    box-sizing: border-box;
+}
+
+.cockpit-shell {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100vh;
+    min-height: 720px;
+    padding: 14px 18px 8px;
+    overflow: hidden;
+}
+
+.cockpit-shell::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+        linear-gradient(rgba(56, 147, 230, .035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(56, 147, 230, .035) 1px, transparent 1px);
+    background-size: 42px 42px;
+    mask-image: linear-gradient(to bottom, rgba(0,0,0,.75), transparent 92%);
+}
+
+/* 顶部 */
+.cockpit-header {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: 0 0 62px;
+    gap: 18px;
+    padding: 0 4px 10px;
+    border-bottom: 1px solid rgba(44, 145, 228, .2);
+}
+
+.cockpit-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.cockpit-brand-mark {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    color: var(--cockpit-cyan);
+    font-size: 20px;
+    border: 1px solid rgba(55, 214, 255, .5);
+    background: linear-gradient(135deg, rgba(55, 214, 255, .18), rgba(45, 125, 255, .05));
+    box-shadow: 0 0 22px rgba(55, 214, 255, .18) inset, 0 0 18px rgba(55, 214, 255, .08);
+}
+
+.cockpit-brand h1 {
+    margin: 0;
+    color: #f0f8ff;
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    line-height: 1.25;
+    white-space: nowrap;
+    text-shadow: 0 0 20px rgba(55, 214, 255, .35);
+}
+
+.cockpit-brand p {
+    margin: 4px 0 0;
+    color: rgba(109, 170, 218, .72);
+    font-size: 9px;
+    letter-spacing: 3px;
+    white-space: nowrap;
+}
+
+.cockpit-header-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 0 0 auto;
+}
+
+.cockpit-live {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: #83a9c9;
+    font-size: 12px;
+}
+
+.cockpit-live i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--cockpit-teal);
+    box-shadow: 0 0 9px var(--cockpit-teal);
+    animation: cockpitPulse 1.8s infinite;
+}
+
+.cockpit-live em {
+    font-style: normal;
+}
+
+.cockpit-clock {
+    padding-left: 14px;
+    color: #a9c7e4;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 13px;
+    border-left: 1px solid rgba(70, 139, 201, .25);
+}
+
+.cockpit-icon-btn {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    color: #86b8df;
+    border: 1px solid rgba(63, 143, 208, .35);
+    border-radius: 3px;
+    background: rgba(17, 52, 84, .55);
+    cursor: pointer;
+    transition: .2s;
+}
+
+.cockpit-icon-btn:hover {
+    color: #eaf8ff;
+    border-color: var(--cockpit-cyan);
+    background: rgba(35, 107, 160, .48);
+    box-shadow: 0 0 14px rgba(55, 214, 255, .2);
+}
+
+/* KPI */
+.cockpit-kpis {
+    position: relative;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 10px;
+    flex: 0 0 96px;
+    padding: 11px 0 8px;
+}
+
+.cockpit-kpi {
+    position: relative;
+    min-width: 0;
+    padding: 10px 14px 9px;
+    overflow: hidden;
+    border: 1px solid rgba(54, 142, 211, .25);
+    background: linear-gradient(135deg, rgba(13, 49, 82, .82), rgba(7, 26, 48, .74));
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+}
+
+.cockpit-kpi::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 3px;
+    height: 32px;
+    background: linear-gradient(to bottom, var(--cockpit-cyan), transparent);
+    opacity: .8;
+}
+
+.cockpit-kpi-label {
+    display: block;
+    margin-bottom: 2px;
+    color: #8baecb;
+    font-size: 12px;
+    letter-spacing: .5px;
+}
+
+.cockpit-kpi strong {
+    display: inline-block;
+    color: #f4fbff;
+    font-family: "DIN Alternate", "Bahnschrift", Consolas, sans-serif;
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: 1px;
+    text-shadow: 0 0 18px rgba(55, 214, 255, .25);
+}
+
+.cockpit-kpi small {
+    display: block;
+    margin-top: 3px;
+    overflow: hidden;
+    color: #668cad;
+    font-size: 10px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.cockpit-kpi-icon {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    color: rgba(55, 214, 255, .28);
+    font-size: 25px;
+}
+
+.cockpit-kpi-danger {
+    border-color: rgba(255, 91, 110, .45);
+    background: linear-gradient(135deg, rgba(91, 25, 42, .82), rgba(31, 14, 30, .78));
+}
+
+.cockpit-kpi-danger::after {
+    background: linear-gradient(to bottom, var(--cockpit-red), transparent);
+}
+
+.cockpit-kpi-danger strong {
+    color: #ff8a96;
+    text-shadow: 0 0 18px rgba(255, 91, 110, .35);
+}
+
+.cockpit-kpi-danger .cockpit-kpi-icon {
+    color: rgba(255, 91, 110, .35);
+}
+
+/* 主体网格 */
+.cockpit-grid {
+    position: relative;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.48fr) minmax(0, 1fr);
+    gap: 10px;
+    flex: 1 1 auto;
+    min-height: 0;
+    padding-bottom: 4px;
+}
+
+.cockpit-column {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+    min-height: 0;
+}
+
+.cockpit-column-left {
+    grid-template-rows: 1.12fr .82fr .78fr;
+}
+
+.cockpit-column-center {
+    grid-template-rows: .95fr 1fr .86fr;
+}
+
+.cockpit-column-right {
+    grid-template-rows: .68fr .88fr .8fr 1.24fr;
+}
+
+/* 面板 */
+.cockpit-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    padding: 11px 12px 8px;
+    overflow: hidden;
+    border: 1px solid var(--cockpit-line);
+    background:
+        linear-gradient(135deg, rgba(19, 62, 100, .18), transparent 38%),
+        linear-gradient(180deg, rgba(8, 35, 62, .92), rgba(5, 22, 42, .88));
+    box-shadow: 0 10px 26px rgba(0, 0, 0, .18), 0 0 0 1px rgba(0, 0, 0, .12) inset;
+}
+
+.cockpit-panel::before,
+.cockpit-panel::after {
+    content: "";
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    pointer-events: none;
+    border-color: rgba(55, 214, 255, .68);
+    border-style: solid;
+}
+
+.cockpit-panel::before {
+    top: 0;
+    left: 0;
+    border-width: 1px 0 0 1px;
+}
+
+.cockpit-panel::after {
+    right: 0;
+    bottom: 0;
+    border-width: 0 1px 1px 0;
+}
+
+.cockpit-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex: 0 0 auto;
+    min-height: 22px;
+    padding-left: 9px;
+    border-left: 2px solid var(--cockpit-cyan);
+}
+
+.cockpit-panel-head h2 {
+    margin: 0;
+    overflow: hidden;
+    color: #dff4ff;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: .8px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.cockpit-panel-head span {
+    flex: 0 0 auto;
+    color: #5f8aae;
+    font-size: 10px;
+    letter-spacing: .3px;
+}
+
+.cockpit-risk-count {
+    min-width: 24px;
+    padding: 2px 7px;
+    color: #ffb3bb !important;
+    text-align: center;
+    border: 1px solid rgba(255, 91, 110, .3);
+    border-radius: 10px;
+    background: rgba(255, 91, 110, .1);
+}
+
+.cockpit-chart {
+    position: relative;
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 0;
+}
+
+.cockpit-chart-small {
+    min-height: 90px;
+}
+
+.cockpit-chart-mini {
+    min-height: 100px;
+}
+
+.cockpit-panel-result {
+    padding-bottom: 4px;
+}
+
+/* 借阅驾驶舱：三张状态卡 + 状态环图 */
+.cockpit-borrow-kpis {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    flex: 0 0 auto;
+    padding: 7px 0 1px;
+}
+
+.cockpit-borrow-kpi {
+    min-width: 0;
+    padding: 5px 8px 4px;
+    border: 1px solid rgba(54, 142, 211, .22);
+    border-radius: 3px;
+    background: linear-gradient(135deg, rgba(13, 49, 82, .62), rgba(7, 26, 48, .48));
+}
+
+.cockpit-borrow-kpi span {
+    display: block;
+    overflow: hidden;
+    color: #7fa5c3;
+    font-size: 10px;
+    letter-spacing: .3px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.cockpit-borrow-kpi strong {
+    display: block;
+    margin-top: 1px;
+    color: #e9f8ff;
+    font-family: "DIN Alternate", "Bahnschrift", Consolas, sans-serif;
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: .5px;
+}
+
+.cockpit-borrow-kpi-danger {
+    border-color: rgba(255, 91, 110, .32);
+    background: linear-gradient(135deg, rgba(91, 25, 42, .62), rgba(31, 14, 30, .5));
+}
+
+.cockpit-borrow-kpi-danger strong {
+    color: #ff8a96;
+}
+
+.cockpit-panel-borrow {
+    min-height: 220px;
+}
+
+.cockpit-panel-borrow .cockpit-chart-small {
+    min-height: 96px;
+}
+
+.cockpit-result-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.cockpit-panel-foot {
+    flex: 0 0 auto;
+    padding: 2px 2px 0;
+    color: #7da4c3;
+    font-size: 10px;
+    text-align: center;
+}
+
+/* 到期列表 */
+.cockpit-overdue-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding-top: 5px;
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(55, 214, 255, .25) transparent;
+}
+
+.cockpit-overdue-list::-webkit-scrollbar {
+    width: 4px;
+}
+
+.cockpit-overdue-list::-webkit-scrollbar-thumb {
+    border-radius: 4px;
+    background: rgba(55, 214, 255, .25);
+}
+
+.cockpit-overdue-item {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 8px;
+    padding: 5px 7px;
+    border-bottom: 1px dashed rgba(73, 132, 177, .2);
+}
+
+.cockpit-overdue-item:last-child {
+    border-bottom: 0;
+}
+
+.cockpit-overdue-code {
+    overflow: hidden;
+    color: #9cc5e5;
+    font-family: Consolas, monospace;
+    font-size: 10px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.cockpit-overdue-title {
+    grid-column: 1 / 2;
+    overflow: hidden;
+    color: #d3eaff;
+    font-size: 11px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.cockpit-overdue-days {
+    grid-row: 1 / 3;
+    align-self: center;
+    color: #ff8b98;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.cockpit-overdue-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    min-height: 58px;
+    color: #5f86a5;
+    font-size: 11px;
+}
+
+/* 底部 */
+.cockpit-footer {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: 0 0 20px;
+    gap: 12px;
+    color: #4d7696;
+    font-size: 9px;
+    letter-spacing: .2px;
+}
+
+/* 适配 */
+@media (max-width: 1400px) {
+    .cockpit-shell {
+        padding: 10px 12px 6px;
+    }
+    .cockpit-brand h1 {
+        font-size: 20px;
+        letter-spacing: 2px;
+    }
+    .cockpit-kpi strong {
+        font-size: 23px;
+    }
+    .cockpit-kpi {
+        padding-left: 10px;
+        padding-right: 10px;
+    }
+    .cockpit-panel {
+        padding-left: 9px;
+        padding-right: 9px;
+    }
+    .cockpit-panel-head h2 {
+        font-size: 12px;
+    }
+}
+
+@media (max-width: 1100px) {
+    body.cockpit-body {
+        overflow: auto;
+    }
+    .cockpit-shell {
+        height: auto;
+        min-height: 100vh;
+        overflow: visible;
+    }
+    .cockpit-kpis {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        flex: 0 0 auto;
+    }
+    .cockpit-grid {
+        grid-template-columns: 1fr 1fr;
+        grid-auto-rows: minmax(220px, auto);
+        flex: 0 0 auto;
+    }
+    .cockpit-column {
+        display: grid;
+    }
+    .cockpit-column-left {
+        grid-column: 1;
+        grid-row: 1;
+        grid-template-rows: repeat(3, minmax(190px, auto));
+    }
+    .cockpit-column-right {
+        grid-column: 2;
+        grid-row: 1;
+        grid-template-rows: repeat(4, minmax(190px, auto));
+    }
+    .cockpit-column-center {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        grid-template-columns: 1fr 1fr;
+        grid-template-rows: minmax(220px, auto) minmax(220px, auto);
+    }
+    .cockpit-column-center .cockpit-panel:last-child {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 760px) {
+    .cockpit-header {
+        height: auto;
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 8px;
+        padding-bottom: 12px;
+    }
+    .cockpit-header-right {
+        width: 100%;
+        justify-content: flex-end;
+    }
+    .cockpit-brand h1 {
+        font-size: 17px;
+    }
+    .cockpit-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .cockpit-grid {
+        grid-template-columns: 1fr;
+    }
+    .cockpit-column-center {
+        grid-column: auto;
+        grid-row: auto;
+        grid-template-columns: 1fr;
+    }
+    .cockpit-column-center .cockpit-panel:last-child {
+        grid-column: auto;
+    }
+    .cockpit-column-left,
+    .cockpit-column-right {
+        grid-column: auto;
+        grid-row: auto;
+        grid-template-rows: none;
+    }
+}
+
+@keyframes cockpitPulse {
+    0%, 100% { opacity: .4; transform: scale(.8); }
+    50% { opacity: 1; transform: scale(1.15); }
+}

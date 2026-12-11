@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org" xmlns:shiro="http://www.pollix.at/thymeleaf/shiro">
+<head>
+    <th:block th:include="include :: header('档案数据驾驶舱')" />
+    <link th:href="@{/css/archive/cockpit.css?v=1.0.1}" rel="stylesheet"/>
+</head>
+<body class="cockpit-body">
+<div class="cockpit-shell" id="cockpitShell">
+    <header class="cockpit-header">
+        <div class="cockpit-brand">
+            <div class="cockpit-brand-mark"><i class="fa fa-database"></i></div>
+            <div>
+                <h1>QRS 档案数据驾驶舱</h1>
+                <p>ARCHIVE MANAGEMENT · DATA COCKPIT</p>
+            </div>
+        </div>
+        <div class="cockpit-header-right">
+            <span class="cockpit-live"><i></i><em id="cockpit-mode">数据加载中</em></span>
+            <span class="cockpit-clock" id="cockpit-clock">--</span>
+            <button type="button" class="cockpit-icon-btn" id="cockpit-refresh" title="刷新数据">
+                <i class="fa fa-refresh"></i>
+            </button>
+            <button type="button" class="cockpit-icon-btn" id="cockpit-fullscreen" title="全屏显示">
+                <i class="fa fa-expand"></i>
+            </button>
+        </div>
+    </header>
+
+    <section class="cockpit-kpis">
+        <div class="cockpit-kpi">
+            <span class="cockpit-kpi-label">档案总量</span>
+            <strong id="kpi-archive-total">--</strong>
+            <small>当前可见范围</small>
+            <i class="fa fa-archive cockpit-kpi-icon"></i>
+        </div>
+        <div class="cockpit-kpi">
+            <span class="cockpit-kpi-label">已归档</span>
+            <strong id="kpi-archived">--</strong>
+            <small id="kpi-archive-rate">归档完成率 --</small>
+            <i class="fa fa-check-circle cockpit-kpi-icon"></i>
+        </div>
+        <div class="cockpit-kpi">
+            <span class="cockpit-kpi-label">待归档</span>
+            <strong id="kpi-pending">--</strong>
+            <small>草稿与待处理</small>
+            <i class="fa fa-clock-o cockpit-kpi-icon"></i>
+        </div>
+        <div class="cockpit-kpi">
+            <span class="cockpit-kpi-label">账号总数</span>
+            <strong id="kpi-account-total">--</strong>
+            <small id="kpi-account-enabled">启用 --</small>
+            <i class="fa fa-users cockpit-kpi-icon"></i>
+        </div>
+        <div class="cockpit-kpi">
+            <span class="cockpit-kpi-label">微信绑定</span>
+            <strong id="kpi-account-bound">--</strong>
+            <small>已绑定小程序</small>
+            <i class="fa fa-weixin cockpit-kpi-icon"></i>
+        </div>
+        <div class="cockpit-kpi cockpit-kpi-danger">
+            <span class="cockpit-kpi-label">到期未鉴定</span>
+            <strong id="kpi-overdue">--</strong>
+            <small>需尽快处理</small>
+            <i class="fa fa-exclamation-triangle cockpit-kpi-icon"></i>
+        </div>
+    </section>
+
+    <main class="cockpit-grid">
+        <div class="cockpit-column cockpit-column-left">
+            <section class="cockpit-panel">
+                <div class="cockpit-panel-head">
+                    <h2>分类档案分布</h2>
+                    <span>TOP 5 + 其他</span>
+                </div>
+                <div class="cockpit-chart" id="categoryChart"></div>
+            </section>
+
+            <section class="cockpit-panel">
+                <div class="cockpit-panel-head">
+                    <h2>档案状态分布</h2>
+                    <span>实时</span>
+                </div>
+                <div class="cockpit-chart" id="statusChart"></div>
+            </section>
+
+            <section class="cockpit-panel">
+                <div class="cockpit-panel-head">
+                    <h2>元数据完整率</h2>
+                    <span id="metadata-summary">--</span>
+                </div>
+                <div class="cockpit-chart cockpit-chart-small" id="metadataChart"></div>
+            </section>
+        </div>
+
+        <div class="cockpit-column cockpit-column-center">
+            <section class="cockpit-panel">
+                <div class="cockpit-panel-head">
+                    <h2>日志异常与拒绝趋势</h2>
+                    <span>近 7 天</span>
+                </div>
+                <div class="cockpit-chart" id="logChart"></div>
+            </section>
+
+            <section class="cockpit-panel">
+                <div class="cockpit-panel-head">
+                    <h2>在线阅览利用趋势</h2>
+                    <span>预览 / 下载 / 打印</span>
+                </div>
+                <div class="cockpit-chart" id="readingTrendChart"></div>
+            </section>
+
+            <section class="cockpit-panel cockpit-panel-result">
+                <div class="cockpit-panel-head">
+                    <h2>阅览处理结果</h2>
+                    <span id="reading-summary">--</span>
+                </div>
+                <div class="cockpit-result-grid">
+                    <div class="cockpit-chart cockpit-chart-mini" id="readingActionChart"></div>
+                    <div class="cockpit-chart cockpit-chart-mini" id="readingRateChart"></div>
+                </div>
+            </section>
+        </div>
+
+        <div class="cockpit-column cockpit-column-right">
+            <section class="cockpit-panel">
+                <div class="cockpit-panel-head">
+                    <h2>归档完成率</h2>
+                    <span>已归档 / 待归档</span>
+                </div>
+                <div class="cockpit-chart cockpit-chart-small" id="archivingChart"></div>
+                <div class="cockpit-panel-foot" id="archiving-foot">--</div>
+            </section>
+
+            <section class="cockpit-panel cockpit-panel-risk">
+                <div class="cockpit-panel-head">
+                    <h2>到期未鉴定预警</h2>
+                    <span class="cockpit-risk-count" id="overdue-count">--</span>
+                </div>
+                <div class="cockpit-overdue-list" id="overdueList"></div>
+            </section>
+
+            <section class="cockpit-panel">
+                <div class="cockpit-panel-head">
+                    <h2>用户账号概览</h2>
+                    <span id="account-summary">--</span>
+                </div>
+                <div class="cockpit-chart cockpit-chart-small" id="accountChart"></div>
+            </section>
+
+            <section class="cockpit-panel cockpit-panel-borrow">
+                <div class="cockpit-panel-head">
+                    <h2>借阅驾驶舱</h2>
+                    <span id="borrow-summary">--</span>
+                </div>
+                <div class="cockpit-borrow-kpis">
+                    <div class="cockpit-borrow-kpi">
+                        <span>待审批</span>
+                        <strong id="borrow-pending">--</strong>
+                    </div>
+                    <div class="cockpit-borrow-kpi">
+                        <span>已借出</span>
+                        <strong id="borrow-lent">--</strong>
+                    </div>
+                    <div class="cockpit-borrow-kpi cockpit-borrow-kpi-danger">
+                        <span>逾期</span>
+                        <strong id="borrow-overdue">--</strong>
+                    </div>
+                </div>
+                <div class="cockpit-chart cockpit-chart-small" id="borrowChart"></div>
+            </section>
+        </div>
+    </main>
+
+    <footer class="cockpit-footer">
+        <span>数据范围：当前登录用户可见档案 · 统计口径与各模块业务页一致</span>
+        <span id="cockpit-updated">最近更新 --</span>
+    </footer>
+</div>
+
+<th:block th:include="include :: footer" />
+<th:block th:include="include :: echarts-js" />
+<script th:src="@{/js/archive/cockpit.js?v=1.0.1}"></script>
+</body>
+</html>
