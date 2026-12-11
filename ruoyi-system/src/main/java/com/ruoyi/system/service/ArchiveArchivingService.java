@@ -30,7 +30,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** M10 归档与库位：待归档校验、批量归档、退回补正、批次台账。 */
 @Service
@@ -39,6 +42,13 @@ public class ArchiveArchivingService {
 
     @org.springframework.beans.factory.annotation.Autowired
     public void setMessageCenter(IMessageCenterService messages) { this.messages = messages; }
+
+    private PlatformTransactionManager transactionManager;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setTransactionManager(PlatformTransactionManager transactionManager) {
+        this.transactionManager = transactionManager;
+    }
     private ArchiveSettingsService maintenanceSettings;
     @org.springframework.beans.factory.annotation.Autowired
     public void setMaintenanceSettings(ArchiveSettingsService settings) {this.maintenanceSettings=settings;}
@@ -721,11 +731,10 @@ public class ArchiveArchivingService {
 
     /**
      * 归档提交通知：发给拥有「档案归档」办理权限（archiveArchivingQuery）的人，并排除提交人自己。
-     * 通知是旁路副作用，任何异常只记日志，不能冒泡回滚归档事务。
      */
     void notifySubmit(long batchId, String batchNo, int ok, long actorId) {
         if (messages == null || ok <= 0) return;
-        try {
+        runNotification(() -> {
             List<Long> ownerIds = jdbc.queryForList(
                 "select distinct u.user_id from sys_user u "
                     + "join sys_user_role ur on ur.user_id=u.user_id "
@@ -749,19 +758,16 @@ public class ArchiveArchivingService {
                 message.setCreateBy("archiving");
                 messages.sendMessage(message);
             }
-        } catch (Exception e) {
-            log.warn("归档提交通知发送失败，批次 {}（不影响归档结果）", batchNo, e);
-        }
+        }, "归档提交通知", "批次 " + batchNo);
     }
 
     /**
      * 退回补正通知：发给档案创建人。arc_archive.create_by 存的是登录名（login_name），
      * 不是用户显示名（user_name），必须按 login_name 反查；退回人本人不通知。
-     * 通知是旁路副作用，任何异常只记日志，不能冒泡回滚退回事务。
      */
     void notifyReturn(long archiveId, String title, String reason, String actor) {
         if (messages == null) return;
-        try {
+        runNotification(() -> {
             String creator;
             try {
                 creator = jdbc.queryForObject("select create_by from arc_archive where archive_id=?", String.class, archiveId);
@@ -785,8 +791,29 @@ public class ArchiveArchivingService {
                 message.setCreateBy(actor);
                 messages.sendMessage(message);
             }
+        }, "退回补正通知", "档案 " + archiveId);
+    }
+
+    /**
+     * 通知隔离执行：sendMessage 自带 @Transactional，若与归档/退回同事务，异常会把外层事务标记为
+     * rollback-only，提交时抛 UnexpectedRollbackException（实测 M16 表缺失时归档仍会整体失败）。
+     * 因此通知放在独立的 REQUIRES_NEW 事务里，失败只回滚通知、外层照常提交。
+     * 通知是旁路副作用，任何异常只记日志。
+     */
+    private void runNotification(Runnable action, String label, Object subject) {
+        try {
+            if (transactionManager == null) {
+                action.run();
+                return;
+            }
+            TransactionTemplate template = new TransactionTemplate(transactionManager);
+            template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            template.execute(status -> {
+                action.run();
+                return null;
+            });
         } catch (Exception e) {
-            log.warn("退回补正通知发送失败，档案 {}（不影响退回结果）", archiveId, e);
+            log.warn("{}发送失败，{}（不影响归档结果）", label, subject, e);
         }
     }
 

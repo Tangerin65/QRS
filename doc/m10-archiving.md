@@ -70,7 +70,7 @@ DRAFT --提交归档(M01)--> SUBMITTED --复检通过并归档(M10)--> ARCHIVED
 
 - 「提交归档」成功后，给拥有 `archiveArchivingQuery`（档案归档页）权限的人发站内消息，**排除提交人自己**；一条批次一条消息，幂等键 `archive:submit:{批次ID}`，链接直达 `/records/archiving`。
 - 「退回补正」成功后，给档案创建人发站内消息。`arc_archive.create_by` 存的是登录名，必须按 `sys_user.login_name` 反查（不是显示名 `user_name`）；创建人就是操作人本人时不发。幂等键 `archive:return:{档案ID}:{原因hash}`，链接到 `/records/register`。
-- 通知是旁路副作用：发送失败（含 `biz_message` 表缺失）只写 warn 日志，**不回滚归档/退回事务**，归档结果以批次明细与校验报告为准。
+- 通知是旁路副作用：发送失败（含 `biz_message` 表缺失）只写 warn 日志，**不回滚归档/退回事务**。通知在独立的 `REQUIRES_NEW` 事务里发送（`sendMessage` 自带 `@Transactional`，若与归档同事务，异常会把外层标记 rollback-only，提交时抛 `UnexpectedRollbackException`），归档结果以批次明细与校验报告为准。
 - 前置：需执行 `sql/arc_m16_message.sql` 建 `biz_message`。`sql/setup_qrs.sql` 目前尚未包含 M16 的三张表（待 M16 负责人补入）。
 
 ## 阶段2 归档属性（2026-11-28）
