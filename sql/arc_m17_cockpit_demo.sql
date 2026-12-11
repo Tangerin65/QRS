@@ -18,11 +18,11 @@ DELETE FROM arc_category WHERE category_id BETWEEN 9001 AND 9005;
 INSERT INTO arc_category
     (category_id, category_code, category_name, kind, parent_id, category_path, status, sort_no, remark, revision, create_by, create_time, update_time)
 VALUES
-    (9001, 'DEMO-KY', '科研档案（演示）', 'category', 3, '/3/9001', 0, 10, '驾驶舱演示分类', 0, 'demo', NOW(), NOW()),
-    (9002, 'DEMO-JX', '教学档案（演示）', 'category', 3, '/3/9002', 0, 11, '驾驶舱演示分类', 0, 'demo', NOW(), NOW()),
-    (9003, 'DEMO-XZ', '行政档案（演示）', 'category', 3, '/3/9003', 0, 12, '驾驶舱演示分类', 0, 'demo', NOW(), NOW()),
-    (9004, 'DEMO-RS', '人事档案（演示）', 'category', 3, '/3/9004', 0, 13, '驾驶舱演示分类', 0, 'demo', NOW(), NOW()),
-    (9005, 'DEMO-CW', '财务档案（演示）', 'category', 3, '/3/9005', 0, 14, '驾驶舱演示分类', 0, 'demo', NOW(), NOW());
+    (9001, 'DEMO-KY', '科研档案', 'category', 3, '/3/9001', 0, 10, '驾驶舱本地分类', 0, 'demo', NOW(), NOW()),
+    (9002, 'DEMO-JX', '教学档案', 'category', 3, '/3/9002', 0, 11, '驾驶舱本地分类', 0, 'demo', NOW(), NOW()),
+    (9003, 'DEMO-XZ', '行政档案', 'category', 3, '/3/9003', 0, 12, '驾驶舱本地分类', 0, 'demo', NOW(), NOW()),
+    (9004, 'DEMO-RS', '人事档案', 'category', 3, '/3/9004', 0, 13, '驾驶舱本地分类', 0, 'demo', NOW(), NOW()),
+    (9005, 'DEMO-CW', '财务档案', 'category', 3, '/3/9005', 0, 14, '驾驶舱本地分类', 0, 'demo', NOW(), NOW());
 
 -- 演示档案：18 份，其中 13 份已归档、5 份草稿
 INSERT INTO arc_archive

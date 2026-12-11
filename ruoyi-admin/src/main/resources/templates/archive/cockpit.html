@@ -2,16 +2,15 @@
 <html lang="zh" xmlns:th="http://www.thymeleaf.org" xmlns:shiro="http://www.pollix.at/thymeleaf/shiro">
 <head>
     <th:block th:include="include :: header('档案数据驾驶舱')" />
-    <link th:href="@{/css/archive/cockpit.css?v=1.0.1}" rel="stylesheet"/>
+    <link th:href="@{/css/archive/cockpit.css?v=1.0.3}" rel="stylesheet"/>
 </head>
 <body class="cockpit-body">
 <div class="cockpit-shell" id="cockpitShell">
     <header class="cockpit-header">
         <div class="cockpit-brand">
             <div class="cockpit-brand-mark"><i class="fa fa-database"></i></div>
-            <div>
-                <h1>QRS 档案数据驾驶舱</h1>
-                <p>ARCHIVE MANAGEMENT · DATA COCKPIT</p>
+            <div class="cockpit-brand-title">
+                <h1>档案数据驾驶舱</h1>
             </div>
         </div>
         <div class="cockpit-header-right">
@@ -172,13 +171,12 @@
     </main>
 
     <footer class="cockpit-footer">
-        <span>数据范围：当前登录用户可见档案 · 统计口径与各模块业务页一致</span>
         <span id="cockpit-updated">最近更新 --</span>
     </footer>
 </div>
 
 <th:block th:include="include :: footer" />
 <th:block th:include="include :: echarts-js" />
-<script th:src="@{/js/archive/cockpit.js?v=1.0.1}"></script>
+<script th:src="@{/js/archive/cockpit.js?v=1.0.3}"></script>
 </body>
 </html>
