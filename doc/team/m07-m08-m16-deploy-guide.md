@@ -24,9 +24,9 @@ source sql/arc_borrow.sql;
 -- M08 气象（表 + 菜单 + 城市种子）
 source sql/arc_m08_weather.sql;
 -- M16 待办/公告/消息（表 + 菜单）
-source sql/arc_m16_message.sql;
+source sql/setup_qrs.sql;
 -- 模块角色授权（M13 多角色时必跑）
-source sql/module_role_grants.sql;
+source sql/setup_qrs.sql;
 ```
 
 执行后确认：
@@ -108,7 +108,7 @@ $env:QRS_WEATHER_TOKEN='qrs-weather-dev-token'
 | 启动报 `Unknown database` | 库名与配置不一致 | 改 `master.url` 或建库 |
 | 启动报 `Access denied` | 账号密码未注入 | 加运行参数 |
 | 菜单点开新窗口 | `sys_menu.target` 为空 | `update sys_menu set target='menuItem' where url='/borrow/list';` |
-| 非管理员看不到菜单 | 角色未授权 | 执行 `sql/module_role_grants.sql` 后重新登录 |
+| 非管理员看不到菜单 | 角色未授权 | 执行 `sql/setup_qrs.sql` 后重新登录 |
 | 采集 0 条 | 网络不通或城市经纬度为空 | 看采集日志与 IDEA 控制台 WARN |
 | 天气行变灰 | 采集时间超过 6 小时 | 点“立即采集”恢复 |
 | 借阅标题显示“密级受限档案” | 档案密级>1 且当前用户非管理员/审计员 | 符合预期，管理员登录可见真实标题 |
